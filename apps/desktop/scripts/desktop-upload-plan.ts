@@ -79,6 +79,8 @@ export interface DesktopUploadPlanOptions {
   readonly unsigned?: boolean
   /** Original product version from a verified retained build; absent reads the checkout manifests. */
   readonly packagedProductVersion?: string
+  /** Channel marker embedded during packaging when target publication channels are selected independently. */
+  readonly packagedChannel?: 'nightly' | 'stable'
 }
 
 interface UpdateFileInfo {
@@ -233,6 +235,7 @@ export async function createDesktopUploadPlan(
     throw new Error(`desktop upload: ${targetName} package completion record holds ${recordedVersion}, which is not a build of dsh ${dshVersion}: ${
       error instanceof Error ? error.message : String(error)}`)
   }
+  const expectedPackagedChannel = options.packagedChannel ?? update.channel
   if (buildRecord.schemaVersion !== 1
     || buildRecord.target !== targetName
     || (buildRecord.channel ?? 'stable') !== update.channel

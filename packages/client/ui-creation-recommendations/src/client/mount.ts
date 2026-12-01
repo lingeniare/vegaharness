@@ -7,7 +7,7 @@ import { PageCardBody } from './Card.tsx'
 import { en, ru, type RecommendationKey } from './locales.ts'
 import { createCreationInfoStore } from './info-store.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { creationRecommendations: RecommendationKey }
 }
 

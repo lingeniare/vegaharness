@@ -1,6 +1,6 @@
 /** Welcome page with a required explicit start. */
-import type { RefObject } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { Ref } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import css from './DesktopOnboarding.module.css'
 

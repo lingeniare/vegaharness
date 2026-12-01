@@ -6,7 +6,7 @@ import type { ReactNode, RefObject } from 'react'
 import {
   BRAND_MARK_PATH, BRAND_MARK_STROKE_WIDTH, BRAND_MARK_VIEWBOX,
   IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
 import css from './HeroShell.module.css'

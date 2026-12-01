@@ -7,6 +7,7 @@ import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, t
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
 import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
+import { installDesktopUpdateProvider } from './updates/electron-updater/provider.ts'
 import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-error.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 
@@ -48,6 +49,7 @@ export class DesktopUpdateCoordinator {
    * @param enabled - Whether this process has a packaged update source.
    * @param currentVersion - Actual installed application version.
    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
+   * Updates always use the stable channel; VEGA does not expose a nightly feed.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -65,6 +67,16 @@ export class DesktopUpdateCoordinator {
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
         (authInfo, callback) => { updater.emit('login', authInfo, callback) },
       )
+      installDesktopUpdateProvider(updater, () => {
+        const clientVersion = this.currentVersion()
+        return {
+          configVersion: '0',
+          channel: 'stable',
+          channelSource: 'default',
+          clientVersion,
+          bundledDshVersion: clientVersion,
+        }
+      })
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false
