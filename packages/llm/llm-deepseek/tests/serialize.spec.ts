@@ -6,6 +6,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AttachmentId, ImageVariantId } from '@deepseek-ai/dsh-attachment/types'
 import type { ImageAttachmentRef, RequestImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { resolveAdapterOptions } from '../src/config.ts'
+import { DEFAULT_MAX_TOKENS } from '../src/defaults.ts'
 import { modelInfo } from '../src/model-info.ts'
 import type { Options as Config } from '../src/config.ts'
 import { imagePricing, inlineImages, prepareImages } from '../src/images.ts'
@@ -346,7 +347,13 @@ describe('Messages request conversion', () => {
   it.each(['off', 'low', 'high', 'max'])('maps reasoning effort %s', (effort) => {
     const request = body([user()], { reasoningEffort: brandString<ReasoningEffortId>(effort) })
     expect(request.thinking.type).toBe(effort === 'off' ? 'disabled' : 'enabled')
+    expect(request.thinking.budget_tokens).toBe(effort === 'off' ? undefined : DEFAULT_MAX_TOKENS - 1)
     expect(request.output_config).toEqual(effort === 'off' ? undefined : { effort })
+  })
+
+  it('caps the thinking budget at the largest value legal below max_tokens', () => {
+    expect(body([user()], { maxTokens: 4096 }).thinking).toEqual({ type: 'enabled', budget_tokens: 4095 })
+    expect(body([user()], { maxTokens: 1000 }).thinking).toEqual({ type: 'enabled', budget_tokens: 1024 })
   })
 
   it('disables thinking for the off effort, passes temperature with thinking and refuses unsupported effort', () => {

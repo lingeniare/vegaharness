@@ -149,10 +149,17 @@ export function serialize(
     throw new LlmError(`DeepSeek Messages does not support reasoning effort ${effort}`, 'UNSUPPORTED_REASONING_EFFORT')
   }
   const system = [options.system, historySystem].filter(Boolean).join('\n\n')
+  const maxTokens = options.maxTokens ?? model?.maxTokens ?? connection.maxTokens
   return {
     model: options.model, stream: true, messages,
-    max_tokens: options.maxTokens ?? model?.maxTokens ?? connection.maxTokens,
-    thinking: { type: effort === 'off' ? 'disabled' : 'enabled' },
+    max_tokens: maxTokens,
+    // Anthropic-schema endpoints (VEGA among them) reject enabled thinking without an explicit
+    // budget_tokens, which the DeepSeek platform treats as optional. The cap is the largest legal
+    // value — output_config.effort, not this ceiling, governs how much the model actually thinks —
+    // so the wire stays behavior-identical on endpoints that never required the field.
+    thinking: effort === 'off'
+      ? { type: 'disabled' }
+      : { type: 'enabled', budget_tokens: Math.max(1024, maxTokens - 1) },
     ...effort === 'off' ? {} : { output_config: { effort: effort as 'low' | 'high' | 'max' } },
     ...system.length === 0 ? {} : { system },
     ...options.temperature === undefined ? {} : { temperature: options.temperature },

@@ -39,6 +39,19 @@ describe('Messages stream', () => {
     expect(result.at(-1)).toMatchObject({ reason: { kind: 'stop' } })
   })
 
+  it('treats null usage counters as absent, as OpenRouter-shaped proxies emit them', async () => {
+    const startUsage = { input_tokens: 12, output_tokens: 1, cache_read_input_tokens: null, cache_creation_input_tokens: null }
+    const values = [
+      { ...start, message: { usage: startUsage } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'hi' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: {}, usage: { output_tokens: 3, cache_read_input_tokens: 0 } },
+      ...end(),
+    ]
+    const result = await assemble(translate(events(values), MODEL))
+    expect(result.output).toContainEqual({ type: 'usage', usage: { inputTokens: 12, outputTokens: 5, cacheReadTokens: 0, totalTokens: 17 } })
+  })
+
   it('reports billed usage, then fails a refused response with CONTENT_REFUSED', async () => {
     const output: unknown[] = []
     const consume = async () => { for await (const chunk of translate(events([...textEvents.slice(0, 4), ...end('refusal')]), MODEL)) output.push(chunk) }

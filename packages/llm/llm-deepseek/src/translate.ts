@@ -37,7 +37,9 @@ function updateUsage(usage: TokenUsage, raw: unknown): void {
   const keys = { input_tokens: 'inputTokens', output_tokens: 'outputTokens', cache_read_input_tokens: 'cacheReadTokens', cache_creation_input_tokens: 'cacheWriteTokens' } as const
   for (const [wire, local] of Object.entries(keys)) {
     const value = fields[wire]
-    if (value === undefined) continue
+    // OpenRouter-shaped proxies write null for unmeasured usage where the
+    // Messages specification omits the field; both mean "no data here".
+    if (value === undefined || value === null) continue
     if (!Number.isSafeInteger(value) || (value as number) < 0) return malformed(`invalid ${wire}`)
     usage[local] = value as number
   }
