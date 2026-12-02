@@ -21,6 +21,7 @@ import { authContextFrom, credentialStoreFrom } from '@deepseek-ai/dsh-llm-pi-ai
 import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/src/config.ts'
 import type { PiAiModelProfile, PiAiProviderProfile, ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
+import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
 import { VegaAdapter } from './adapter.ts'
 import type { VegaAccountBinding } from './adapter.ts'
 import { requestVegaListing } from './listing.ts'
@@ -33,16 +34,33 @@ export { Config } from './config.ts'
 const PROVIDER = 'api-vega'
 const DISPLAY_NAME = 'API VEGA'
 
+/**
+ * Signal for environment-resolved credentials, which no sign-out revokes: the
+ * reference resolves per request, so a removed key simply stops resolving.
+ */
+const neverRevoked = new AbortController().signal
+
 /** Project one listing entry into a hand-declared pi-ai model profile. */
 function toPiModel(entry: ListingEntry): PiAiModelProfile {
   const facts = entry.capabilities.usable ? entry.capabilities.facts : undefined
   const input = facts?.inputModalities === undefined ? undefined : [...facts.inputModalities]
+  const pricing = entry.pricing
   return {
     id: entry.id,
     ...entry.name === undefined ? {} : { name: entry.name },
     ...facts?.contextWindow === undefined ? {} : { contextWindow: facts.contextWindow },
     ...facts?.maxOutputTokens === undefined ? {} : { maxTokens: facts.maxOutputTokens },
     ...input === undefined || input.length === 0 ? {} : { input },
+    // The listing publishes USD per token; pi-ai rates are USD per million.
+    // Undisclosed cache rates bill at the input rate, the gateway's own floor.
+    ...pricing === undefined ? {} : {
+      cost: {
+        input: pricing.input * 1e6,
+        output: pricing.output * 1e6,
+        cacheRead: (pricing.cacheRead ?? pricing.input) * 1e6,
+        cacheWrite: (pricing.cacheWrite ?? pricing.input) * 1e6,
+      },
+    },
   }
 }
 
@@ -64,14 +82,21 @@ export function apply(ctx: Context, config: Config): void {
     credential: async (url) => {
       const credential = await ctx.get('deepseekAccount')?.resolveRequestCredential(url)
       const token = credential?.headers['x-dsh-auth-token']
-      return credential === undefined || token === undefined
-        ? undefined
-        : { token, reject: () => credential.reject(), revoked: credential.revoked }
+      if (credential !== undefined && token !== undefined) {
+        return { token, reject: () => credential.reject(), revoked: credential.revoked }
+      }
+      // Non-interactive compositions (headless, CI) mount no account service: fall
+      // back to the credential reference chain (managed store, env, .env files),
+      // mirroring how deepseek-auth orders account sign-in before api-key references.
+      const referenceToken = await resolveCredentialRef(ctx, credentialRef('VEGA_API_KEY'))
+        ?? await resolveCredentialRef(ctx, credentialRef('DEEPSEEK_API_KEY'))
+      if (referenceToken === undefined) return undefined
+      return { token: referenceToken, reject: () => Promise.resolve(), revoked: neverRevoked }
     },
   }
   const cache = createModelListingCache(ctx, name, PROVIDER, {
     settings: () => settings(),
-    credential: url => account.credential(url).then(credential => credential === undefined ? undefined : { authorization: `Bearer ${credential.token}` }),
+    credential: url => account.credential(url).then(credential => credential === undefined ? {} : { authorization: `Bearer ${credential.token}` }),
     load: (url, headers, signal) => requestVegaListing(url, headers, signal),
   })
 

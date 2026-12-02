@@ -183,6 +183,32 @@ describe('hand-declared providers', () => {
     expect(resolved.get('acme-gateway')?.configuredMaxTokens.get('sized')).toBe(512)
   })
 
+  it('takes a model’s disclosed cost rates, then the catalog’s, then no fact', () => {
+    const priced = getBuiltinModels('anthropic').find(model => model.cost.input > 0)
+    if (priced === undefined) throw new Error('the installed catalog ships no priced anthropic model')
+    const resolved = resolveProfiles({
+      'acme-gateway': {
+        api: 'openai-completions',
+        baseURL: 'https://acme.test',
+        // A gateway route the installed catalog does not describe reports what
+        // its own listing discloses; the mute entry states the absence of a fact.
+        models: [
+          { id: 'priced', cost: { input: 1.4, output: 7, cacheRead: 0.14, cacheWrite: 1.75 } },
+          { id: 'mute' },
+        ],
+      },
+      // An installed-catalog model keeps its catalog rates; nothing the route
+      // declares for another model reaches them.
+      'anthropic': { models: [{ id: priced.id }] },
+    })
+    const costOf = (route: string, id: string) =>
+      resolved.get(route)?.piProvider?.getModels().find(model => model.id === id)?.cost
+
+    expect(costOf('acme-gateway', 'priced')).toEqual({ input: 1.4, output: 7, cacheRead: 0.14, cacheWrite: 1.75 })
+    expect(costOf('acme-gateway', 'mute')).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+    expect(costOf('anthropic', priced.id)).toEqual(priced.cost)
+  })
+
   it('takes a model’s declared modalities, then the catalog’s, then the route’s', () => {
     const vision = getBuiltinModels('anthropic').find(model => model.input.includes('image'))
     if (vision === undefined) throw new Error('the installed catalog ships no anthropic vision model')

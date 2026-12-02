@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-With `dsh-llm-vega-account`, the harness talks to VEGA (`api.vega.chat/api/v1`, an OpenRouter-compatible proxy) over the shared pi-ai transport. The route registers as `api-vega` with `accountManaged: true`, so settings pages show a signed-in account row without Edit/Delete controls and the catalog orders it first. The managed key resolves per request through `ctx.deepseekAccount`; a rejected key returns to the sign-in flow. Models come from a live `GET /models` listing — an empty whitelist removes the provider from pickers. Requests carry `X-Vega-Session` attribution and optional `X-Vega-Anonymize` when the PII shield is enabled. Defaults: `1_000_000` context, `128_000` max output when the listing omits sizes.
+With `dsh-llm-vega-account`, the harness talks to VEGA (`api.vega.chat/api/v1`, an OpenRouter-compatible proxy) over the shared pi-ai transport. The route registers as `api-vega` with `accountManaged: true`, so settings pages show a signed-in account row without Edit/Delete controls and the catalog orders it first. The managed key resolves per request through `ctx.deepseekAccount`; a rejected key returns to the sign-in flow. Where no account service is mounted — headless and CI compositions — or the account is signed out, the key falls back to the `VEGA_API_KEY` then `DEEPSEEK_API_KEY` credential references (environment, `.env`, or the managed credential store). Models come from a live `GET /models` listing — an empty whitelist removes the provider from pickers — and the listing's disclosed price rates reach the session's usage cost records. Requests carry `X-Vega-Session` attribution and optional `X-Vega-Anonymize` when the PII shield is enabled. Defaults: `1_000_000` context, `128_000` max output when the listing omits sizes.
 
 ## Table of Contents
 
@@ -58,4 +58,4 @@ An unchanged assembled prefix is eligible for VEGA cache reuse; the provider add
 <a id="dev-note"></a>
 ### Dev Note
 
-The provider mirrors the `llm-deepseek` account route shape on the `api-vega` route so model pickers, retries, and listing logic stay shared. It reads only the stored `sk-apivega-...` managed key from `@deepseek-ai/dsh-vega-account`; a missing or ineligible grant rejects the request with a sign-in prompt rather than falling back to another route.
+The provider mirrors the `llm-deepseek` account route shape on the `api-vega` route so model pickers, retries, and listing logic stay shared. It reads the stored `sk-apivega-...` managed key from `@deepseek-ai/dsh-vega-account` first; with no account service mounted or no grant stored, it resolves `VEGA_API_KEY` then `DEEPSEEK_API_KEY` through the credential-reference chain, which is what makes non-interactive headless and CI inference possible. With neither available the request rejects with a sign-in prompt rather than falling back to another route.

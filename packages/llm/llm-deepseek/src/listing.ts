@@ -55,6 +55,18 @@ export type ListedCapabilities =
   | { readonly usable: true; readonly facts: ListedFacts }
   | { readonly usable: false; readonly reason: string }
 
+/** Provider-disclosed price rates in USD per token, published alongside the listing row. */
+export interface ListingPricing {
+  /** Input-token rate. */
+  readonly input: number
+  /** Output-token rate. */
+  readonly output: number
+  /** Cache-read rate, when disclosed separately. */
+  readonly cacheRead?: number
+  /** Cache-write rate, when disclosed separately. */
+  readonly cacheWrite?: number
+}
+
 /** One decoded listing entry; unusable capabilities never hide its id, name, or requirement. */
 export interface ListingEntry {
   /** Wire model id. */
@@ -65,6 +77,8 @@ export interface ListingEntry {
   readonly requirement: ClientRequirement
   /** Declared capabilities. */
   readonly capabilities: ListedCapabilities
+  /** Provider-disclosed price rates in USD per token; absent when the listing publishes none. */
+  readonly pricing?: ListingPricing
   /**
    * Selector badge declared under `client_metadata[APP_IDENTITY.product].badge`; absent when the
    * entry declares none, and never a reason to hide the entry.

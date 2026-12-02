@@ -628,6 +628,15 @@ export interface PiAiModelProfile {
    */
   input?: PiAiModality[]
   /**
+   * Price rates in USD per million tokens, when the route's own model listing
+   * discloses them. This is the provider's published billing fact carried
+   * through configuration, not an operator's pricing opinion: it exists so a
+   * gateway route the installed catalog does not describe can still report
+   * what the gateway says its models cost. Absent keeps the installed catalog
+   * entry's rates, then zero — the absence of a fact.
+   */
+  cost?: ModelCost
+  /**
    * Selectable reasoning efforts. Absent inherits the installed catalog
    * entry's capability (a hand-declared model has none and does not reason);
    * `false` declares a non-reasoning model, which is how a profile strips
@@ -952,7 +961,7 @@ export function resolveRouteModels(
       provider,
       baseUrl,
       input: declaredInput(entry.input) ?? base?.input ?? [...request.defaultInput],
-      cost: base?.cost ?? NO_COST,
+      cost: entry.cost ?? base?.cost ?? NO_COST,
       contextWindow,
       maxTokens,
       ...resolveModelReasoning(provider, entry, base),

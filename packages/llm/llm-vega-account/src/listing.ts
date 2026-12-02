@@ -1,7 +1,7 @@
 /** VEGA (api.vega.chat) `GET /models` listing: OpenRouter rows decoded into catalog entries. */
 import { attributionHeaders, LlmError } from '@deepseek-ai/dsh-llm'
 import type { ModelModality } from '@deepseek-ai/dsh-llm'
-import type { ListingEntry, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
+import type { ListingEntry, ListingPricing, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
 
 const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelModality[]
 
@@ -18,6 +18,34 @@ function capacity(value: unknown): number | undefined {
 
 function stringList(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/** An OpenRouter price rate: per-token USD written as a decimal string; `undefined` when absent or unparsable. */
+function priceRate(value: unknown): number | undefined {
+  if (typeof value !== 'string') return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+}
+
+/**
+ * Decode the row's `pricing` object. The rates are facts the gateway publishes
+ * about its own billing; a row without a parsable prompt/completion pair
+ * discloses nothing, and absent cache rates stay absent rather than guessed.
+ */
+function decodePricing(fields: Fields): ListingPricing | undefined {
+  const pricing = fieldsOf(fields.pricing)
+  if (pricing === undefined) return undefined
+  const input = priceRate(pricing.prompt)
+  const output = priceRate(pricing.completion)
+  if (input === undefined || output === undefined) return undefined
+  const cacheRead = priceRate(pricing.input_cache_read)
+  const cacheWrite = priceRate(pricing.input_cache_write)
+  return {
+    input,
+    output,
+    ...cacheRead === undefined ? {} : { cacheRead },
+    ...cacheWrite === undefined ? {} : { cacheWrite },
+  }
 }
 
 /**
@@ -39,10 +67,12 @@ export function decodeVegaModel(row: unknown): ListingEntry | undefined {
   const name = typeof fields.name === 'string' && fields.name.trim().length > 0 ? fields.name.trim() : undefined
   const contextWindow = capacity(fields.context_length)
   const maxOutputTokens = capacity(topProvider?.max_completion_tokens)
+  const pricing = decodePricing(fields)
   return {
     id: fields.id,
     ...name === undefined ? {} : { name },
     requirement: { kind: 'none' },
+    ...pricing === undefined ? {} : { pricing },
     capabilities: {
       usable: true,
       facts: {
