@@ -292,6 +292,76 @@
   height: 17px;
 }
 
+.outcomeGlyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.outcomeGlyph[data-outcome='success'] { color: var(--dsw-alias-state-success-primary); }
+.outcomeGlyph[data-outcome='failure'] { color: var(--dsw-alias-state-error-primary); }
+.outcomeGlyph[data-outcome='cancelled'],
+.outcomeGlyph[data-outcome='refusal'],
+.outcomeGlyph[data-outcome='token-exhaustion'] { color: var(--dsw-alias-state-warn-primary); }
+
+.attentionBadge {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--dsw-radius-full, 999px);
+  background: var(--dsw-alias-state-warn-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.resultToggle {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.resultToggle svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 120ms ease;
+}
+
+.resultToggleOpen svg {
+  transform: rotate(90deg);
+}
+
+.resultPreview {
+  margin: 0 8px 6px 30px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .disclosure,
 .disclosureSpace {
   flex: none;

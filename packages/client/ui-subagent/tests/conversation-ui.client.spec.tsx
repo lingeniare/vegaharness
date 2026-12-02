@@ -2,7 +2,7 @@
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate, RemoteError, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   SessionListState, SessionSummary, SessionSnapshot,
@@ -10,6 +10,8 @@ import type {
 import type { SubagentAddress, SubagentCatalogEntry } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ApprovalRequestId } from '@deepseek-ai/dsh-user-approval/types'
 import { SubagentHeaderLineage, type SubagentHeaderLineageProps } from '../src/client/SubagentHeaderLineage.tsx'
 import {
   SubagentsProgress, SubagentsRunningIndicator, SubagentsSection,
@@ -31,6 +33,15 @@ const PARENT = 'parent' as SessionId
 const CHILD = 'child' as SessionId
 const GRANDCHILD = 'grandchild' as SessionId
 const t: SubagentHeaderLineageProps['t'] = makeTranslate(ru)
+
+function TestPortal({ children, onKeyDown }: { children?: ReactNode; onKeyDown?: (event: KeyboardEvent) => void }) {
+  useLayoutEffect(() => {
+    if (onKeyDown === undefined) return
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('keydown', onKeyDown) }
+  }, [onKeyDown])
+  return <div>{children}</div>
+}
 
 /** One Session's section store, as the registration mints it. */
 type SectionStore = ReturnType<ReturnType<typeof createSubagentsSectionStore>['create']>
@@ -135,6 +146,7 @@ function props(
     useSessions,
     useSessionStatus: <T,>(select: (snapshot: SessionStatusSnapshot) => T): T => select(statuses),
     useSession: <T,>(select: (snapshot: SessionSnapshot) => T): T => select(snapshot),
+    useDocumentPortal: () => TestPortal,
     openChild: vi.fn(),
     openChildAside: vi.fn(),
     refreshProjection: vi.fn(),
@@ -796,7 +808,7 @@ describe('SubagentsSection', () => {
     const input = props(catalog({ entries: [{ id: CHILD, mode: 'continuable', label: 'worker', activity: 'inactive' }] }))
     const initial = input.useSessions(state => state)
     const statuses: SessionStatusSnapshot = new Map([[CHILD, {
-      running: true, completionUnread: false, completionFailed: false, pendingInteraction: undefined,
+      running: true, completedTurn: 0, completionUnread: false, completionFailed: false, pendingInteraction: undefined,
     }]])
     render(<HeaderCatalog {...input}
       useSessions={select => select({ ...initial, ids: [] })}
@@ -981,7 +993,7 @@ describe('SubagentsSection', () => {
     expect(screen.getByText('~2г 3мес')).toBeTruthy()
     expect(screen.getByText('~1г')).toBeTruthy()
 
-    await vi.advanceTimersByTimeAsync(1_000)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
     expect(screen.getByRole('treeitem', { name: /running.*4\.6K ток. · 1м 11с/ })).toBeTruthy()
     expect(screen.getByRole('treeitem', { name: /finished.*завершено.*123 ток. · 1ч 02м 03с/ })).toBeTruthy()
     expect(screen.getByRole('treeitem', { name: /interrupted.*не выполняется.*123M ток. · 6с/ })).toBeTruthy()
@@ -1506,6 +1518,56 @@ describe('SubagentsSection', () => {
     expect(render(<SubagentsRunningIndicator {...absent} />).container.innerHTML).toBe('')
   })
 
+  it('shows outcome glyphs, expands result excerpts, and opens a child from its pending-interaction badge', () => {
+    const finished = 'finished' as SessionId
+    const exhausted = 'exhausted' as SessionId
+    const entries: CatalogFixture['entries'] = [
+      { id: CHILD, mode: 'continuable', label: 'worker', activity: 'inactive' },
+      { id: finished, mode: 'one-shot', label: 'finished', activity: 'inactive' },
+      { id: exhausted, mode: 'continuable', label: 'exhausted', activity: 'inactive' },
+    ]
+    const summaries: Record<SessionId, SessionSummary> = {
+      [CHILD]: {
+        ...summary(CHILD, 1),
+        projectionValues: {
+          subagentTiming: { settledMs: 0, outcome: { kind: 'failure', excerpt: 'missing permission to write the file' } },
+          approvalRequests: { active: [{ id: ApprovalRequestId('approval-1'), toolName: 'bash' }] },
+          userQuestions: { active: [{ callId: ToolCallId('call-1'), questions: [{ id: 'q', question: 'Continue?' }], state: 'continued' }] },
+        },
+      },
+      [finished]: {
+        ...summary(finished, 1),
+        projectionValues: { subagentTiming: { settledMs: 0, outcome: { kind: 'success', excerpt: 'done' } } },
+      },
+      [exhausted]: {
+        ...summary(exhausted, 1),
+        projectionValues: { subagentTiming: { settledMs: 0, outcome: { kind: 'token-exhaustion' } } },
+      },
+    }
+    const input = props(catalog({ entries }), {}, summaries)
+    render(<HeaderCatalog {...input} />)
+    const progress = render(<SubagentsProgress {...input} sessionId={PARENT} />)
+    expect(progress.container.textContent).toBe('1 завершено\u2002·\u20022 с ошибкой')
+
+    const failedRow = screen.getByRole('treeitem', { name: /worker.*с ошибкой/ })
+    expect(failedRow.querySelector('[data-outcome="failure"]')).not.toBeNull()
+    expect(screen.getByRole('treeitem', { name: /finished.*успешно/ }).querySelector('[data-outcome="success"]')).not.toBeNull()
+    expect(screen.getByRole('treeitem', { name: /exhausted.*лимит токенов/ }).querySelector('[data-outcome="token-exhaustion"]')).not.toBeNull()
+
+    const attention = within(failedRow).getByRole('button', { name: 'Открыть worker: ожидающих запросов: 2 (запросы)' })
+    expect(attention.textContent).toBe('2')
+    fireEvent.click(attention)
+    expect(input.openChild).toHaveBeenCalledExactlyOnceWith({ parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable' })
+
+    expect(screen.queryByText('missing permission to write the file')).toBeNull()
+    const toggle = within(failedRow).getByRole('button', { name: 'Показать отрывок результата для worker' })
+    fireEvent.click(toggle)
+    expect(screen.getByText('missing permission to write the file')).toBeTruthy()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(within(failedRow).getByRole('button', { name: 'Скрыть отрывок результата для worker' }))
+    expect(screen.queryByText('missing permission to write the file')).toBeNull()
+  })
+
   it('shows direct-member progress beside the section title and omits zero counts', () => {
     const finished = 'finished' as SessionId
     const paused = 'paused' as SessionId
@@ -1527,7 +1589,7 @@ describe('SubagentsSection', () => {
     const view = render(<SubagentsProgress {...progressProps} />)
     expect(view.container.textContent).toBe('1 завершено\u2002·\u20021 в процессе\u2002·\u20021 не выполняются\u2002·\u20021 внешних')
     view.rerender(<SubagentsProgress {...progressProps} t={makeTranslate(en)} />)
-    expect(view.container.textContent).toBe('1 completed · 1 in progress · 1 not running · 1 external')
+    expect(view.container.textContent).toBe('1 done · 1 in progress · 1 not running · 1 external')
     const done = props(catalog({ entries: [{ id: finished, mode: 'continuable', label: 'finished', activity: 'inactive' }] }), {}, summaries)
     view.rerender(<SubagentsProgress {...done} sessionId={PARENT} />)
     expect(view.container.textContent).toBe('1 завершено')

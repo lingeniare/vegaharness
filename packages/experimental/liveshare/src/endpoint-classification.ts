@@ -103,6 +103,8 @@ export const VIEWER_ENDPOINT_CLASSES = {
   // No reader role names these, so the conservative class is owner-only. A share's method policy
   // decides whether one installed plugin's method reaches its viewers; this table only decides what
   // the core share roles grant.
+  'approval/listGrants': 'owner-only', // owner durable permission grants; a reader must neither inspect nor reuse them
+  'approval/revokeGrant': 'owner-only', // owner durable permission grants; revocation changes Host authority
   'account/cancelSignIn': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/getBalance': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/getProfile': 'owner-only', // owner account and sign-in; the served page never reads it
@@ -118,6 +120,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'commands/execute': 'owner-only', // owner executes a slash command
   'job/kill': 'owner-only', // owner background jobs
   'session/create': 'owner-only', // owner creates a Session
+  'session/delete': 'owner-only', // owner destroys a Session and its durable log; a reader must never reach destructive authority
   'session/initializeDefaultModel': 'owner-only', // owner initializes a Session default model
   'session/openWorkspacePath': 'owner-only', // owner opens a Workspace path
   'session/search': 'owner-only', // owner searches across Sessions

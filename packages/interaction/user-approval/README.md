@@ -1,5 +1,5 @@
 ---
-description: "Channel-neutral one-shot approval seam for users and maintainers composing answerers, setting policy, or debugging fail-closed permission decisions."
+description: "Channel-neutral approval seam for users and maintainers composing answerers, setting policy, managing exact durable grants, or debugging fail-closed permission decisions."
 kind: "package-reference"
 ---
 
@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Use this package to require a one-shot decision before a sensitive tool action proceeds. The `ask` policy sends each request to the deployment's human or machine answerers; `never` rejects it without prompting. Missing or failed answerers return `unavailable`, so the action fails closed, and an approval applies only to that request. Every request and outcome is recorded in the requesting session's audit log. The model sees the resulting tool outcome and current policy, but not the human permission UI or audit events.
+Use this package to require a decision before a sensitive tool action proceeds. The `ask` policy sends each request to the deployment's human or machine answerers; `never` rejects it without prompting. Missing or failed answerers return `unavailable`, so the action fails closed. `allowed-once` applies only to that request. `allowed-always` first writes a user-level durable grant and later covers only the same exact shell command scope. Every request and outcome is recorded in the requesting session's audit log. The model sees the resulting tool outcome and current policy, but not the human permission UI or audit events.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ Use this package to require a one-shot decision before a sensitive tool action p
 <a id="use-this-package"></a>
 ## Use this package
 
-Compose this service when sensitive tool actions should pause for a human or machine decision instead of running unconditionally. It requires `sessionProjections`; shipped profiles already provide that service. The tools pipeline and the sandboxed bash tool route their `ask` decisions through this seam and fail closed when it is absent, so interactive deployments mount it with at least one answerer.
+Compose this service when sensitive tool actions should pause for a human or machine decision instead of running unconditionally. It requires `sessionProjections` and `storageDomain`; shipped profiles already provide both services. The tools pipeline and the sandboxed bash tool route their `ask` decisions through this seam and fail closed when it is absent, so interactive deployments mount it with at least one answerer.
 
 ### Composing answerers
 
@@ -50,6 +50,10 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 `request(req)` names the agent, tool, optional call id and reason, and an abort signal. Optional `displayReason` supplies localized presentation text without changing the logged reason. It requires an open turn: an idle or between-turn caller throws before auditing anything. Aborting withdraws the question — the request settles `cancelled` and a late answer is discarded. A failure that prevents either audit append from committing rejects instead of returning an unlogged decision.
 
+### Durable exact grants
+
+For `bash` and `pwsh` requests correlated with a logged tool call, the service derives a grant scope from the Session-owned working directory, tool name, exact command text, per-call `workdir`, requested `sandbox_permissions`, and the `run_in_background` lifecycle choice. It offers that scope to answerers as `req.grant` only when the composition also provides `workingDirectory`; other tools and requests without this proof have no always-allow scope. Matching is field-for-field equality only — no glob, prefix, containment, or workspace widening. An existing matching grant answers before interactive dispatch, while `never` still rejects first. A fresh `allowed-always` answer is durable only after the `approval_grants` storage-domain write commits; a write failure turns the outcome into `unavailable` rather than smuggling in a one-shot grant. `listGrants()` and `revokeGrant(id)` are the owner management operations.
+
 ### What the model and user see
 
 The model sees only the asking consumer's eventual tool outcome — allowed, rejected, cancelled, or unavailable — plus the current policy in the runtime-context snapshot; the audit events and the human permission UI are not model context. Each policy switch is announced to the model by a sourced user message, and both policies contribute their complete current meaning to the snapshot.
@@ -68,8 +72,9 @@ The observable behavior is covered in [Use this package](#use-this-package); thi
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `ApprovalService`: request dispatch, private approval state, policy write path, runtime-context contribution |
-| [`src/types.ts`](src/types.ts) | `ApprovalRequestId` brand and outcome types |
+| [`src/index.ts`](src/index.ts) | `ApprovalService`: request dispatch, durable grant enforcement, private approval state, policy write path, runtime-context contribution |
+| [`src/types.ts`](src/types.ts) | `ApprovalRequestId` and `ApprovalGrantId` brands, outcome, and exact grant-scope types |
+| [`src/grants.ts`](src/grants.ts) | user-level `approval_grants` domain schema, stable scope identifiers, and exact coverage |
 
 ### Dispatch
 
@@ -77,15 +82,15 @@ The observable behavior is covered in [Use this package](#use-this-package); thi
 
 ### Policy and the runtime-context snapshot
 
-The private host-only `approvalState` projection stores the policy override and whether a turn is open. Its size does not grow with the number of events. The registry includes it in persisted checkpoints; the event log remains authoritative. Its pure updates never dispatch questions or grant permission.
+The private host-only `approvalState` projection stores the policy override and whether a turn is open. Its size does not grow with the number of events. The client-visible `approvalRequests` projection exposes only currently unanswered asks in ask order; a matching `approval/decided` removes one, and a `turn/end` closes any process-dead remainder so crash repair cannot resurrect it as answerable. The registry includes both in persisted checkpoints; the event log remains authoritative. Their pure updates never dispatch questions or grant permission.
 
-Service activation waits for projection registration and fails if registration fails. The service keeps the returned reader private. The host and registry own Session recovery; approval methods do not load history or call hydration from a synchronous read. See the [registration and recovery API](../../session/session-projection/README.md). Pending questions, answerers, and grants remain in the runtime.
+Service activation waits for projection registration and fails if registration fails. The service keeps the returned reader private. The host and registry own Session recovery; approval methods do not load history or call hydration from a synchronous read. See the [registration and recovery API](../../session/session-projection/README.md). Pending questions and answerers remain in the runtime; durable grants belong to the storage domain.
 
 The system-prompt contribution `approval:policy` states the complete current meaning of the effective policy — `ask` with its fail-closed consequence, or `never` with its non-escalation consequence — after retained history, so switching policy appends a new full snapshot instead of rewriting the stable request header. `setPolicy()` also injects a sourced user message announcing the change for the next step.
 
 ### Audit
 
-`request()` appends `approval/asked` with the request identity and tool, then `approval/decided` with the closed outcome; the exact appended fields live in [`src/index.ts`](src/index.ts). Both are log-only.
+`request()` appends `approval/asked` with the request identity, tool, and any exact grant scope, then `approval/decided` with the closed outcome; the exact appended fields live in [`src/index.ts`](src/index.ts). Both are log-only. Durable grants themselves live outside Session logs in the user-level `approval_grants` storage domain version 1.
 
 </details>
 
@@ -159,8 +164,9 @@ Append-only; newly visible content follows the reusable request prefix and does 
 These limits define when the seam is a poor fit or needs special composition care. They are current package constraints, not a general permission comparison.
 
 - **Requests are valid only inside an open turn** — an idle or between-turn caller throws before auditing; a durable out-of-turn approval workflow is deferred.
-- **Only one-shot grants exist** — the outcome vocabulary has `allowed-once` but no `allow-always`, remembered rule, revocation, or grant store; session policy is only `ask` / `never`.
-- **The request carries no tool arguments** — an answerer sees the tool name, reason, and optional call id; the ACP machine channel requires a call id and delegates requests without one.
+- **Only exact shell-command scopes are durable** — `bash` and `pwsh` grants cover one exact command in one exact workspace, per-call working directory, and sandbox target. Generic tools do not receive an always-allow scope because this package cannot prove which argument fields carry authority.
+- **Durable grants can contain sensitive command text** — the user explicitly chooses persistence, commands are stored locally in the user-level grant domain, and revocation is the management remedy.
+- **The request carries no generic tool arguments** — an answerer sees the tool name, reason, optional call id, and service-proven shell grant scope; the ACP machine channel requires a call id and delegates requests without one.
 - **No built-in answerer** — headless or incompletely composed deployments resolve `unavailable` and fail closed; the service itself never prompts a human.
 - **Pending approvals are process-local** — checkpoints restore policy and turn state, not pending answerer promises or one-shot grants. Recovery does not resubmit questions or repeat runtime effects.
 

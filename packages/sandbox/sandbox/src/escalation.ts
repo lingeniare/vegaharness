@@ -138,7 +138,7 @@ export function sandboxPermissionsDescription(subject: string): string {
  * to the approval seam's `ApprovalOutcome` so an `ApprovalService.request`
  * return is assignable without this package importing it.
  */
-export type EscalationOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+export type EscalationOutcome = 'allowed-once' | 'allowed-always' | 'rejected' | 'cancelled' | 'unavailable'
 
 /**
  * The minimal approval-request shape {@link approveEscalation} needs —
@@ -244,7 +244,9 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
   switch (outcome) {
     // The schema enum already pinned `mode` to the closed target vocabulary;
     // the check above proved it is strictly wider.
-    case 'allowed-once': return mode as SandboxMode
+    case 'allowed-once':
+    case 'allowed-always':
+      return mode as SandboxMode
     case 'rejected':
       throw new SandboxEscalationError(
         `the user rejected escalating this ${subject} to "${mode}"; it stays denied, so stop and explain instead of working around it`,

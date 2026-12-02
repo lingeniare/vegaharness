@@ -1,4 +1,5 @@
-/** Serve change summaries and comparisons, and open declared or changed workspace files verified by the viewed Session's filesystem. */
+/** Serve change summaries and comparisons, stream captured delivery contents, and open declared or changed workspace files
+ * verified by the viewed Session's filesystem. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
@@ -8,8 +9,11 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
-import { CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, type ChangesSummary } from './changes.ts'
-import { isPresentedData, isPresentedFile, PRESENT_OPEN_PATH, PRESENT_HOST_PATH, type PresentedHost } from './presented.ts'
+import { CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, isChangesSummary, type ChangesSummary } from './changes.ts'
+import {
+  isPresentedData, isPresentedFile, presentedFileWithValidCapture, PRESENT_CAPTURE_PATH, PRESENT_OPEN_PATH, PRESENT_HOST_PATH,
+  type PresentedHost,
+} from './presented.ts'
 
 /**
  * Register the deliverables routes inside Connection's authentication fence:
@@ -23,10 +27,6 @@ export function registerPresentOpen(ctx: Context): void {
     fetch: () => Promise.resolve(Response.json(ctx.sessionController.workspaceDesktop() satisfies PresentedHost,
       { headers: { 'cache-control': 'no-store' } })),
   })
-  ctx.connection.fetch.register({
-    path: CHANGED_FILES_PATH, methods: ['GET'], requestBody: 'buffered',
-    fetch: request => Promise.resolve(handleChangesSummary(ctx, request)),
-  })
   const lifetime = new AbortController()
   const pending = new Set<Promise<Response>>()
   ctx.effect(() => async () => {
@@ -34,7 +34,9 @@ export function registerPresentOpen(ctx: Context): void {
     await Promise.allSettled(pending)
   })
   const routes = [
+    [CHANGED_FILES_PATH, ['GET'], handleChangesSummary],
     [PRESENT_OPEN_PATH, ['GET', 'POST'], handlePresentOpen], [CHANGES_OPEN_PATH, ['GET', 'POST'], handleChangesOpen], [CHANGES_DIFF_PATH, ['GET'], handleChangesDiff],
+    [PRESENT_CAPTURE_PATH, ['GET'], handlePresentCapture],
   ] as const
   for (const [path, methods, handler] of routes) {
     ctx.connection.fetch.register({
@@ -126,16 +128,46 @@ async function handlePresentOpen(ctx: Context, request: Request): Promise<Respon
   }
 }
 
-/** The summary one `workspace/changes` event announced, without its snapshot ids; 404 once the Host no longer serves it. */
-function handleChangesSummary(ctx: Context, request: Request): Response {
+/**
+ * The summary one `workspace/changes` event announced, without its snapshot
+ * ids: the live recorder's record when it has one, otherwise the summary the
+ * durable event itself carries. Events written before summaries rode along,
+ * and comparisons either way, stay live-only.
+ * @param ctx - change summaries and Session event reads.
+ * @param id - the Session that appended the event.
+ * @param seq - the announcing event's sequence.
+ * @param signal - cancels the durable read.
+ * @returns the summary, or undefined when neither the recorder nor the event carries one.
+ * @throws event-read failures other than absence, which the route translates.
+ */
+async function readChangesSummary(ctx: Context, id: SessionId, seq: number, signal: AbortSignal): Promise<ChangesSummary | undefined> {
+  const serve = (summary: ChangesSummary): ChangesSummary => {
+    const { turn, cwd, files, total, added, deleted } = summary
+    return { turn, cwd, files, total, added, deleted }
+  }
+  const live = ctx.workspaceChanges.summary(id, seq)
+  if (live !== undefined) return serve(live)
+  const read = await ctx.sessionQuery.readEvent({ sessionId: id, seq: seq as SessionSeq, before: 0, after: 0 }, signal)
+  const { target } = read
+  if (target.type !== 'workspace/changes') return undefined
+  const summary = (target.data as { summary?: unknown }).summary
+  return isChangesSummary(summary) ? serve(summary) : undefined
+}
+
+/** The summary one `workspace/changes` event announced, without its snapshot ids; 404 once neither the Host nor the event carries it. */
+async function handleChangesSummary(ctx: Context, request: Request): Promise<Response> {
   const query = new URL(request.url).searchParams
   const id = query.get('sessionId')
   const seq = coordinate(query.get('seq'))
   if (!id || seq === undefined) return new Response('Invalid change summary coordinates.', { status: 400 })
-  const summary = ctx.workspaceChanges.summary(id as SessionId, seq)
-  if (summary === undefined) return new Response('Change summary unavailable.', { status: 404 })
-  const { turn, cwd, files, total, added, deleted } = summary
-  return Response.json({ turn, cwd, files, total, added, deleted } satisfies ChangesSummary, { headers: { 'cache-control': 'no-store' } })
+  try {
+    const summary = await readChangesSummary(ctx, id as SessionId, seq, request.signal)
+    if (summary === undefined) return new Response('Change summary unavailable.', { status: 404 })
+    return Response.json(summary satisfies ChangesSummary, { headers: { 'cache-control': 'no-store' } })
+  } catch (error: unknown) {
+    request.signal.throwIfAborted()
+    return new Response('Change summary unavailable.', { status: failureStatus(error) })
+  }
 }
 
 /** A changed file's coordinates from a route query, or the 400 to answer with. */
@@ -172,7 +204,7 @@ async function handleChangesOpen(ctx: Context, request: Request): Promise<Respon
   try {
     request.signal.throwIfAborted()
     if (!ctx.sessionController.workspaceDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
-    const changes = ctx.workspaceChanges.summary(id, seq)
+    const changes = await readChangesSummary(ctx, id, seq, request.signal)
     if (changes === undefined) return new Response('Change summary unavailable.', { status: 404 })
     const workspaceRoot = changes.cwd
     const file = changes.files[index]
@@ -182,5 +214,89 @@ async function handleChangesOpen(ctx: Context, request: Request): Promise<Respon
   } catch (error: unknown) {
     request.signal.throwIfAborted()
     return new Response('Changed file unavailable.', { status: failureStatus(error) })
+  }
+}
+
+/** Attachment-store codes answering a capture request with 404: the bytes are gone, unreadable as referenced, or never storable. */
+const UNREADABLE_CAPTURE_CODES: ReadonlySet<string> = new Set([
+  'ATTACHMENT_NOT_FOUND',
+  'INVALID_ATTACHMENT_REF',
+  'ATTACHMENT_FILES_UNSUPPORTED',
+])
+
+/** ASCII fallback for one content-disposition filename; the encoded form carries the real name. */
+function fallbackFilename(name: string): string {
+  const clean = name.replace(/[^\x20-\x7e]/gu, '_').replace(/["\\]/gu, '_')
+  return clean === '' ? 'file' : clean
+}
+
+/**
+ * One capture's chunks as a web stream. The first chunk is pulled before the
+ * response exists so an unreadable reference fails the request instead of a
+ * partial download; later integrity failures error the stream.
+ * @param source - the stored file's bounded chunks.
+ * @returns the stream and its first-chunk probe.
+ */
+async function captureStream(source: AsyncIterable<Uint8Array>): Promise<ReadableStream<Uint8Array>> {
+  const iterator = source[Symbol.asyncIterator]()
+  const first = await iterator.next()
+  let probed: Uint8Array | undefined = first.done === true ? undefined : first.value
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (probed !== undefined) {
+        controller.enqueue(probed)
+        probed = undefined
+        return
+      }
+      try {
+        const next = await iterator.next()
+        if (next.done === true) controller.close()
+        else controller.enqueue(next.value)
+      } catch (error: unknown) {
+        controller.error(error)
+      }
+    },
+    async cancel() {
+      await iterator.return?.()
+    },
+  })
+}
+
+/** One declared file's captured contents as a download; 404 when the event, the capture, or the bytes are absent. */
+async function handlePresentCapture(ctx: Context, request: Request): Promise<Response> {
+  const query = new URL(request.url).searchParams
+  const id = query.get('sessionId')
+  const seq = coordinate(query.get('seq'))
+  const index = coordinate(query.get('index'))
+  if (!id || seq === undefined || index === undefined) return new Response('Invalid Presented file coordinates.', { status: 400 })
+  try {
+    request.signal.throwIfAborted()
+    const read = await ctx.sessionQuery.readEvent(
+      { sessionId: id as SessionId, seq: seq as SessionSeq, before: 0, after: 0 }, request.signal,
+    )
+    const { target } = read
+    const file = target.type === 'deliverables/presented' && isPresentedData(target.data) ? target.data.files[index] : undefined
+    if (!isPresentedFile(file)) return new Response('Presented file not found in this Session result.', { status: 404 })
+    const { capture } = presentedFileWithValidCapture(file)
+    if (capture?.kind !== 'stored') return new Response('Presented file has no captured contents.', { status: 404 })
+    const attachments = ctx.get('attachments')
+    if (attachments === undefined) return new Response('Presented file capture unavailable.', { status: 404 })
+    const { attachment } = capture
+    const stream = await captureStream(attachments.readFileStream(attachment, request.signal))
+    request.signal.throwIfAborted()
+    return new Response(stream, {
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-length': String(attachment.bytes),
+        'content-disposition': `attachment; filename="${fallbackFilename(attachment.name)}"; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+        'cache-control': 'no-store',
+      },
+    })
+  } catch (error: unknown) {
+    request.signal.throwIfAborted()
+    if (error instanceof Error && 'code' in error && typeof error.code === 'string' && UNREADABLE_CAPTURE_CODES.has(error.code)) {
+      return new Response('Presented file capture unavailable.', { status: 404 })
+    }
+    return new Response('Presented file capture unavailable.', { status: failureStatus(error) })
   }
 }

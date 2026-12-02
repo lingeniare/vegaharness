@@ -8,33 +8,38 @@
 
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView } from '@deepseek-ai/dsh-tools'
-import type { LspHover, LspLocation, LspOperation, LspPosition } from '@deepseek-ai/dsh-lsp'
+import type { LspDiagnostic, LspHover, LspLocation, LspOperation, LspPositionalOperation, LspPosition } from '@deepseek-ai/dsh-lsp'
 import { posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** The four operations the tool exposes, as a runtime tuple for schema enum + validation. */
-export const LSP_OPERATIONS: readonly LspOperation[] = ['goToDefinition', 'findReferences', 'goToImplementation', 'hover']
+/** The operations the tool exposes, as a runtime tuple for schema enum + validation. */
+export const LSP_OPERATIONS: readonly LspOperation[] = ['goToDefinition', 'findReferences', 'goToImplementation', 'hover', 'diagnostics']
 
 /** Default cap on rendered locations before an omission marker is appended. */
 export const DEFAULT_MAX_LOCATIONS = 100
 
+/** Default cap on rendered diagnostics before an omission marker is appended. */
+export const DEFAULT_MAX_DIAGNOSTICS = 100
+
 /** Default cap on the complete rendered tool result, including truncation metadata. */
 export const DEFAULT_MAX_RESULT_CHARS = 16_000
 
-/** Validated `lsp` arguments after coordinate checks. */
-export interface LspToolInput {
-  readonly operation: LspOperation
-  readonly filePath: string
-  /** Zero-based UTF-16 position converted from the one-based model coordinates. */
-  readonly position: LspPosition
-}
+/** Validated `lsp` arguments after operation-specific coordinate checks. */
+export type LspToolInput =
+  | {
+    readonly operation: LspPositionalOperation
+    readonly filePath: string
+    /** Zero-based UTF-16 position converted from the one-based model coordinates. */
+    readonly position: LspPosition
+  }
+  | { readonly operation: 'diagnostics'; readonly filePath: string }
 
 /** The raw, schema-typed argument shape. */
 export interface LspToolArgs {
   readonly operation: string
   readonly file_path: string
-  readonly line: number
-  readonly character: number
+  readonly line?: number
+  readonly character?: number
 }
 
 /**
@@ -50,6 +55,15 @@ export function parseLspArgs(args: LspToolArgs): LspToolInput {
     throw new ToolArgsError([`operation must be one of ${LSP_OPERATIONS.join(', ')}`])
   }
   if (args.file_path.trim().length === 0) throw new ToolArgsError(['file_path must be a non-empty string'])
+  if (args.operation === 'diagnostics') {
+    if (args.line !== undefined || args.character !== undefined) {
+      throw new ToolArgsError(['line and character are valid only for cursor-position operations'])
+    }
+    return { operation: 'diagnostics', filePath: args.file_path }
+  }
+  if (args.line === undefined || args.character === undefined) {
+    throw new ToolArgsError(['line and character are required for cursor-position operations'])
+  }
   const line = oneBased(args.line, 'line')
   const character = oneBased(args.character, 'character')
   return {
@@ -121,6 +135,63 @@ export function formatHover(hover: LspHover | null, maxResultChars: number): str
   return boundResult(text, maxResultChars, 'hover')
 }
 
+const SEVERITY_ORDER: readonly LspDiagnostic['severity'][] = ['error', 'warning', 'information', 'hint']
+const SEVERITY_HEADINGS: Readonly<Record<LspDiagnostic['severity'], string>> = {
+  error: 'Errors',
+  warning: 'Warnings',
+  information: 'Information',
+  hint: 'Hints',
+}
+
+/**
+ * Render diagnostics grouped by severity in descending importance, preserving server order within a
+ * severity. `maxDiagnostics` applies after that ordering so severe entries are not crowded out, and
+ * `maxResultChars` bounds the complete text including omission/truncation metadata.
+ * @param diagnostics - complete diagnostics for the queried document.
+ * @param uri - the queried document URI.
+ * @param workspaceUri - the provider's canonical workspace `file:` URI.
+ * @param maxDiagnostics - the diagnostic-count cap before an omission marker.
+ * @param maxResultChars - the complete rendered-text cap.
+ * @returns severity-grouped bounded text; a distinct no-result line when empty.
+ */
+export function formatDiagnostics(
+  diagnostics: readonly LspDiagnostic[],
+  uri: string,
+  workspaceUri: string,
+  maxDiagnostics: number,
+  maxResultChars: number,
+): string {
+  if (diagnostics.length === 0) return boundResult('No diagnostics.', maxResultChars, 'diagnostics')
+  const ordered = diagnostics
+    .map((diagnostic, index) => ({ diagnostic, index }))
+    .sort((a, b) =>
+      SEVERITY_ORDER.indexOf(a.diagnostic.severity) - SEVERITY_ORDER.indexOf(b.diagnostic.severity)
+      || a.index - b.index)
+    .map(entry => entry.diagnostic)
+  const shown = ordered.slice(0, maxDiagnostics)
+  const omitted = ordered.length - shown.length
+  const path = renderUri(uri, workspaceUri)
+  const lines: string[] = []
+  for (const severity of SEVERITY_ORDER) {
+    const group = shown.filter(diagnostic => diagnostic.severity === severity)
+    if (group.length === 0) continue
+    lines.push(`${SEVERITY_HEADINGS[severity]} (${group.length}):`)
+    for (const diagnostic of group) {
+      const detail = [
+        ...(diagnostic.source === undefined ? [] : [diagnostic.source]),
+        ...(diagnostic.code === undefined ? [] : [String(diagnostic.code)]),
+      ].join(' ')
+      const prefix = detail === '' ? '' : `[${detail}] `
+      const message = diagnostic.message.replace(/\r?\n/g, '\n  ')
+      lines.push(`${path}:${diagnostic.range.start.line + 1}:${diagnostic.range.start.character + 1}: ${prefix}${message}`)
+    }
+  }
+  if (omitted > 0) {
+    lines.push(`… ${omitted} more diagnostic${omitted === 1 ? '' : 's'} omitted (limit ${maxDiagnostics}).`)
+  }
+  return boundResult(lines.join('\n'), maxResultChars, 'diagnostics')
+}
+
 /** Bound a complete rendered result, including the truncation notice itself. */
 function boundResult(text: string, maxChars: number, label: string): string {
   if (text.length <= maxChars) return text
@@ -184,10 +255,13 @@ function filePath(url: URL, windows: boolean): string | undefined {
  * @returns the generic call view.
  */
 export function presentLspCall(args: LspToolArgs): GenericCallView {
+  const positional = args.operation !== 'diagnostics' && args.line !== undefined && args.character !== undefined
   return {
     card: 'generic',
     kind: 'search',
-    title: `LSP ${args.operation} ${args.file_path}:${args.line}:${args.character}`,
-    locations: [{ path: args.file_path, line: args.line }],
+    title: positional
+      ? `LSP ${args.operation} ${args.file_path}:${args.line}:${args.character}`
+      : `LSP ${args.operation} ${args.file_path}`,
+    locations: [{ path: args.file_path, ...positional ? { line: args.line } : {} }],
   }
 }

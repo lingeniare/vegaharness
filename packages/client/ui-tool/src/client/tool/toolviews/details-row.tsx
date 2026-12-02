@@ -21,6 +21,7 @@ const LSP_TITLE_KEYS = {
   findReferences: 'tool.title.findReferences',
   goToImplementation: 'tool.title.findImplementation',
   hover: 'tool.title.hoverSymbol',
+  diagnostics: 'tool.title.diagnostics',
 } as const
 
 /** Agent delegation, discovery, and coordination share the two-person icon. */

@@ -29,9 +29,10 @@ Mount the tool alongside a `ctx.fs` backend (and, for guarded mutations, the pol
 
 ### Minimal composition
 
-A backend, optionally the policy plugin, then the tool; the editor composes with any terminal surface.
+A backend, optionally the policy plugin with its projection registry, then the tool; the editor composes with any terminal surface.
 
 ```yaml
+- name: '@deepseek-ai/dsh-session-projection'
 - name: '@deepseek-ai/dsh-fs-local'
 - name: '@deepseek-ai/dsh-fs-observation-policy'
 - name: '@deepseek-ai/dsh-tool-str-replace-editor'

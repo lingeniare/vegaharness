@@ -12,7 +12,8 @@ import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import type { SessionEventReadRequest } from '@deepseek-ai/dsh-session-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerPresentOpen } from '../src/present-open.ts'
-import { presentedFileUrl, PRESENT_OPEN_PATH } from '../src/presented.ts'
+import { presentedCaptureUrl, presentedFileUrl, PRESENT_CAPTURE_PATH, PRESENT_OPEN_PATH } from '../src/presented.ts'
+import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -274,4 +275,68 @@ it('queries handlers only after file authorization and forwards explicit applica
   vi.spyOn(ctx.fs, 'processPathFromHostPath').mockReturnValue(undefined)
   expect((await handler.fetch(new Request(url), browserPeer)).status).toBe(422)
   expect(applications).toHaveBeenCalledOnce()
+})
+
+describe('Presented file capture download route', () => {
+  const captureRef = { attachmentId: `sha256:${'a'.repeat(64)}`, name: '日记模板.docx', bytes: 4 }
+  const captureTarget = (file: unknown): SessionEvent => (
+    { type: 'deliverables/presented', data: { turn: 1, callId: 'present-call', files: [file] } } as SessionEvent
+  )
+
+  async function captureFixture(file: unknown) {
+    const base = await fixture()
+    base.readEvent.mockImplementation(async (request: SessionEventReadRequest) => {
+      if (request.sessionId !== 'owner') throw new SessionQueryError('missing', 'SESSION_QUERY_SESSION_NOT_FOUND')
+      if (request.seq !== 7) throw new SessionQueryError('missing', 'SESSION_QUERY_EVENT_NOT_FOUND')
+      return { session: base.session, target: captureTarget(file) }
+    })
+    const download = (query = '?sessionId=owner&seq=7&index=0') => base.handler.fetch(new Request(
+      `http://localhost${PRESENT_CAPTURE_PATH}${query}`, { method: 'GET' },
+    ), base.browserPeer)
+    return { ...base, download }
+  }
+
+  it('serves stored capture bytes with a download disposition when the deployment stores files', async () => {
+    const base = await captureFixture({ path: '日记模板.docx', capture: { kind: 'stored', attachment: captureRef } })
+    expect(presentedCaptureUrl(brandString<SessionId>('owner'), 7, 0)).toBe('api/present.capture?sessionId=owner&seq=7&index=0')
+    expect((await base.download()).status).toBe(404)
+    const readFileStream = vi.fn((_ref: unknown, _signal: AbortSignal) => (async function* (): AsyncIterable<Uint8Array> {
+      yield Uint8Array.of(80, 75)
+      yield Uint8Array.of(0, 255)
+    })())
+    base.ctx.provide('attachments', { readFileStream } as never)
+    const response = await base.download()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/octet-stream')
+    expect(response.headers.get('content-length')).toBe('4')
+    expect(response.headers.get('content-disposition')).toBe(
+      `attachment; filename="____.docx"; filename*=UTF-8''${encodeURIComponent('日记模板.docx')}`,
+    )
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(Uint8Array.of(80, 75, 0, 255))
+    expect(readFileStream.mock.calls[0]?.[0]).toEqual(captureRef)
+    expect((await base.download('?sessionId=owner&seq=7&index=1')).status).toBe(404)
+    expect((await base.download('?sessionId=other&seq=7&index=0')).status).toBe(404)
+    expect((await base.download('')).status).toBe(400)
+  })
+
+  it('answers 404 when the declaration has no valid stored capture or the bytes are gone', async () => {
+    for (const file of [
+      { path: 'a.txt' },
+      { path: 'a.txt', capture: { kind: 'oversized', bytes: 9 } },
+      { path: 'a.txt', capture: { kind: 'stored', attachment: { attachmentId: 1, name: 'a', bytes: 4 } } },
+      { path: 'a.txt', capture: { kind: 'future-shape' } },
+    ]) {
+      const base = await captureFixture(file)
+      base.ctx.provide('attachments', { readFileStream: vi.fn() } as never)
+      expect((await base.download()).status, JSON.stringify(file)).toBe(404)
+    }
+    const missing = await captureFixture({ path: 'a.txt', capture: { kind: 'stored', attachment: captureRef } })
+    missing.ctx.provide('attachments', {
+      readFileStream: () => (async function* (): AsyncIterable<Uint8Array> {
+        throw new AttachmentError('gone', 'ATTACHMENT_NOT_FOUND')
+      })(),
+    } as never)
+    expect((await missing.download()).status).toBe(404)
+  })
 })

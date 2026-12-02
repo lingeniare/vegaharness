@@ -10,6 +10,7 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
+import { memoryStorageDomain } from './memory-storage.ts'
 
 // Keep the Agent structural while exercising committed events on a real managed Session.
 function fakeAgent(ctx: Context, seed: Array<{ type: 'turn/start' | 'turn/end' | 'user/message' }> = [{ type: 'turn/start' }, { type: 'user/message' }]): { agent: Agent; appended: Array<{ type: string; data: Record<string, unknown> }> } {
@@ -30,11 +31,13 @@ function fakeAgent(ctx: Context, seed: Array<{ type: 'turn/start' | 'turn/end' |
   return { agent: { session } as Agent, appended }
 }
 
-async function context(): Promise<Context> {
+async function context(storageDomain = memoryStorageDomain()): Promise<Context> {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
+  ctx.provide('storageDomain', storageDomain)
+  ctx.provide('workingDirectory', { get: (session: Session) => session.header.cwd ?? '' } as never)
   return ctx
 }
 
@@ -363,7 +366,7 @@ describe('approval policy (the approval/policy fold)', () => {
   function sessionAgent(ctx: Context, id: string): { agent: Agent; session: Session } {
     const session = ctx.sessions.create(brandString<SessionId>(id))
     session.append('turn/start', { turn: 1 })
-    const agent = { id, session } as unknown as Agent
+    const agent = { id, session } as Agent
     return { agent, session }
   }
 
@@ -523,5 +526,124 @@ describe('approval policy (the approval/policy fold)', () => {
     expect(await contextFor()).toBeDefined()
     await fiber.dispose()
     expect(await contextFor()).toBeUndefined()
+  })
+})
+
+describe('durable exact approval grants', () => {
+  function shellSession(ctx: Context, id: string, cwd: string): { agent: Agent; session: Session } {
+    const session = ctx.sessions.create(brandString<SessionId>(id), { meta: { cwd } })
+    session.append('turn/start', { turn: 1 })
+    const agent = { id, session } as Agent
+    return { agent, session }
+  }
+
+  function addBashCall(session: Session, callId: string, command: string, extra: Record<string, string | boolean> = {}): ToolCallId {
+    const id = brandString<ToolCallId>(callId)
+    session.append('tool/call', {
+      turn: 1,
+      step: 1,
+      callId: id,
+      name: 'bash',
+      arguments: JSON.stringify({ command, ...extra }),
+    })
+    return id
+  }
+
+  it('persists an always answer, pre-answers only the exact scope, and revokes durably', async () => {
+    const ctx = await mounted()
+    const { agent, session } = shellSession(ctx, 'sess-grant-exact', 'C:/work')
+    let answers = 0
+    ctx.on('approval/request', (req) => {
+      answers += 1
+      if (answers === 1) expect(req.grant).toMatchObject({ workspace: 'C:/work', toolName: 'bash', command: 'git status' })
+      return Promise.resolve<ApprovalOutcome>('allowed-always')
+    })
+
+    const firstCall = addBashCall(session, 'grant-call-1', 'git status')
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: firstCall })).resolves.toBe('allowed-always')
+    expect(answers).toBe(1)
+    expect(ctx.approval.listGrants()).toHaveLength(1)
+
+    const secondCall = addBashCall(session, 'grant-call-2', 'git status')
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: secondCall })).resolves.toBe('allowed-always')
+    expect(answers).toBe(1)
+
+    const changedCall = addBashCall(session, 'grant-call-3', 'git status --short')
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: changedCall })).resolves.toBe('allowed-always')
+    expect(answers).toBe(2)
+    expect(ctx.approval.listGrants()).toHaveLength(2)
+
+    const first = ctx.approval.listGrants().find(grant => grant.command === 'git status')
+    if (first === undefined) throw new Error('exact grant was not persisted')
+    await ctx.approval.revokeGrant(first.id)
+    expect(ctx.approval.listGrants().some(grant => grant.command === 'git status')).toBe(false)
+
+    const fourthCall = addBashCall(session, 'grant-call-4', 'git status')
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: fourthCall })).resolves.toBe('allowed-always')
+    expect(answers).toBe(3)
+  })
+
+  it('retains an exact grant when the approval service remounts over the same storage media', async () => {
+    const ctx = await context(memoryStorageDomain())
+    let fiber = await ctx.plugin(ApprovalService)
+    const { agent, session } = shellSession(ctx, 'sess-grant-restart', 'C:/work')
+    let answers = 0
+    ctx.on('approval/request', () => {
+      answers += 1
+      return Promise.resolve<ApprovalOutcome>('allowed-always')
+    })
+    const firstCall = addBashCall(session, 'restart-call-1', 'git status')
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: firstCall })).resolves.toBe('allowed-always')
+    expect(answers).toBe(1)
+
+    await fiber.dispose()
+    fiber = await ctx.plugin(ApprovalService)
+    const secondCall = addBashCall(session, 'restart-call-2', 'git status')
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: secondCall })).resolves.toBe('allowed-always')
+    expect(answers).toBe(1)
+    expect(ctx.approval.listGrants()).toHaveLength(1)
+    await fiber.dispose()
+  })
+
+  it('does not treat an always answer as durable when no conservative scope exists', async () => {
+    const ctx = await mounted()
+    const { agent } = fakeAgent(ctx)
+    ctx.on('approval/request', (req) => {
+      expect(req.grant).toBeUndefined()
+      return Promise.resolve<ApprovalOutcome>('allowed-always')
+    })
+
+    await expect(ctx.approval.request({ agent, toolName: 'echo' })).resolves.toBe('unavailable')
+    expect(ctx.approval.listGrants()).toHaveLength(0)
+  })
+
+  it('keeps workspace, working directory, and sandbox target as exact scope dimensions', async () => {
+    const ctx = await mounted()
+    const { agent, session } = shellSession(ctx, 'sess-grant-dimensions', 'C:/work')
+    let answers = 0
+    ctx.on('approval/request', () => {
+      answers += 1
+      return Promise.resolve<ApprovalOutcome>('allowed-always')
+    })
+    const original = addBashCall(session, 'dimension-call-1', 'npm test', { workdir: 'packages/app', sandbox_permissions: 'workspace-write' })
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: original })).resolves.toBe('allowed-always')
+    expect(answers).toBe(1)
+
+    const backgroundChanged = addBashCall(session, 'dimension-call-2', 'npm test', { workdir: 'packages/app', sandbox_permissions: 'workspace-write', run_in_background: true })
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: backgroundChanged })).resolves.toBe('allowed-always')
+    expect(answers).toBe(2)
+
+    const workdirChanged = addBashCall(session, 'dimension-call-3', 'npm test', { workdir: 'packages/other', sandbox_permissions: 'workspace-write' })
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: workdirChanged })).resolves.toBe('allowed-always')
+    expect(answers).toBe(3)
+
+    const sandboxChanged = addBashCall(session, 'dimension-call-4', 'npm test', { workdir: 'packages/app', sandbox_permissions: 'danger-full-access' })
+    await expect(ctx.approval.request({ agent, toolName: 'bash', callId: sandboxChanged })).resolves.toBe('allowed-always')
+    expect(answers).toBe(4)
+
+    const other = shellSession(ctx, 'sess-grant-other-workspace', 'C:/other')
+    const workspaceChanged = addBashCall(other.session, 'dimension-call-5', 'npm test', { workdir: 'packages/app', sandbox_permissions: 'workspace-write' })
+    await expect(ctx.approval.request({ agent: other.agent, toolName: 'bash', callId: workspaceChanged })).resolves.toBe('allowed-always')
+    expect(answers).toBe(5)
   })
 })

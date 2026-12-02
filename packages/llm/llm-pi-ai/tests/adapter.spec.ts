@@ -126,7 +126,10 @@ describe('PiAiAdapter provider routing', () => {
     })
     expect(result.message.content).toEqual([{ type: 'text', text: 'hello' }])
     expect(result.finish).toEqual({ kind: 'stop' })
-    expect(result.usage).toEqual({ inputTokens: 3, outputTokens: 1, totalTokens: 4 })
+    // pi-ai prices the call at its catalog rate, so cost rides along; exact
+    // catalog pricing is upstream data covered by the mapUsage passthrough spec.
+    expect(result.usage).toMatchObject({ inputTokens: 3, outputTokens: 1, totalTokens: 4 })
+    expect(result.usage?.cost?.total).toBeGreaterThan(0)
     expect(server.paths).toEqual(['/chat/completions'])
   })
 

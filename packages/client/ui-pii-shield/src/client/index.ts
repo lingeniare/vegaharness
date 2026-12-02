@@ -22,7 +22,7 @@ import { en, ru, type PiiShieldKey } from './locales.ts'
 export type { PiiShieldKey } from './locales.ts'
 export type { PiiShieldSection, ShieldToggleInjected, ShieldToggleProps } from './ShieldToggle.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The composer PII-shield toggle's copy. */
     piiShield: PiiShieldKey

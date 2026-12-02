@@ -45,6 +45,18 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   }
 }
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * One background job reached a terminal lifecycle state without a live wait
+     * already delivering that settlement to its waiter.
+     * @mode emit
+     * @param job - complete terminal job projection after the settlement commit.
+     */
+    'api-job/settled'(job: JobView): void
+  }
+}
+
 /** Target of one `job.follow` stream: the job, its owning session, and an optional resume offset. */
 export interface JobFollowRequest {
   /**

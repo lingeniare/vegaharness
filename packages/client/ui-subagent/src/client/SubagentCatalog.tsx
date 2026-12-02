@@ -1,14 +1,20 @@
 /** Subagent catalog tree shared by the Session panel section and the breadcrumb switcher. */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
   SessionListState, SessionProjectionMap, SessionProjectionSnapshot, SessionSummary,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
-import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
+import type { SubagentAddress, SubagentOutcomeKind } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-user-approval/types'
+import type {} from '@deepseek-ai/dsh-user-questions/types'
 import {
-  HoverCard, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
+  HoverCard, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
+  IconClockOutlineRegular, IconCloseCircleFillRegular, IconRefreshOutlineRegular, IconShieldOutlineRegular,
+  IconStopFillRegular, IconWarningOutlineRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PanelDetailsProps } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS } from './locales.ts'
@@ -18,7 +24,11 @@ import css from './SubagentCatalog.module.css'
 /** One Session's direct subagents with their live activity. */
 export type SubagentCatalogSnapshot = Omit<SessionProjectionSnapshot, 'values' | 'state'> & {
   state: 'idle' | 'loading' | 'ready' | 'migration-required' | 'error'
-  entries: (SessionProjectionMap['subagentCatalog'][number] & { activity: 'running' | 'inactive' })[]
+  entries: (SessionProjectionMap['subagentCatalog'][number] & {
+    activity: 'running' | 'inactive'
+    /** Explicit child projection values merged over the Session-list summary hints. */
+    projectionValues?: SessionProjectionSnapshot['values']
+  })[]
 }
 
 /** Catalogs of every Session whose projections the Client holds. */
@@ -191,26 +201,123 @@ export function entryName(entry: SubagentCatalogSnapshot['entries'][number]): st
   return entry.mode === 'continuable' || entry.mode === 'external' ? entry.name ?? entry.id : entry.id
 }
 
+type CatalogEntry = SubagentCatalogSnapshot['entries'][number]
+type ChildProjectionValues = SessionProjectionSnapshot['values'] | NonNullable<SessionSummary['projectionValues']>
+
+/** Merge list hints with the child's explicit projection read; the explicit read wins per key. */
+function childProjectionValues(entry: CatalogEntry, summary: SessionSummary | undefined): ChildProjectionValues | undefined {
+  const listed = summary?.projectionValues
+  const explicit = entry.projectionValues
+  if (listed === undefined) return explicit
+  if (explicit === undefined) return listed
+  return { ...listed, ...explicit }
+}
+
+function outcomeOf(entry: CatalogEntry, summary: SessionSummary | undefined) {
+  return childProjectionValues(entry, summary)?.subagentTiming?.outcome
+}
+
 /** Only a local child's last closed, normally completed turn receives the completed marker. */
-function completedEntry(entry: SubagentCatalogSnapshot['entries'][number], summary: SessionSummary | undefined): boolean {
+function completedEntry(entry: CatalogEntry, summary: SessionSummary | undefined): boolean {
   return entry.mode !== 'external' && entry.activity === 'inactive'
-    && summary?.projectionValues?.subagentTiming?.lastTurnCompleted === true
+    && (outcomeOf(entry, summary)?.kind === 'success'
+      || childProjectionValues(entry, summary)?.subagentTiming?.lastTurnCompleted === true)
+}
+
+/** Pending human input reconstructed in the child's own Session projections. */
+interface PendingInteractionSummary {
+  readonly approvals: number
+  readonly questions: number
+  readonly total: number
+  readonly kind: 'approval' | 'question' | 'mixed'
+}
+
+function pendingInteractionsOf(entry: CatalogEntry, summary: SessionSummary | undefined): PendingInteractionSummary | undefined {
+  const values = childProjectionValues(entry, summary)
+  const approvals = values?.approvalRequests?.active.length ?? 0
+  const questions = values?.userQuestions?.active.length ?? 0
+  const total = approvals + questions
+  if (total === 0) return undefined
+  return {
+    approvals,
+    questions,
+    total,
+    kind: approvals > 0 && questions > 0 ? 'mixed' : approvals > 0 ? 'approval' : 'question',
+  }
+}
+
+/** Broad hover-card status color for one exact outcome glyph. */
+function outcomeDotState(kind: SubagentOutcomeKind): StateDotState {
+  switch (kind) {
+    case 'success': return 'done'
+    case 'failure': return 'error'
+    case 'cancelled':
+    case 'refusal':
+    case 'token-exhaustion': return 'warning'
+    default: return assertNever(kind, 'subagent outcome status')
+  }
+}
+
+/** Exact terminal-outcome glyph. The row's copy carries its meaning; the glyph itself is decorative. */
+function OutcomeGlyph({ kind }: { kind: SubagentOutcomeKind }) {
+  const size = 12
+  return (
+    <span className={css.outcomeGlyph} data-outcome={kind} aria-hidden="true">
+      {kind === 'success' && <IconCheckCircleOutlineRegular size={size} />}
+      {kind === 'failure' && <IconCloseCircleFillRegular size={size} />}
+      {kind === 'cancelled' && <IconStopFillRegular size={size} />}
+      {kind === 'refusal' && <IconShieldOutlineRegular size={size} />}
+      {kind === 'token-exhaustion' && <IconClockOutlineRegular size={size} />}
+    </span>
+  )
+}
+
+function outcomeLabel(kind: SubagentOutcomeKind, t: TranslateNS<typeof NS>): string {
+  switch (kind) {
+    case 'success': return t('outcome.success')
+    case 'failure': return t('outcome.failure')
+    case 'cancelled': return t('outcome.cancelled')
+    case 'refusal': return t('outcome.refusal')
+    case 'token-exhaustion': return t('outcome.tokenExhaustion')
+    default: return assertNever(kind, 'subagent outcome label')
+  }
+}
+
+function pendingKindLabel(kind: PendingInteractionSummary['kind'], t: TranslateNS<typeof NS>): string {
+  switch (kind) {
+    case 'approval': return t('attention.kind.approval')
+    case 'question': return t('attention.kind.question')
+    case 'mixed': return t('attention.kind.mixed')
+    default: return assertNever(kind, 'subagent pending interaction label')
+  }
 }
 
 /** Count direct catalog members without treating external or other inactive entries as completed. */
 function catalogProgress(entries: SubagentCatalogSnapshot['entries'], summaries: CatalogRowsProps['summaries'], t: TranslateNS<typeof NS>): string {
   let completed = 0
+  let failed = 0
   let active = 0
   let inactive = 0
   let external = 0
   for (const entry of entries) {
-    if (entry.mode === 'external') external++
-    else if (entry.activity === 'running') active++
-    else if (completedEntry(entry, summaries[entry.id])) completed++
-    else inactive++
+    if (entry.mode === 'external') {
+      external++
+      continue
+    }
+    if (entry.activity === 'running') {
+      active++
+      continue
+    }
+    const outcome = outcomeOf(entry, summaries[entry.id])
+    if (outcome === undefined) {
+      if (completedEntry(entry, summaries[entry.id])) completed++
+      else inactive++
+    } else if (outcome.kind === 'success') completed++
+    else failed++
   }
   return [
     ...completed > 0 ? [t('progress.completed', { count: completed })] : [],
+    ...failed > 0 ? [t('progress.failed', { count: failed })] : [],
     ...active > 0 ? [t('progress.active', { count: active })] : [],
     ...inactive > 0 ? [t('progress.inactive', { count: inactive })] : [],
     ...external > 0 ? [t('progress.external', { count: external })] : [],
@@ -224,6 +331,7 @@ function CatalogRows({
 }: CatalogRowsProps & { t: TranslateNS<typeof NS> }) {
   const dense = panelDetails !== undefined
   const [now, setNow] = useState(() => Date.now())
+  const [expandedResults, setExpandedResults] = useState<ReadonlySet<SessionId>>(() => new Set())
   const running = catalog.entries.some(entry => entry.activity === 'running')
   useEffect(() => {
     if (!running) return
@@ -232,6 +340,14 @@ function CatalogRows({
   }, [running])
   const emptyLoading = catalog.state === 'loading' && catalog.entries.length === 0
   const reserveDisclosure = catalog.entries.some(entry => canExpandCatalog(entry, catalogs, summaries))
+  const toggleResult = (childSessionId: SessionId): void => {
+    setExpandedResults((current) => {
+      const next = new Set(current)
+      if (next.has(childSessionId)) next.delete(childSessionId)
+      else next.add(childSessionId)
+      return next
+    })
+  }
   return (
     <>
       {catalog.state === 'idle' && catalog.entries.length === 0 && (
@@ -269,11 +385,15 @@ function CatalogRows({
         const mode = external ? t('mode.external') : entry.mode === 'unknown' ? t('mode.unknown')
           : entry.mode === 'one-shot' ? t('mode.oneShot') : t('mode.continuable')
         const completed = completedEntry(entry, summary)
+        const outcome = outcomeOf(entry, summary)
+        const pending = pendingInteractionsOf(entry, summary)
         const activity = external ? undefined : entry.activity === 'running'
           ? t('activity.running')
-          : completed
-            ? t('activity.completed')
-            : t('activity.inactive')
+          : outcome !== undefined
+            ? outcomeLabel(outcome.kind, t)
+            : completed
+              ? t('activity.completed')
+              : t('activity.inactive')
         const secondary = [secondaryLabel, mode, activity]
           .filter(value => value !== undefined)
           .join(' · ')
@@ -295,7 +415,13 @@ function CatalogRows({
         const metrics = [tokenMetric, durationMetric?.exact]
           .filter(value => value !== undefined)
           .join(' · ')
-        const dotState = entry.activity === 'running' ? 'ongoing' : completed ? 'done' : 'idle'
+        const dotState: StateDotState = entry.activity === 'running'
+          ? 'ongoing'
+          : outcome !== undefined
+            ? outcomeDotState(outcome.kind)
+            : completed ? 'done' : 'idle'
+        const resultId = `subagent-result-${entry.id}`
+        const resultExpanded = expandedResults.has(entry.id)
 
         const open = (): void => {
           if (external) return
@@ -318,6 +444,14 @@ function CatalogRows({
             event.preventDefault()
             event.stopPropagation()
             toggleBranch(entry.id)
+          } else if (
+            outcome?.excerpt !== undefined
+            && ((event.key === 'ArrowRight' && !canExpand && !resultExpanded)
+              || (event.key === 'ArrowLeft' && !isExpanded && resultExpanded))
+          ) {
+            event.preventDefault()
+            event.stopPropagation()
+            toggleResult(entry.id)
           }
         }
         const toggle = (event: MouseEvent<HTMLButtonElement>): void => {
@@ -354,7 +488,9 @@ function CatalogRows({
               )}
             <div className={css.clickarea}>
               <span className={css.rowActivitySlot}>
-                <StateDot state={dotState} />
+                {entry.activity !== 'running' && outcome !== undefined
+                  ? <OutcomeGlyph kind={outcome.kind} />
+                  : <StateDot state={dotState} />}
               </span>
               <span className={css.content}>
                 <span className={`${css.label} ${isCurrent ? css.currentLabel : ''}`}>{primaryLabel}</span>
@@ -372,6 +508,46 @@ function CatalogRows({
                     )}
                   </span>
                 )}
+              {pending !== undefined && !external && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={css.attentionBadge}
+                  data-pending={pending.kind}
+                  aria-label={t(pending.total === 1 ? 'attention.open.one' : 'attention.open.other', {
+                    label: primaryLabel,
+                    count: pending.total,
+                    kind: pendingKindLabel(pending.kind, t),
+                  })}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    open()
+                  }}
+                  onKeyDown={(event) => { event.stopPropagation() }}
+                >
+                  <IconWarningOutlineRegular size={12} />
+                  <span>{pending.total}</span>
+                </button>
+              )}
+              {outcome?.excerpt !== undefined && !external && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className={`${css.resultToggle} ${resultExpanded ? css.resultToggleOpen : ''}`}
+                  aria-controls={resultId}
+                  aria-expanded={resultExpanded}
+                  aria-label={t(resultExpanded ? 'result.hide' : 'result.show', { label: primaryLabel })}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    toggleResult(entry.id)
+                  }}
+                  onKeyDown={(event) => { event.stopPropagation() }}
+                >
+                  <IconChevronRightOutlineRegular />
+                </button>
+              )}
               {isCurrent
                 ? (
                   <span className={`${css.sidebarSpace} ${css.currentCheck}`} aria-hidden data-subagent-current>
@@ -412,6 +588,9 @@ function CatalogRows({
         return (
           <div key={entry.id} className={css.node}>
             {dense ? <HoverCard grouped anchor={row} content={details} /> : row}
+            {resultExpanded && outcome?.excerpt !== undefined && (
+              <div id={resultId} className={css.resultPreview}>{outcome.excerpt}</div>
+            )}
             {!isExpanded && !external && !requiresOpening && childCatalog?.state === 'error' && (
               <div className={css.error} role="alert">
                 <span>{t('load.error')}</span>
@@ -468,11 +647,21 @@ export function deriveCatalogs(
     return [id, {
       state,
       error: snapshot.error,
-      entries: (projected ?? []).map(entry => ({
-        ...entry,
-        activity: (statuses.get(entry.id)?.running ?? summaries[entry.id]?.running) === true
-          ? 'running' as const : 'inactive' as const,
-      })),
+      entries: (projected ?? []).map((entry) => {
+        const listed = summaries[entry.id]?.projectionValues
+        const explicit = projections[entry.id]?.values
+        const projectionValues = listed === undefined
+          ? explicit
+          : explicit === undefined
+            ? listed
+            : { ...listed, ...explicit }
+        return {
+          ...entry,
+          activity: (statuses.get(entry.id)?.running ?? summaries[entry.id]?.running) === true
+            ? 'running' as const : 'inactive' as const,
+          ...(projectionValues === undefined ? {} : { projectionValues }),
+        }
+      }),
     } satisfies SubagentCatalogSnapshot]
   }))
 }

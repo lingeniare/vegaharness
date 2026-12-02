@@ -90,6 +90,8 @@ export interface TurnTokenUsage {
   readonly cacheWriteTokens?: number
   /** Output subset, present only when every attempt reported it. */
   readonly reasoningTokens?: number
+  /** Sum of provider-reported USD cost totals, present only when every attempt reported cost. */
+  readonly costTotalUsd?: number
   /** Present only when every billed attempt has provider/model attribution. */
   readonly routes?: readonly TurnTokenUsageRoute[]
 }

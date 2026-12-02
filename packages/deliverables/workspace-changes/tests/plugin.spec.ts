@@ -86,9 +86,10 @@ describe('workspace-changes in a repository', () => {
     await settle(ctx, session)
 
     const events = session.snapshotEvents().filter(event => event.type === 'workspace/changes')
-    expect(events.map(event => event.data)).toEqual([{ turn: 1 }])
+    expect(events.map(event => event.data.turn)).toEqual([1])
     const [recorded, ...rest] = changes(ctx, session)
     expect(rest).toEqual([])
+    expect(events[0]?.data.summary).toEqual(recorded)
     expect(recorded).toMatchObject({ turn: 1, cwd, total: 5, added: 7, deleted: 1 })
     expect(recorded!.snapshot!.before).toMatch(/^[0-9a-f]{40,64}$/)
     expect(recorded!.snapshot!.after).toMatch(/^[0-9a-f]{40,64}$/)

@@ -42,6 +42,17 @@ export type SubagentCatalogEntry =
     | { readonly mode: 'unknown'; readonly label?: string }
   )
 
+/** User-facing classification of the latest closed post-descriptor turn. */
+export type SubagentOutcomeKind = 'success' | 'failure' | 'cancelled' | 'refusal' | 'token-exhaustion'
+
+/** Terminal outcome and bounded text excerpt of one closed child turn. */
+export interface SubagentOutcomeProjection {
+  /** Coarse terminal outcome; exact execution detail remains in the child Session log. */
+  readonly kind: SubagentOutcomeKind
+  /** Whitespace-normalized final assistant text, capped for list display; absent when the turn produced no text. */
+  readonly excerpt?: string
+}
+
 /** Durable active-turn timing for one descriptor-backed child session. */
 export interface SubagentTimingProjection {
   /** Milliseconds accumulated across completed turns after the child's own descriptor. */
@@ -58,6 +69,8 @@ export interface SubagentTimingProjection {
    * normally; absent while a turn is open or before one closes.
    */
   lastTurnCompleted?: boolean
+  /** Latest closed post-descriptor turn's outcome and short result excerpt. */
+  outcome?: SubagentOutcomeProjection
 }
 
 /**

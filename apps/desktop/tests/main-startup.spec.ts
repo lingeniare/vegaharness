@@ -138,6 +138,7 @@ const harness = await vi.hoisted(async () => {
     getContentBounds() { return { x: 0, y: 0, width: 900, height: 650 } }
     setBounds() {}
     setTitle = vi.fn()
+    readonly flashFrame = vi.fn()
     destroy() { this.destroyed = true; this.emit('closed') }
     close() {
       const event = { preventDefault: vi.fn() }
@@ -222,11 +223,28 @@ const harness = await vi.hoisted(async () => {
     readonly destroy = vi.fn()
     constructor(readonly image: unknown) { super(); trays.push(this) }
   }
+  class FakeNotification {
+    static supported = true
+    static instances: FakeNotification[] = []
+    readonly options: { title: string; body: string }
+    clickListener: (() => void) | undefined
+    readonly show = vi.fn()
+    constructor(options: { title: string; body: string }) {
+      this.options = options
+      FakeNotification.instances.push(this)
+    }
+    once(event: string, listener: () => void): void { if (event === 'click') this.clickListener = listener }
+    static isSupported(): boolean { return FakeNotification.supported }
+    static reset(): void {
+      FakeNotification.supported = true
+      FakeNotification.instances = []
+    }
+  }
   const backgroundNotice = { close: vi.fn((hide: () => void) => { hide() }), dispose: vi.fn(), markerPath: undefined as string | undefined }
   const shellDialog = { isOpen: false, focus: vi.fn() }
   return {
     failWindow(error: Error) { windowFailure = error },
-    windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, nativeTheme, analytics,
+    windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, FakeNotification, powerMonitor, nativeTheme, analytics,
     trays, FakeTray, backgroundNotice, shellDialog,
     menu, popup, socketHeaders: vi.fn(), connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
     loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
@@ -278,6 +296,7 @@ const harness = await vi.hoisted(async () => {
       windows.length = 0
       views.length = 0; hosts.length = 0; handlers.clear(); app.removeAllListeners()
       trays.length = 0
+      FakeNotification.reset()
       backgroundNotice.markerPath = undefined
       shellDialog.isOpen = false
       powerMonitor.removeAllListeners()
@@ -338,6 +357,7 @@ vi.mock('electron', () => ({
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: harness.protocolHandle },
   powerMonitor: harness.powerMonitor,
   Tray: harness.FakeTray,
+  Notification: harness.FakeNotification,
   nativeImage: { createFromPath: (path: string) => ({ path }) },
 }))
 vi.mock('../src/background-notice.ts', () => ({ DesktopBackgroundNotice: class {
@@ -922,6 +942,34 @@ describe('desktop main startup', () => {
       expect(() => handler({ sender, senderFrame: sender.mainFrame })).toThrow('unowned renderer')
       sender.mainFrame.url = original
     }
+  })
+
+  it('presents validated native notifications and focuses their owning window on click', async () => {
+    await readyForUpdate()
+    const window = harness.windows[0]!
+    const sender = window.webContents
+    const handler = harness.handlers.get(DESKTOP_IPC.notificationShow)!
+    const event = { sender, senderFrame: sender.mainFrame }
+    const request = { title: 'Turn completed', body: 'Build finished a turn', tag: 'turn:s:2' }
+    window.focused = false
+    window.minimized = true
+    window.restore.mockClear()
+    window.show.mockClear()
+    window.focus.mockClear()
+
+    expect(() => handler(event, request)).not.toThrow()
+    expect(harness.FakeNotification.instances).toHaveLength(1)
+    const notification = harness.FakeNotification.instances[0]!
+    expect(notification.options).toEqual({ title: request.title, body: request.body })
+    expect(notification.show).toHaveBeenCalledOnce()
+    if (process.platform === 'win32') expect(window.flashFrame).toHaveBeenCalledWith(true)
+
+    notification.clickListener?.()
+    expect(window.restore).toHaveBeenCalledOnce()
+    expect(window.show).toHaveBeenCalledOnce()
+    expect(window.focus).toHaveBeenCalledOnce()
+    if (process.platform === 'win32') expect(window.flashFrame).toHaveBeenLastCalledWith(false)
+    expect(() => handler(event, { ...request, tag: 2 })).toThrow('invalid notification request')
   })
 
   it.each(['darwin', 'win32', 'linux'] as const)('limits native titlebar styling to macOS on %s', async (platform) => {

@@ -37,12 +37,13 @@ Web bundle 中唯一的 `ui-session-status` 行同时加载两个面：宿主阅
 | `mark(sessionId, unread)` | 把会话标为已读或未读；阅读状态未同步或宿主拒绝标记时拒绝 |
 | `readingReady` | 是否已取得当前宿主的阅读基线 |
 
-每个 `SessionStatus` 有四个字段：
+每个 `SessionStatus` 有五个字段：
 
 | 字段 | 来源 |
 |---|---|
 | `running` | 宿主会话列表基线和 `api-session/status` 事件；两者都未建立之前为缺省。Subagent 目录行和已保留子会话的 fallback 行不会建立它。 |
 | `pendingInteraction` | `ctx.uiSession.pendingInteractions` 为该会话发布的同一个对象。领域插件通过 `ctx.uiSession.registerPendingInteraction(precedence)` 登记请求。 |
+| `completedTurn` | 宿主阅读记录中最近完成的轮次；尚未得知时为 0 |
 | `completionUnread` | 宿主阅读记录带有手动未读标记，或其最近完成的轮次超过已读轮次；可见且聚焦的主视图正在显示该会话且其已打开时，不显示尚未确认的该轮次 |
 | `completionFailed` | 会话未读，且最近完成的轮次以本宿主观察到的执行错误结束 |
 

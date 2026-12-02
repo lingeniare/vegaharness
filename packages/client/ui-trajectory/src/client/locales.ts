@@ -214,6 +214,9 @@ export const zh = {
   'layout.toolsRemovedCount': '移除 {count} 个',
   'layout.systemPromptAndToolsUpdated': '系统提示词和工具已更新',
   'layout.compactionInterrupted': '上下文压缩在完成前被中断。',
+  'tab.diff': '差异',
+  'record.systemPrompt': '系统提示词',
+  'record.tools': '工具',
 } as const
 
 /** The trajectory dictionary key union. */
@@ -657,6 +660,9 @@ export const ja = {
   'layout.toolsRemovedCount': '{count} 件削除',
   'layout.systemPromptAndToolsUpdated': 'システムプロンプトとツールを更新',
   'layout.compactionInterrupted': '圧縮は完了前に中断されました。',
+  'tab.diff': '差分',
+  'record.systemPrompt': 'システムプロンプト',
+  'record.tools': 'ツール',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -870,6 +876,9 @@ export const es = {
   'layout.toolsRemovedCount': '{count} eliminado',
   'layout.systemPromptAndToolsUpdated': 'Aviso del sistema y herramientas actualizadas',
   'layout.compactionInterrupted': 'La compactación se interrumpió antes de finalizar.',
+  'tab.diff': 'Diferencias',
+  'record.systemPrompt': 'Aviso del sistema',
+  'record.tools': 'Herramientas',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -1083,6 +1092,9 @@ export const fr = {
   'layout.toolsRemovedCount': '{count} supprimé',
   'layout.systemPromptAndToolsUpdated': 'Invite système et outils mis à jour',
   'layout.compactionInterrupted': 'Le compactage a été interrompu avant la fin.',
+  'tab.diff': 'Différences',
+  'record.systemPrompt': 'Invite système',
+  'record.tools': 'Outils',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1296,6 +1308,9 @@ export const de = {
   'layout.toolsRemovedCount': '{count} entfernt',
   'layout.systemPromptAndToolsUpdated': 'Systemaufforderung und Tools aktualisiert',
   'layout.compactionInterrupted': 'Die Verdichtung wurde vor der Fertigstellung unterbrochen.',
+  'tab.diff': 'Unterschiede',
+  'record.systemPrompt': 'Systemaufforderung',
+  'record.tools': 'Werkzeuge',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1725,4 +1740,7 @@ export const pt = {
   'layout.toolsRemovedCount': '{count} removido',
   'layout.systemPromptAndToolsUpdated': 'Prompt do sistema e ferramentas atualizadas',
   'layout.compactionInterrupted': 'A compactação foi interrompida antes da conclusão.',
+  'tab.diff': 'Diferenças',
+  'record.systemPrompt': 'Alerta do sistema',
+  'record.tools': 'Ferramentas',
 } satisfies Record<keyof typeof en, string>

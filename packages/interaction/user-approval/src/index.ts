@@ -9,7 +9,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -21,6 +21,10 @@ import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-system-prompt'
+import type {} from '@deepseek-ai/dsh-working-directory'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { approvalGrantCovers, approvalGrantDomainSpec, approvalGrantIdOf } from './grants.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -47,14 +51,22 @@ declare module '@deepseek-ai/dsh-session/types' {
 }
 
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ApprovalRequestId } from './types.ts'
-import type { ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
+import { ApprovalRequestId } from './types.ts'
+import type {
+  ApprovalGrant,
+  ApprovalGrantId,
+  ApprovalGrantTarget,
+  ApprovalOutcome,
+  ApprovalRequestEvent,
+  ApprovalRequestProjectionView,
+  PendingApprovalRequest,
+} from './types.ts'
 
-export { ApprovalRequestId } from './types.ts'
-export type { ApprovalOutcome } from './types.ts'
+export { ApprovalGrantId, ApprovalRequestId } from './types.ts'
+export type { ApprovalGrant, ApprovalGrantTarget, ApprovalOutcome } from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
-const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'rejected', 'cancelled', 'unavailable']
+const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'allowed-always', 'rejected', 'cancelled', 'unavailable']
 
 /**
  * A session's approval policy — what happens to an {@link ApprovalService}
@@ -108,6 +120,57 @@ const approvalStateDefinition = {
     }
   },
 } satisfies ProjectionDefinition<'approvalState', ApprovalState>
+
+const pendingApprovalSchema = zod.object({
+  id: zod.string().min(1).transform(ApprovalRequestId),
+  toolName: zod.string(),
+  callId: zod.string().min(1).transform(ToolCallId).optional(),
+  reason: zod.string().optional(),
+}).strict().transform((request): PendingApprovalRequest => ({
+  id: request.id,
+  toolName: request.toolName,
+  ...(request.callId === undefined ? {} : { callId: request.callId }),
+  ...(request.reason === undefined ? {} : { reason: request.reason }),
+}))
+
+const approvalRequestViewSchema: zod.ZodType<ApprovalRequestProjectionView> = zod.object({
+  active: zod.array(pendingApprovalSchema),
+}).strict()
+
+/**
+ * Fold unanswered approval asks into a client-safe read model. A turn cannot
+ * close while one of its approval requests is still alive in a healthy log;
+ * if crash repair closes it without the decision, the ask belongs to the dead
+ * process and must not reappear as answerable.
+ */
+export const approvalRequestProjectionDefinition = {
+  key: 'approvalRequests',
+  stateVersion: 1,
+  stateSchema: approvalRequestViewSchema,
+  init: (): ApprovalRequestProjectionView => ({ active: [] }),
+  apply(state: ApprovalRequestProjectionView, event: SessionEvent): ApprovalRequestProjectionView {
+    switch (event.type) {
+      case 'approval/asked': {
+        const request: PendingApprovalRequest = {
+          id: event.data.id,
+          toolName: event.data.toolName,
+          ...(event.data.callId === undefined ? {} : { callId: event.data.callId }),
+          ...(event.data.reason === undefined ? {} : { reason: event.data.reason }),
+        }
+        return { active: [...state.active.filter(item => item.id !== request.id), request] }
+      }
+      case 'approval/decided': {
+        if (!state.active.some(item => item.id === event.data.id)) return state
+        return { active: state.active.filter(item => item.id !== event.data.id) }
+      }
+      case 'turn/end':
+        return state.active.length === 0 ? state : { active: [] }
+      default:
+        return state
+    }
+  },
+  wire: { viewSchema: approvalRequestViewSchema, view: state => state },
+} satisfies ProjectionDefinition<'approvalRequests', ApprovalRequestProjectionView>
 
 /**
  * Append the sole durable representation of a session policy override. Invalid
@@ -165,14 +228,15 @@ export interface Config {
  * ask/outcome pair to the requesting session. It exposes deterministic policy
  * changes to the model through the runtime-context snapshot and switch notices.
  */
-export class ApprovalService extends Service {
-  static inject = ['sessionProjections']
+export class ApprovalService extends TypertRemoteService {
+  static inject = ['sessionProjections', 'storageDomain']
 
   static Config: z<Config> = z.object({
     policy: z.union(['ask', 'never'] as const).default('ask'),
   })
 
   private approvalProjectionHandle!: ProjectionHandle<ApprovalState>
+  private grants!: KvTable<ApprovalGrantId, ApprovalGrant>
 
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'approval')
@@ -180,7 +244,13 @@ export class ApprovalService extends Service {
 
   protected async [Service.init](): Promise<void> {
     this.approvalProjectionHandle = await this.ctx.sessionProjections.register(approvalStateDefinition)
-    // Registration can finish after an unload has started. Do not add effects then.
+    // Either registration can finish after an unload has started. Do not add the next one then.
+    if (this.ctx.fiber.uid === null) return
+    await this.ctx.sessionProjections.register(approvalRequestProjectionDefinition)
+    if (this.ctx.fiber.uid === null) return
+    const domain = await this.ctx.storageDomain.open(approvalGrantDomainSpec)
+    this.ctx.effect(() => () => domain.close(), 'approval.grantDomainClose')
+    this.grants = domain.table('grants')
     if (this.ctx.fiber.uid === null) return
 
     const effective = (agent: Agent): ApprovalPolicy => this.effectivePolicy(agent.session)
@@ -200,6 +270,31 @@ export class ApprovalService extends Service {
         },
       })
     })
+  }
+
+  /**
+   * List durable always-allow grants for the profile, newest first. Returned
+   * records are detached so callers cannot mutate the authoritative table
+   * values in place.
+   * @returns every durable grant in deterministic newest-first order.
+   */
+  @Remote
+  listGrants(): ApprovalGrant[] {
+    return [...this.grants.entries()]
+      .map(([, grant]) => ({ ...grant }))
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || left.id.localeCompare(right.id))
+  }
+
+  /**
+   * Revoke one durable grant. A missing id is a completed no-op so repeated
+   * clicks and concurrent management surfaces converge without a special case.
+   * @param id - opaque durable grant identifier.
+   * @returns whether a grant existed and was removed.
+   */
+  @Remote
+  async revokeGrant(id: ApprovalGrantId): Promise<boolean> {
+    if (!/^[0-9a-f]{64}$/.test(id)) throw new TypeError('approval grant id must be a lowercase SHA-256 hex digest')
+    return await this.grants.delete(id)
   }
 
   /**
@@ -236,7 +331,8 @@ export class ApprovalService extends Service {
    * authoritative append cannot reject the request or suppress its matching
    * audit event.
    * @param req - the pending decision (agent, tool identity, reason, signal).
-   * @returns the closed outcome; `'allowed-once'` is the only grant.
+   * @returns the closed outcome; both allowance outcomes permit this operation,
+   *   and `allowed-always` additionally denotes exact durable coverage.
    * @throws when no turn is open or either audit event fails before the session
    *   append commit point.
    */
@@ -250,13 +346,40 @@ export class ApprovalService extends Service {
       )
     }
     const id = brandString<ApprovalRequestId>(randomUUID())
+    const grant = this.grantTargetOf(req, session)
+    const decisionRequest: ApprovalRequest = grant === undefined ? req : { ...req, grant }
+    let preauthorized = false
+    if (grant !== undefined) {
+      try {
+        preauthorized = this.grantCovers(grant)
+      } catch {
+        preauthorized = false
+      }
+    }
     session.append('approval/asked', {
       id,
       toolName: req.toolName,
       ...req.callId !== undefined ? { callId: req.callId } : {},
       ...req.reason !== undefined ? { reason: req.reason } : {},
+      ...grant !== undefined ? { grant } : {},
     })
-    const outcome = await this.decide(req, session)
+    let outcome = await this.decide(decisionRequest, session)
+    if (outcome === 'allowed-always') {
+      if (grant === undefined) {
+        // An answerer cannot invent a durable scope; without the service-derived
+        // exact target the only safe interpretation is fail-closed.
+        outcome = 'unavailable'
+      } else if (!preauthorized) {
+        const grantId = approvalGrantIdOf(grant)
+        try {
+          await this.grants.put(grantId, { ...grant, id: grantId, createdAt: new Date().toISOString() })
+        } catch {
+          // A durable grant that cannot reach the medium must not become a
+          // one-shot permission smuggled through the always-allow answer.
+          outcome = 'unavailable'
+        }
+      }
+    }
     session.append('approval/decided', { id, outcome })
     return outcome
   }
@@ -286,6 +409,62 @@ export class ApprovalService extends Service {
   }
 
   /**
+   * Derive the narrowest durable scope the service can prove. Only shell tools
+   * with an exact `command` argument participate because generic tool argument
+   * objects may carry authority-bearing fields this package cannot interpret.
+   * Per-call `workdir` and `sandbox_permissions` remain exact dimensions;
+   * non-authority metadata such as descriptions and timeouts is not part of
+   * the shell command scope.
+   * @param req - approval request under consideration.
+   * @param session - session whose already-logged tool call supplies context.
+   * @returns the exact grant target, or `undefined` when no conservative one exists.
+   */
+  private grantTargetOf(req: ApprovalRequest, session: Session): ApprovalGrantTarget | undefined {
+    if (req.callId === undefined) return undefined
+    if (req.toolName !== 'bash' && req.toolName !== 'pwsh') return undefined
+    const workingDirectory = this.ctx.get('workingDirectory')
+    if (workingDirectory === undefined) return undefined
+    const workspace = workingDirectory.get(session)
+    if (workspace.length === 0) return undefined
+    const events = session.snapshotEvents()
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index]
+      if (event?.type !== 'tool/call' || event.data.callId !== req.callId || event.data.name !== req.toolName) continue
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(event.data.arguments)
+      } catch {
+        return undefined
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+      const command = Reflect.get(parsed, 'command')
+      if (typeof command !== 'string' || command.length === 0) return undefined
+      const workdir = Reflect.get(parsed, 'workdir')
+      const sandboxMode = Reflect.get(parsed, 'sandbox_permissions')
+      const runInBackground = Reflect.get(parsed, 'run_in_background')
+      return {
+        workspace,
+        toolName: req.toolName,
+        command,
+        ...typeof workdir === 'string' ? { workdir } : {},
+        ...typeof sandboxMode === 'string' && sandboxMode.length > 0 ? { sandboxMode } : {},
+        ...typeof runInBackground === 'boolean' ? { runInBackground } : {},
+      }
+    }
+    return undefined
+  }
+
+  /**
+   * Test durable coverage synchronously from the validated in-memory table.
+   * @param target - normalized exact request scope.
+   * @returns whether an existing record covers exactly this scope.
+   */
+  private grantCovers(target: ApprovalGrantTarget): boolean {
+    const stored = this.grants.get(approvalGrantIdOf(target))
+    return stored !== undefined && approvalGrantCovers(stored, target)
+  }
+
+  /**
    * Dispatch the waterfall, contained and raced against the request signal.
    * @param req - the borrowed public request.
    * @param session - the request agent's session used for policy lookup.
@@ -300,6 +479,16 @@ export class ApprovalService extends Service {
     // documented promise that 'never' rejects deterministically regardless
     // of registration order — only the service's own request path can.
     if (this.effectivePolicy(session) === 'never') return 'rejected'
+    if (req.grant !== undefined) {
+      try {
+        if (this.grantCovers(req.grant)) return 'allowed-always'
+      } catch {
+        // A quarantined or otherwise unreadable grant store cannot prove
+        // coverage. The question fails closed rather than asking a user to
+        // make a durable decision on an unreliable store.
+        return 'unavailable'
+      }
+    }
     // Enter the promise chain BEFORE dispatching: a listener that throws
     // SYNCHRONOUSLY (before its first await) must land in the same rejection
     // path as an async one — `Promise.resolve(call())` would let it escape

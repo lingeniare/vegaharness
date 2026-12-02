@@ -101,7 +101,7 @@ describe('Session running status', () => {
     const off = service.subscribe(changed)
 
     expect(service.getSnapshot().get(id)).toEqual({
-      running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+      running: false, pendingInteraction: undefined, completedTurn: 0, completionUnread: false, completionFailed: false,
     })
     b.list.update((draft) => { draft.byId[id]!.running = true })
     expect(service.getSnapshot().get(id)?.running).toBe(true)
@@ -122,7 +122,7 @@ describe('Session running status', () => {
 
     b.emitStatus(id, false)
     expect(service.getSnapshot().get(id)).toEqual({
-      running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+      running: false, pendingInteraction: undefined, completedTurn: 0, completionUnread: false, completionFailed: false,
     })
     b.list.update((draft) => { draft.phase = 'ready' })
     expect(service.getSnapshot().has(id)).toBe(false)
@@ -157,13 +157,13 @@ describe('Session reading reminders', () => {
     b.emitStatus(id, false)
     expect(service.getSnapshot().get(id)?.completionUnread).toBe(false)
     b.reading.set({ ready: true, items: { [id]: b.record(id, { completedTurn: 1, failed: true }) } })
-    expect(service.getSnapshot().get(id)).toMatchObject({ completionUnread: true, completionFailed: true })
+    expect(service.getSnapshot().get(id)).toMatchObject({ completedTurn: 1, completionUnread: true, completionFailed: true })
     b.reading.set({ ready: true, items: { [id]: b.record(id, { completedTurn: 2 }) } })
-    expect(service.getSnapshot().get(id)).toMatchObject({ completionUnread: true, completionFailed: false })
+    expect(service.getSnapshot().get(id)).toMatchObject({ completedTurn: 2, completionUnread: true, completionFailed: false })
     b.reading.set({ ready: true, items: { [id]: b.record(id, { completedTurn: 2, readTurn: 2, failed: true }) } })
-    expect(service.getSnapshot().get(id)).toMatchObject({ completionUnread: false, completionFailed: false })
+    expect(service.getSnapshot().get(id)).toMatchObject({ completedTurn: 2, completionUnread: false, completionFailed: false })
     b.reading.set({ ready: true, items: { [id]: b.record(id, { completedTurn: 2, readTurn: 2, manualUnread: true }) } })
-    expect(service.getSnapshot().get(id)).toMatchObject({ completionUnread: true, completionFailed: false })
+    expect(service.getSnapshot().get(id)).toMatchObject({ completedTurn: 2, completionUnread: true, completionFailed: false })
   })
 
   it('preserves a Host reminder through main view selection and running changes', () => {
@@ -189,7 +189,7 @@ describe('Session reading reminders', () => {
     b.emitStatus(id, true)
     b.reading.set({ ready: true, items: { [id]: b.record(id, { completedTurn: 1 }) } })
     b.list.set({ ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })
-    expect(service.getSnapshot().get(id)).toMatchObject({ running: undefined, completionUnread: true })
+    expect(service.getSnapshot().get(id)).toMatchObject({ running: undefined, completedTurn: 1, completionUnread: true })
   })
 
   it('reports reading readiness and forwards explicit marks', async () => {
@@ -224,11 +224,11 @@ describe('Session status pending interactions', () => {
 
     b.pending.set(new Map([[listed, approval], [unlisted, question]]))
     expect(service.getSnapshot().get(listed)).toEqual({
-      running: false, pendingInteraction: approval, completionUnread: false, completionFailed: false,
+      running: false, pendingInteraction: approval, completedTurn: 0, completionUnread: false, completionFailed: false,
     })
     expect(service.getSnapshot().get(listed)?.pendingInteraction).toBe(approval)
     expect(service.getSnapshot().get(unlisted)).toEqual({
-      running: undefined, pendingInteraction: question, completionUnread: false, completionFailed: false,
+      running: undefined, pendingInteraction: question, completedTurn: 0, completionUnread: false, completionFailed: false,
     })
     expect(changed).toHaveBeenCalledOnce()
 

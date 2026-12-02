@@ -26,7 +26,7 @@ export function provideSessionStatus(ctx: Context) {
   ctx.provide('uiSession.sessionStatus', sessionStatus as never)
   const setUnread = (sessionId: SessionId, unread: boolean): void => {
     table.set(new Map([[sessionId, {
-      running: false, pendingInteraction: undefined, completionUnread: unread, completionFailed: false,
+      running: false, pendingInteraction: undefined, completedTurn: 0, completionUnread: unread, completionFailed: false,
     }]]))
   }
   return { table, readingReady, mark, setUnread }

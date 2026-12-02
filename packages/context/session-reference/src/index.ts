@@ -5,27 +5,39 @@
  * @module @deepseek-ai/dsh-session-reference
  */
 
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
 import { createUserMessage, freezeMessage, LlmError } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, LlmCallConfig, LlmResolvedModelInfo, UserMessage } from '@deepseek-ai/dsh-llm'
-import type { SessionId } from '@deepseek-ai/dsh-session'
-// Type-only: the `title` projection key plus the live registry and durable
-// cache Context merges — the two projection faces discovery labels from.
-import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
+import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
+// Type-only: the projection keys plus the live registry, durable cache, and
+// optional workspace Context merges discovery and briefing read through.
+import type { ProjectionHandle, ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import type {} from '@deepseek-ai/dsh-session-title'
+import type {} from '@deepseek-ai/dsh-session-turn-outline/types'
+import type {} from '@deepseek-ai/dsh-session-stats/types'
+import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type { SessionRecord, SessionSurfaceSnapshot } from '@deepseek-ai/dsh-session-query'
+import { clipBriefingText, renderWorkspaceBriefing, WORKSPACE_BRIEFING_LABEL_CHARS } from './briefing.ts'
+import type { WorkspaceBriefingEntry } from './briefing.ts'
+import { workspaceMemoryProjectionDefinition } from './workspace-memory.ts'
+import type { WorkspaceMemoryState } from './workspace-memory.ts'
 import { prepareReferenceOmission, REFERENCE_WARNING } from './spill.ts'
 import {
+  DEFAULT_BRIEFING_MAX_BYTES,
+  DEFAULT_BRIEFING_MAX_SESSIONS,
   DEFAULT_CANDIDATE_LIMIT,
   DEFAULT_MAX_REFERENCE_BYTES,
+  MAX_BRIEFING_BYTES,
+  MAX_BRIEFING_SESSIONS,
   MAX_REFERENCES,
+  MIN_BRIEFING_BYTES,
   SessionReferenceError,
   type Config,
 } from './config.ts'
@@ -33,18 +45,26 @@ import { retainReferencedSession, type ReferenceRetentionStats, type ReferencedS
 import { stringifyTagSafeJson } from './serialization.ts'
 import type {
   PreparedReferencedMessage, SessionReferenceCandidate, SessionReferenceInput,
-  SessionReferenceMentionCandidate, SessionReferenceSource,
+  SessionReferenceMentionCandidate, SessionReferenceSource, WorkspaceMemoryProjection,
 } from './types.ts'
 import { formatSessionReferenceMention, parseSessionReferenceText } from './uri.ts'
 
 export type * from './types.ts'
 export type { Config, SessionReferenceErrorCode } from './config.ts'
 export {
+  DEFAULT_BRIEFING_MAX_BYTES,
+  DEFAULT_BRIEFING_MAX_SESSIONS,
   DEFAULT_CANDIDATE_LIMIT,
   DEFAULT_MAX_REFERENCE_BYTES,
+  MAX_BRIEFING_BYTES,
+  MAX_BRIEFING_SESSIONS,
   MAX_REFERENCES,
+  MIN_BRIEFING_BYTES,
   SessionReferenceError,
 } from './config.ts'
+export { extractMemoryQuestions, workspaceMemoryProjectionDefinition } from './workspace-memory.ts'
+export { renderWorkspaceBriefing } from './briefing.ts'
+export type { RenderedWorkspaceBriefing, WorkspaceBriefingData, WorkspaceBriefingEntry } from './briefing.ts'
 export {
   SESSION_REFERENCE_SCHEME,
   decodeSessionReferenceUri,
@@ -66,6 +86,14 @@ const PROMPT_SUFFIX = '\n</referenced-sessions>'
 
 /** Projection keys a discovery label is answered from. */
 const LABEL_KEYS = ['title', 'subagent'] as const
+/** Projection keys automatic workspace briefing entries are answered from. */
+const BRIEFING_KEYS = ['workspaceMemory', 'turnOutline', 'sessionStats', 'title'] as const
+/** Empty memory facts used when an older checkpoint carries only the outline projections. */
+const EMPTY_BRIEFING_MEMORY: WorkspaceMemoryProjection = {
+  questions: [],
+  deliverables: [],
+  feedback: { positive: 0, negative: 0 },
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -111,9 +139,13 @@ export class SessionReferenceResolver extends TypertRemoteService {
     candidateLimit: z.number().step(1).min(1).default(DEFAULT_CANDIDATE_LIMIT),
     maxReferenceBytes: z.number().step(1).min(1),
     referenceContextFraction: z.number().min(0).max(1).default(DEFAULT_REFERENCE_CONTEXT_FRACTION),
+    briefingEnabled: z.boolean().default(true),
+    briefingMaxSessions: z.number().step(1).min(1).max(MAX_BRIEFING_SESSIONS).default(DEFAULT_BRIEFING_MAX_SESSIONS),
+    briefingMaxBytes: z.number().step(1).min(MIN_BRIEFING_BYTES).max(MAX_BRIEFING_BYTES).default(DEFAULT_BRIEFING_MAX_BYTES),
   })
 
   private readonly config: Required<Omit<Config, 'maxReferenceBytes'>> & { maxReferenceBytes: number | undefined }
+  private readonly workspaceMemoryReady: Promise<ProjectionHandle<WorkspaceMemoryState>>
   /** The latest candidate search index; each discovery call updates it with the complete current list. */
   private candidateIndex: TextSearchIndex<LabelledCandidate> | undefined
 
@@ -124,8 +156,11 @@ export class SessionReferenceResolver extends TypertRemoteService {
       candidateLimit: config.candidateLimit ?? DEFAULT_CANDIDATE_LIMIT,
       maxReferenceBytes: config.maxReferenceBytes,
       referenceContextFraction: config.referenceContextFraction ?? DEFAULT_REFERENCE_CONTEXT_FRACTION,
+      briefingEnabled: config.briefingEnabled ?? true,
+      briefingMaxSessions: config.briefingMaxSessions ?? DEFAULT_BRIEFING_MAX_SESSIONS,
+      briefingMaxBytes: config.briefingMaxBytes ?? DEFAULT_BRIEFING_MAX_BYTES,
     }
-    for (const name of ['maxReferences', 'candidateLimit', 'maxReferenceBytes'] as const) {
+    for (const name of ['maxReferences', 'candidateLimit', 'maxReferenceBytes', 'briefingMaxSessions', 'briefingMaxBytes'] as const) {
       const value = this.config[name]
       if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
         throw new SessionReferenceError(
@@ -140,20 +175,180 @@ export class SessionReferenceResolver extends TypertRemoteService {
         'SESSION_REFERENCE_INVALID_CONFIG',
       )
     }
+    if (this.config.briefingMaxSessions > MAX_BRIEFING_SESSIONS) {
+      throw new SessionReferenceError(
+        `session-reference: briefingMaxSessions must not exceed ${MAX_BRIEFING_SESSIONS}`,
+        'SESSION_REFERENCE_INVALID_CONFIG',
+      )
+    }
+    if (this.config.briefingMaxBytes < MIN_BRIEFING_BYTES || this.config.briefingMaxBytes > MAX_BRIEFING_BYTES) {
+      throw new SessionReferenceError(
+        `session-reference: briefingMaxBytes must be between ${MIN_BRIEFING_BYTES} and ${MAX_BRIEFING_BYTES}`,
+        'SESSION_REFERENCE_INVALID_CONFIG',
+      )
+    }
     if (!(this.config.referenceContextFraction >= 0 && this.config.referenceContextFraction <= 1)) {
       throw new SessionReferenceError(
         'session-reference: referenceContextFraction must be between zero and one',
         'SESSION_REFERENCE_INVALID_CONFIG',
       )
     }
-    ctx.on('agent/pre-step', async ({ agent, signal, modelSelection }, next): Promise<PreStepDecision> => {
+    this.workspaceMemoryReady = ctx.sessionProjections.register(workspaceMemoryProjectionDefinition)
+    ctx.on('agent/pre-step', async ({ agent, turn, signal, modelSelection }, next): Promise<PreStepDecision> => {
       const decision = await next()
       if (decision.kind === 'reject') return decision
+      const direct = await this.prepareDirectMessages(agent, decision.messages, modelSelection, signal)
       return {
         ...decision,
-        messages: await this.prepareDirectMessages(agent, decision.messages, modelSelection, signal),
+        messages: await this.withWorkspaceBriefing(agent, direct, turn, signal),
       }
     }, { prepend: true })
+  }
+
+  /** Complete projection registration before the service is active. */
+  protected async [Service.init](): Promise<void> {
+    await this.workspaceMemoryReady
+  }
+
+  /**
+   * Read the newest useful turn previews and retained memory facts for one workspace member.
+   * @param header - member header whose lifecycle identity binds a cold cache row.
+   * @param snapshot - live or cached projection values selected with {@link BRIEFING_KEYS}.
+   * @returns a briefing entry, `null` for a healthy session with no substantive facts, or undefined when required facts are unavailable.
+   */
+  private readBriefingCandidate(
+    header: SessionHeader,
+    snapshot: ProjectionSnapshot | undefined,
+  ): WorkspaceBriefingEntry | null | undefined {
+    const projectedMemory = snapshot?.values.workspaceMemory
+    const outline = snapshot?.values.turnOutline
+    if (snapshot === undefined || (projectedMemory === undefined && outline === undefined)) return undefined
+    const memory = projectedMemory ?? EMPTY_BRIEFING_MEMORY
+    let task: string | undefined
+    let outcome: string | undefined
+    if (outline !== undefined) {
+      for (let index = outline.length - 1; index >= 0; index -= 1) {
+        const turn = outline[index]
+        if (turn === undefined || (turn.prompt === '' && turn.response === '')) continue
+        if (turn.prompt !== '') task = clipBriefingText(turn.prompt, WORKSPACE_BRIEFING_LABEL_CHARS)
+        if (turn.response !== '') outcome = clipBriefingText(turn.response, WORKSPACE_BRIEFING_LABEL_CHARS)
+        break
+      }
+    }
+    const hasMemoryFacts = memory.questions.length > 0
+      || memory.deliverables.length > 0
+      || memory.feedback.positive > 0
+      || memory.feedback.negative > 0
+    if (!hasMemoryFacts && task === undefined && outcome === undefined) {
+      return projectedMemory === undefined ? undefined : null
+    }
+    const stats = snapshot.values.sessionStats
+    const label = clipBriefingText(titleOf(snapshot) ?? header.id, WORKSPACE_BRIEFING_LABEL_CHARS)
+    return {
+      label,
+      createdAt: header.createdAt,
+      ...stats === undefined ? {} : { turns: stats.turns, steps: stats.steps },
+      ...task === undefined ? {} : { task },
+      ...outcome === undefined ? {} : { outcome },
+      memory,
+    }
+  }
+
+  /**
+   * Insert one bounded same-workspace briefing into a new root session's first turn.
+   * Missing workspace state, missing projection checkpoints, absent projection units,
+   * archived sessions, and deleted candidate logs all degrade to omission rather
+   * than blocking the turn. Live members answer through the projection registry;
+   * cold members only use already-checkpointed rows, never a log fold.
+   * @param agent - agent entering the model step.
+   * @param messages - direct admissions already expanded with explicit references.
+   * @param turn - host-assigned turn number.
+   * @param signal - active turn cancellation.
+   * @returns the admissions with at most one durable workspace briefing inserted.
+   */
+  private async withWorkspaceBriefing(
+    agent: Agent,
+    messages: readonly UserMessage[],
+    turn: number,
+    signal: AbortSignal,
+  ): Promise<UserMessage[]> {
+    if (!this.config.briefingEnabled || turn !== 1 || signal.aborted) return [...messages]
+    const targetHeader = agent.session.header
+    if (targetHeader.isSeeded || targetHeader.origin !== undefined || targetHeader.cwd === undefined) return [...messages]
+    const memoryProjection = await this.workspaceMemoryReady
+    if (memoryProjection.stateOf(agent.session).briefingInjected) return [...messages]
+    const registry = this.ctx.get('workspaceRegistry')
+    if (registry === undefined) return [...messages]
+    let workspace
+    try {
+      workspace = await registry.resolveByPath(targetHeader.cwd)
+    } catch (error) {
+      this.ctx.logger.warn('workspace briefing omitted: cannot resolve the current workspace directory: %s', error)
+      return [...messages]
+    }
+    if (workspace === undefined) return [...messages]
+
+    const archived = new Set(registry.archivedSessionIds)
+    const projections = this.ctx.sessionProjections
+    const attached = new Map(this.ctx.sessions.list().map(session => [session.id, session]))
+    const cache = this.ctx.get('sessionProjectionCache')
+    const cachedSnapshot = cache?.cachedSnapshot.bind(cache)
+    const entries: WorkspaceBriefingEntry[] = []
+    let unavailableSessions = 0
+    const members = [...workspace.getSessionHeaders()].sort((left, right) =>
+      right.createdAt - left.createdAt || String(left.id).localeCompare(String(right.id)))
+    for (const header of members) {
+      if (entries.length >= this.config.briefingMaxSessions) break
+      if (header.id === targetHeader.id || header.origin !== undefined || archived.has(header.id)) continue
+      let snapshot: ProjectionSnapshot | undefined
+      try {
+        const session = attached.get(header.id)
+        snapshot = session !== undefined
+          ? projections.snapshot(session, BRIEFING_KEYS)
+          : cachedSnapshot?.(header, BRIEFING_KEYS)
+      } catch (error) {
+        this.ctx.logger.warn('workspace briefing omitted session %s: projected facts could not be read: %s', header.id, error)
+        unavailableSessions += 1
+        continue
+      }
+      const candidate = this.readBriefingCandidate(header, snapshot)
+      if (candidate === undefined) {
+        unavailableSessions += 1
+        continue
+      }
+      if (candidate !== null) entries.push(candidate)
+    }
+    if (entries.length === 0) return [...messages]
+
+    const rendered = renderWorkspaceBriefing({
+      workspace: clipBriefingText(workspace.title, WORKSPACE_BRIEFING_LABEL_CHARS),
+      entries,
+      unavailableSessions,
+    }, this.config.briefingMaxBytes)
+    if (rendered === undefined) return [...messages]
+    const briefing = createUserMessage({
+      content: [{ type: 'text', text: rendered.text }],
+      source: {
+        kind: 'workspace-briefing',
+        form: 'recall',
+        version: 1,
+        workspace: clipBriefingText(workspace.title, WORKSPACE_BRIEFING_LABEL_CHARS),
+        sessions: rendered.sessions,
+        unavailableSessions: rendered.unavailableSessions,
+        budgetOmittedSessions: rendered.budgetOmittedSessions,
+        detailsReduced: rendered.detailsReduced,
+      },
+    })
+    const inserted = [...messages]
+    const firstDirect = inserted.findIndex(message => message.source.kind === 'user')
+    if (firstDirect === -1) {
+      inserted.push(briefing)
+    } else {
+      let insertAt = firstDirect + 1
+      if (inserted[insertAt]?.source.kind === 'session-reference') insertAt += 1
+      inserted.splice(insertAt, 0, briefing)
+    }
+    return inserted
   }
 
   /**

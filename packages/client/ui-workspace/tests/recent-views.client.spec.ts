@@ -54,7 +54,9 @@ function bench(ids: readonly SessionId[], limit = 10) {
   const setOnRetain = (hook: () => void): void => { onRetain = hook }
   const setStatus = (id: SessionId, patch: Partial<SessionStatus>): void => {
     const next = new Map(status.getSnapshot())
-    next.set(id, { running: false, pendingInteraction: undefined, completionUnread: false, completionFailed: false, ...patch })
+    next.set(id, {
+      running: false, pendingInteraction: undefined, completedTurn: 0, completionUnread: false, completionFailed: false, ...patch,
+    })
     status.set(next)
   }
   /** Show each Session in the main view in turn, then show `last`. */
@@ -133,12 +135,12 @@ describe('recently viewed Sessions', () => {
   it('keeps a Session the main view retains out of the count before it is shown', () => {
     const ids = Array.from({ length: 13 }, (_, index) => sid(`n${index}`))
     const b = bench(ids)
-    b.setStatus(sid('n0'), { completionUnread: true })
+    b.setStatus(sid('n0'), { completedTurn: 0, completionUnread: true })
     b.visit(ids.slice(0, 11), sid('n11'))
     expect(b.retained()).toHaveLength(11)
     // Retaining n0 for the main view publishes the list; the status then stops protecting it before show().
     b.update(sid('n0'), { retainedBy: { mainView: 1 } })
-    b.setStatus(sid('n0'), { completionUnread: false })
+    b.setStatus(sid('n0'), { completedTurn: 0, completionUnread: false })
     expect(b.retained()).toHaveLength(11)
     expect(b.retained()).toContain(sid('n1'))
     // Showing n0 moves n11 into the recent views; only that one extra Session evicts the oldest.
@@ -170,11 +172,11 @@ describe('recently viewed Sessions', () => {
     const ids = Array.from({ length: 13 }, (_, index) => sid(`u${index}`))
     const b = bench(ids)
     b.setStatus(sid('u0'), { pendingInteraction: { key: 'question:1', kind: 'question', sessionId: sid('u0') } as SessionPendingInteraction })
-    b.setStatus(sid('u1'), { completionUnread: true })
-    b.setStatus(sid('u2'), { completionUnread: true, completionFailed: true })
+    b.setStatus(sid('u1'), { completedTurn: 0, completionUnread: true })
+    b.setStatus(sid('u2'), { completedTurn: 0, completionUnread: true, completionFailed: true })
     b.visit(ids)
     expect(b.retained()).toHaveLength(13)
-    b.setStatus(sid('u1'), { completionUnread: false })
+    b.setStatus(sid('u1'), { completedTurn: 0, completionUnread: false })
     expect(b.retained()).toHaveLength(12)
     expect(b.retained()).not.toContain(sid('u1'))
     expect(b.retained()).toEqual(expect.arrayContaining([sid('u0'), sid('u2')]))

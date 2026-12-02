@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Use `present` to declare final files accessible through the Session filesystem, including files created through shell commands. Users open the current source files in their default application. The tool records paths and optional descriptions without copying file contents.
+Use `present` to declare final files accessible through the Session filesystem, including files created through shell commands. Users open the current source files in their default application. When the deployment mounts a file-capable attachment store, the declaration also copies each file’s bytes into the durable store, so Session ZIP exports stay self-contained after the sources move or change.
 
 ## Table of Contents
 
@@ -40,8 +40,9 @@ Mount it in an agent's Cordis composition with `tools`, `fs`, and the `turnBound
 | Field | Default | Meaning |
 |---|---|---|
 | `maxFiles` | `8` | Positive maximum file count per call |
+| `maxFileBytes` | `33554432` | Positive inclusive byte cap on one file’s captured copy |
 
-The file-count limit is validated at mount. The tool requires an agent Session with a workspace and an open turn. Delivery belongs to the calling Session; a parent must call `present` itself to declare files created by a subagent.
+Both limits are validated at mount. The tool requires an agent Session with a workspace and an open turn. Delivery belongs to the calling Session; a parent must call `present` itself to declare files created by a subagent.
 
 -----
 
@@ -51,7 +52,7 @@ The file-count limit is validated at mount. The tool requires an agent Session w
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The tool resolves paths through the configured filesystem provider and checks regular-file metadata without reading contents. Successful final `tools/result` notifications append `deliverables/presented`, including nested calls. A later enclosing program failure does not revoke an already completed declaration. Blocked results publish none. Each plugin instance records only calls it executed; scoped tools with the same name cannot publish through another instance.
+The tool resolves paths through the configured filesystem provider and checks regular-file metadata before capturing. With an attachment store mounted, each validated file’s bytes are read through the same Session filesystem and committed verbatim; a file beyond `maxFileBytes` is still declared and records an oversized capture note instead of content, a deployment without verbatim file storage records no capture, and a read or commit failure fails the call. The model-facing result keeps the capture-free shape while the durable event entries carry the captures. Successful final `tools/result` notifications append `deliverables/presented`, including nested calls. A later enclosing program failure does not revoke an already completed declaration. Blocked results publish none. Each plugin instance records only calls it executed; scoped tools with the same name cannot publish through another instance.
 
 The pure `./types` entry declares `PresentedFile` and the Session event without importing Host runtime code. The Web consumer validates persisted declarations before displaying or opening them. New declarations store absolute paths. Legacy relative declarations retain the viewed Session's original workspace as their base.
 
@@ -73,7 +74,7 @@ The pure `./types` entry declares `PresentedFile` and the Session event without 
 
 #### What the model sees
 
-The [present schema](../../../docs/tool-catalog.md#present) asks for existing accessible files: “Declare existing files as final deliverables for the user. Hosts may show presented files only after your turn ends, so call it once the files are final. If the user needs to review files earlier, such as before a tool call that waits for their answer, link them in your message instead. Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; prefer your final response when that suffices. The user opens the current files; their contents are not copied.” The `files` parameter asks for the 1-2 most important deliverables and at most 4 per call. Results report `Presented <path>` for each file; the program result and durable event contain paths and optional descriptions.
+The [present schema](../../../docs/tool-catalog.md#present) asks for existing accessible files: “Declare existing files as final deliverables for the user. Hosts may show presented files only after your turn ends, so call it once the files are final. If the user needs to review files earlier, such as before a tool call that waits for their answer, link them in your message instead. Use it when the user needs a separate file, especially Office documents, spreadsheets, and slide decks; prefer your final response when that suffices. The user opens the files at their current paths.” The `files` parameter asks for the 1-2 most important deliverables and at most 4 per call. Results report `Presented <path>` for each file; the program result contains paths and optional descriptions, and the durable event additionally carries the captured copies.
 
 #### Token effect
 
@@ -88,8 +89,8 @@ The tool schema is static for the mount lifetime. Delivery result text extends t
 <a id="known-limitations-and-deferred-work"></a>
 
 - Metadata and Host-path checks cannot atomically prevent replacement before a desktop application opens a file.
-- Edits change what opens. Deleted or moved source files cannot be opened from their declarations.
-- Session ZIP exports contain declarations, not file contents. Persistent delivery versions and copy-on-write storage are deferred.
+- Edits change what the open action shows, and deleted or moved source files cannot be opened from their declarations; the captured copy keeps the declared bytes for the download affordance and ZIP exports.
+- Captures are bounded per file by `maxFileBytes`, but no total per-Session storage budget exists yet. A deployment without verbatim file storage records declarations without captures.
 
 <a id="dev-note"></a>
 ### Dev Note

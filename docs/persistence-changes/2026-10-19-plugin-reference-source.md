@@ -5,7 +5,6 @@ kind: persistence-change
 
 # 2026-10-19-plugin-reference-source
 
-English | [中文](2026-10-19-plugin-reference-source.zh.md)
 
 ## Summary
 

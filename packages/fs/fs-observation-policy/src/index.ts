@@ -1,38 +1,84 @@
 /**
- * Event-only filesystem observation policy; it registers no service. A weak owner/target map
- * records every authoritative presence/absence observation, single-slot intent listeners derive
- * guards from that state, and the provider performs the atomic freshness/no-clobber check. Without
- * this plugin, tools retain the bare provider's unconditional mutation behavior. See the package
- * README for composition rules.
+ * Event-only filesystem observation policy; it registers no service. Durable
+ * `fs/observation` session records feed a host-only projection, single-slot
+ * intent listeners derive guards from that state, and the provider performs the
+ * atomic freshness/no-clobber check. Without this plugin, tools retain the bare
+ * provider's unconditional mutation behavior. See the package README for
+ * composition rules.
  * @module @deepseek-ai/dsh-fs-observation-policy
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { z as zod } from 'zod'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { FsError } from '@deepseek-ai/dsh-fs'
-import type { FsObservation, FsTarget, FsVersion, FsWriteIntent } from '@deepseek-ai/dsh-fs'
+import type { FsObservation, FsTarget, FsTargetKey, FsVersion, FsWriteIntent } from '@deepseek-ai/dsh-fs'
+import { Session } from '@deepseek-ai/dsh-session'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { FsObservationActor } from './types.ts'
 
 export type { FsObservationActor } from './types.ts'
 
+/** Host-only projection state: the latest authoritative observation for each target key. */
+interface FsObservationProjectionState {
+  readonly observations: Readonly<Record<string, FsObservation>>
+}
+
+const fsVersionSchema = zod.string().min(1).transform(brandString<FsVersion>)
+const observationSchema = zod.discriminatedUnion('kind', [
+  zod.object({ kind: zod.literal('present'), version: fsVersionSchema }),
+  zod.object({ kind: zod.literal('absent') }),
+])
+const observationStateSchema: zod.ZodType<FsObservationProjectionState> = zod.object({
+  observations: zod.record(zod.string(), observationSchema),
+})
+
+/** Whether two observations authorize exactly the same next mutation. */
+function sameObservation(left: FsObservation | undefined, right: FsObservation): boolean {
+  if (left === undefined || left.kind !== right.kind) return false
+  if (left.kind === 'absent') return true
+  return right.kind === 'present' && left.version === right.version
+}
+
+/** Read one own-data observation key without consulting object prototype members. */
+function observationAt(observations: Readonly<Record<string, FsObservation>>, targetKey: string): FsObservation | undefined {
+  return Object.hasOwn(observations, targetKey) ? observations[targetKey] : undefined
+}
+
+const observationProjection = {
+  key: 'fsObservations',
+  stateVersion: 1,
+  stateSchema: observationStateSchema,
+  init: (): FsObservationProjectionState => ({ observations: {} }),
+  apply(state: FsObservationProjectionState, event: SessionEvent): FsObservationProjectionState {
+    if (event.type !== 'fs/observation') return state
+    const targetKey: string = event.data.targetKey
+    const prior = observationAt(state.observations, targetKey)
+    if (sameObservation(prior, event.data.observation)) return state
+    return {
+      observations: {
+        ...state.observations,
+        [targetKey]: event.data.observation,
+      },
+    }
+  },
+} satisfies ProjectionDefinition<'fsObservations', FsObservationProjectionState>
+
 /**
- * Per-context observed-file state and the `fs/*` decisions over it. One
- * instance is created per `apply()` so disposal can drop all state for HMR.
+ * Per-context `fs/*` decisions over the projected observation state. The
+ * projection handle is private; no service or public reader exposes it.
  */
 class ObservedStateGate {
-  /**
-   * Observed-file state, keyed first by the owner object (weakly held, so a
-   * collected session frees its state), then by {@link FsTarget.targetKey}. An
-   * entry's presence is the prior-observation record; its discriminant keeps
-   * confirmed absence distinct from an unseen target.
-   */
-  private observed = new WeakMap<object, Map<string, FsObservation>>()
+  /** Process-local compatibility state for opaque owners that are not Sessions. */
+  private readonly localObservations = new WeakMap<object, Map<FsTargetKey, FsObservation>>()
 
-  /**
-   * Derive the observed-state owner from the opaque event actor — normally the
-   * active agent session. `undefined` when no owner can be derived (e.g. a
-   * direct tool call with no agent); such calls read freely but cannot satisfy
-   * the write/edit prior-observation policy.
-   */
+  constructor(
+    private readonly projection: ProjectionHandle<FsObservationProjectionState>,
+    private readonly logger: Context['logger'],
+  ) {}
+
+  /** Derive the opaque owner from the event actor; ownerless actors cannot satisfy the policy. */
   private owner(actor: object | undefined): object | undefined {
     // tsgolint treats object as assignable to weak FsObservationActor, while tsc still requires the structural cast for property access.
     // See the analyzer-divergence consequence in .agents/notes/archived/process/2026-07-29-oxlint-linter.md.
@@ -40,22 +86,9 @@ class ObservedStateGate {
     return (actor as FsObservationActor | undefined)?.agent?.session
   }
 
-  private get(owner: object, targetKey: string): FsObservation | undefined {
-    return this.observed.get(owner)?.get(targetKey)
-  }
-
-  private set(owner: object, targetKey: string, observation: FsObservation): void {
-    let byTarget = this.observed.get(owner)
-    if (!byTarget) {
-      byTarget = new Map()
-      this.observed.set(owner, byTarget)
-    }
-    byTarget.set(targetKey, observation)
-  }
-
-  /** Drop all recorded state (HMR safety / disposal). */
-  clear(): void {
-    this.observed = new WeakMap()
+  private get(owner: object, targetKey: FsTargetKey): FsObservation | undefined {
+    if (owner instanceof Session) return observationAt(this.projection.stateOf(owner).observations, targetKey)
+    return this.localObservations.get(owner)?.get(targetKey)
   }
 
   /**
@@ -96,31 +129,54 @@ class ObservedStateGate {
     return { version: prior.version }
   }
 
-  /** Record an authoritative present or absent observation for this owner and target. */
+  /**
+   * Record an authoritative observation. For a real Session the append is the
+   * commit point for both live projection state and restart recovery; other
+   * opaque owner objects keep the pre-persistence process-local behavior. A
+   * duplicate observation is not written again. Because `fs/observed` can fire
+   * only after a read or mutation has already succeeded, a Session append
+   * failure is contained and the next mutation conservatively requires a fresh read.
+   */
   observe(target: FsTarget, observation: FsObservation, actor: object | undefined): void {
     const owner = this.owner(actor)
-    if (owner) this.set(owner, target.targetKey, observation)
+    if (!owner) return
+    try {
+      if (sameObservation(this.get(owner, target.targetKey), observation)) return
+      if (!(owner instanceof Session)) {
+        let observations = this.localObservations.get(owner)
+        if (observations === undefined) {
+          observations = new Map()
+          this.localObservations.set(owner, observations)
+        }
+        observations.set(target.targetKey, observation)
+        return
+      }
+      owner.append('fs/observation', { targetKey: target.targetKey, observation })
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error)
+      this.logger.warn(`fs-observation-policy: could not persist the observation of "${target.displayPath}": ${detail}`)
+    }
   }
 }
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'fs-observation-policy'
 
-/**
- * Register the four `fs/*` listeners. No `inject` — this plugin reads no
- * services; it operates only on its own `WeakMap`. The waterfalls are unbound
- * (the tool dispatches them with no `this`), so the listeners take the raw
- * `(target, actor, next)` arguments.
- */
-export function apply(ctx: Context): void {
-  const gate = new ObservedStateGate()
+/** Services required by the observation projection. */
+export const inject = ['sessionProjections']
 
-  ctx.effect(() => () => {
-    // Drop all recorded state on disposal so a reloaded plugin starts clean
-    // (HMR safety). The WeakMap itself would be GC'd, but replacing it makes the
-    // release observable and immediate for tests.
-    gate.clear()
-  }, 'fs-observation-policy observed-state teardown')
+/**
+ * Register the projection and four `fs/*` listeners. The waterfalls are
+ * unbound (the tool dispatches them with no `this`), so the listeners take the
+ * raw `(target, actor, next)` arguments.
+ * @param ctx - plugin context carrying the session-projection registry.
+ * @returns when registration is ready and mutation decisions can read it.
+ */
+export async function apply(ctx: Context): Promise<void> {
+  const projection = await ctx.sessionProjections.register(observationProjection)
+  // Registration can finish after an unload has started. Do not add listeners then.
+  if (ctx.fiber.uid === null) return
+  const gate = new ObservedStateGate(projection, ctx.logger)
 
   // fs/write-intent: occupy the single decision slot — do NOT call next().
   // Deferred through Promise.resolve().then so the declared Promise return type
@@ -133,8 +189,8 @@ export function apply(ctx: Context): void {
   ctx.on('fs/delete-intent', (target, actor) => Promise.resolve().then(() => gate.deleteIntent(target, actor)))
 
   // fs/observed must remain synchronous and non-throwing: emit does not await
-  // promises, and successful mutations have already committed. WeakMap.set
-  // satisfies that contract for both presence and absence.
+  // promises, and successful mutations have already committed. Session.append
+  // is synchronous; failures are logged inside the gate rather than escaping.
   ctx.on('fs/observed', (target, observation, actor) => {
     gate.observe(target, observation, actor)
   })

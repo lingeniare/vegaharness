@@ -60,6 +60,7 @@ function makeInstance(
     maxStderrBytes: 100_000,
     shutdownTimeoutMs: 200,
     killGraceMs: 200,
+    diagnosticsSettleMs: 30,
     ...overrides,
   }, spawner, writer)
   live.push(instance)
@@ -67,6 +68,9 @@ function makeInstance(
 }
 
 function query(operation: LspProviderQuery['operation'] = 'goToDefinition'): LspProviderQuery {
+  if (operation === 'diagnostics') {
+    return { operation, filePath: 'a.ts', workspaceRoot: ws, languageId: 'typescript' }
+  }
   return { operation, filePath: 'a.ts', position: { line: 0, character: 6 }, workspaceRoot: ws, languageId: 'typescript' }
 }
 
@@ -95,6 +99,7 @@ function scriptInstance(script: string, overrides: Partial<InstanceSpec> = {}): 
     maxStderrBytes: 100_000,
     shutdownTimeoutMs: 150,
     killGraceMs: 150,
+    diagnosticsSettleMs: 30,
     ...overrides,
   }, spawnSubprocess)
   live.push(instance)
@@ -137,6 +142,48 @@ describe('LspInstance server-request handling', () => {
 })
 
 describe('LspInstance query and abort', () => {
+  it('uses pull diagnostics when the server advertises diagnosticProvider', async () => {
+    const diagnostic = { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 1, source: 'fake', code: 'E1', message: 'broken' }
+    const capabilities = JSON.stringify({ positionEncoding: 'utf-16', textDocumentSync: 1, diagnosticProvider: { interFileDependencies: false, workspaceDiagnostics: false } })
+    const instance = makeInstance({
+      LSP_FAKE_CAPS: capabilities,
+      LSP_FAKE_DIAGNOSTIC: JSON.stringify({ kind: 'full', resultId: 'r1', items: [diagnostic] }),
+    })
+    await expect(run(instance, 'diagnostics')).resolves.toEqual({
+      kind: 'diagnostics',
+      uri: pathToFileURL(join(ws, 'a.ts')).href,
+      diagnostics: [{ ...diagnostic, severity: 'error' }],
+      resolvedWorkspaceUri: pathToFileURL(ws).href,
+    })
+  })
+
+  it('falls back to fresh push diagnostics and keeps only the latest replacement', async () => {
+    const warning = { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 2, message: 'early' }
+    const error = { range: { start: { line: 0, character: 1 }, end: { line: 0, character: 2 } }, severity: 1, message: 'latest' }
+    const capabilities = JSON.stringify({ positionEncoding: 'utf-16', textDocumentSync: 1 })
+    const instance = makeInstance({
+      LSP_FAKE_CAPS: capabilities,
+      LSP_FAKE_PUBLISH_DIAGNOSTICS: JSON.stringify([
+        { version: 'current', diagnostics: [warning] },
+        { delayMs: 5, version: 'current', diagnostics: [error] },
+      ]),
+    })
+    await expect(run(instance, 'diagnostics')).resolves.toMatchObject({
+      kind: 'diagnostics',
+      diagnostics: [{ severity: 'error', message: 'latest' }],
+    })
+  })
+
+  it('accepts versionless push diagnostics for the target document', async () => {
+    const diagnostic = { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 4, message: 'hint' }
+    const capabilities = JSON.stringify({ positionEncoding: 'utf-16', textDocumentSync: 1 })
+    const instance = makeInstance({
+      LSP_FAKE_CAPS: capabilities,
+      LSP_FAKE_PUBLISH_DIAGNOSTICS: JSON.stringify([{ diagnostics: [diagnostic] }]),
+    })
+    await expect(run(instance, 'diagnostics')).resolves.toMatchObject({ kind: 'diagnostics', diagnostics: [{ severity: 'hint', message: 'hint' }] })
+  })
+
   it('sends includeDeclaration for references', async () => {
     const instance = makeInstance({ LSP_FAKE_REFS: JSON.stringify([JSON.parse(locJson())]) })
     await expect(run(instance, 'findReferences')).resolves.toMatchObject({ kind: 'locations' })

@@ -778,6 +778,21 @@
     },
     {
       "doc": "docs/subsystems/session-reference.md",
+      "symbol": "WorkspaceBriefingSource",
+      "source": "packages/context/session-reference/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-reference.md",
+      "symbol": "WorkspaceMemoryDeliverable",
+      "source": "packages/context/session-reference/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-reference.md",
+      "symbol": "WorkspaceMemoryProjection",
+      "source": "packages/context/session-reference/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/session-reference.md",
       "symbol": "PreparedReferencedMessage",
       "source": "packages/context/session-reference/src/types.ts"
     },
@@ -2387,6 +2402,11 @@
     {
       "doc": "docs/subsystems/deliverables.md",
       "symbol": "PresentedFile",
+      "source": "packages/deliverables/tool-present/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/deliverables.md",
+      "symbol": "PresentedFileCapture",
       "source": "packages/deliverables/tool-present/src/types.ts"
     },
     {

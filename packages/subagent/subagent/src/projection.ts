@@ -8,10 +8,17 @@
 import { z } from 'zod'
 import { SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { SessionEvent, TurnEndReason } from '@deepseek-ai/dsh-session'
+import { joinAssistantStreamText } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { foldSubagentDescriptor } from './descriptor.ts'
 import type { SubagentDescriptorData } from './descriptor.ts'
-import type { SubagentIdentityProjection, SubagentTimingProjection } from './projection-types.ts'
+import type { SubagentIdentityProjection, SubagentOutcomeKind, SubagentOutcomeProjection, SubagentTimingProjection } from './projection-types.ts'
+
+/** Code points of result text exposed beside one catalog row. */
+const RESULT_EXCERPT_CODE_POINTS = 240
+/** Raw output prefix retained while folding; normalization only shortens it before the display cap. */
+const OUTPUT_RAW_CODE_POINTS = 1_024
 
 /** Fold state for a subagent's latest timing snapshot. */
 export interface TimingState {
@@ -25,6 +32,14 @@ export interface TimingState {
   descriptorSeen: boolean
   /** Whether the latest closed post-descriptor turn completed normally; absent while a turn is open or before one closes. */
   lastTurnCompleted?: boolean | undefined
+  /** Latest closed-turn outcome; absent while a turn is open or before one closes. */
+  outcome?: SubagentOutcomeProjection | undefined
+  /** Whether a non-empty assistant message has been selected in the open turn. */
+  outputMessageSelected?: true | undefined
+  /** Bounded text of the selected assistant message; absent when it carries no text. */
+  outputMessageText?: string | undefined
+  /** Bounded streamed fallback text collected before a non-empty assistant message. */
+  outputStreamText?: string | undefined
 }
 
 const activeIntervalSchema = z.object({
@@ -32,14 +47,24 @@ const activeIntervalSchema = z.object({
   through: z.number().int().nonnegative(),
 }).strict()
 
+const outcomeSchema = z.object({
+  kind: z.enum(['success', 'failure', 'cancelled', 'refusal', 'token-exhaustion']),
+  excerpt: z.string().optional(),
+}).strict().transform(({ kind, excerpt }): SubagentOutcomeProjection => ({
+  kind,
+  ...(excerpt === undefined ? {} : { excerpt }),
+}))
+
 const projectionSchema: z.ZodType<SubagentTimingProjection> = z.object({
   settledMs: z.number().int().nonnegative(),
   active: activeIntervalSchema.optional(),
   lastTurnCompleted: z.boolean().optional(),
-}).strict().transform(({ settledMs, active, lastTurnCompleted }) => ({
+  outcome: outcomeSchema.optional(),
+}).strict().transform(({ settledMs, active, lastTurnCompleted, outcome }) => ({
   settledMs,
   ...active === undefined ? {} : { active },
   ...lastTurnCompleted === undefined ? {} : { lastTurnCompleted },
+  ...outcome === undefined ? {} : { outcome },
 }))
 
 const timingStateSchema: z.ZodType<TimingState> = z.object({
@@ -48,7 +73,96 @@ const timingStateSchema: z.ZodType<TimingState> = z.object({
   pendingTurnStart: z.number().int().nonnegative().optional(),
   descriptorSeen: z.boolean(),
   lastTurnCompleted: z.boolean().optional(),
+  outcome: outcomeSchema.optional(),
+  outputMessageSelected: z.literal(true).optional(),
+  outputMessageText: z.string().optional(),
+  outputStreamText: z.string().optional(),
 }).strict()
+
+/** Return the longest prefix containing at most `maximum` Unicode code points. */
+function unicodePrefix(value: string, maximum: number): string {
+  let count = 0
+  let end = 0
+  for (const codePoint of value) {
+    if (count === maximum) return value.slice(0, end)
+    count++
+    end += codePoint.length
+  }
+  return value
+}
+
+/** Extract displayable text from assistant content; non-text blocks have no excerpt characters. */
+function assistantContentText(content: readonly ContentBlock[]): string {
+  let text = ''
+  for (const block of content) if (block.type === 'text') text += block.text
+  return text
+}
+
+/** Keep only the prefix a terminal excerpt can ever consume. */
+function boundedOutputText(text: string): string | undefined {
+  if (text.length === 0) return undefined
+  return unicodePrefix(text, OUTPUT_RAW_CODE_POINTS)
+}
+
+/** Fold assistant output for the currently open turn, mirroring the canonical final-output selection. */
+function foldOutput(state: TimingState, event: SessionEvent): TimingState {
+  if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return state
+  if (event.type === 'assistant/message' && event.data.message.content.length > 0) {
+    const text = boundedOutputText(assistantContentText(event.data.message.content))
+    const { outputMessageText: _messageText, outputStreamText: _streamText, ...rest } = state
+    return {
+      ...rest,
+      outputMessageSelected: true,
+      ...(text === undefined ? {} : { outputMessageText: text }),
+    }
+  }
+  if (state.outputMessageSelected === true) return state
+  const text = joinAssistantStreamText(event.data.stream)
+  if (text.length === 0) return state
+  const merged = boundedOutputText((state.outputStreamText ?? '') + text)
+  return {
+    ...state,
+    ...merged === undefined ? {} : { outputStreamText: merged },
+  }
+}
+
+/** Normalize and cap the folded output as the row excerpt. */
+function outputExcerpt(state: TimingState): string | undefined {
+  const raw = state.outputMessageSelected === true ? state.outputMessageText : state.outputStreamText
+  if (raw === undefined) return undefined
+  const normalized = raw.replace(/\s+/gu, ' ').trim()
+  if (normalized.length === 0) return undefined
+  if (Array.from(normalized).length <= RESULT_EXCERPT_CODE_POINTS) return normalized
+  return `${unicodePrefix(normalized, RESULT_EXCERPT_CODE_POINTS - 1)}…`
+}
+
+/** Classify a durable turn end for compact catalog presentation. */
+function outcomeKind(reason: TurnEndReason): SubagentOutcomeKind {
+  switch (reason.kind) {
+    case 'completed': return 'success'
+    case 'aborted':
+    case 'interrupted': return 'cancelled'
+    case 'blocked': return 'refusal'
+    case 'max-tokens': return 'token-exhaustion'
+    case 'error': return 'failure'
+    default:
+      // TurnEndReason is merge-extensible; an unknown terminal reason is not a success.
+      return 'failure'
+  }
+}
+
+/** Remove the open turn's output fold and any closed outcome before a new turn or descriptor epoch. */
+function withoutOutcome(state: TimingState): Omit<TimingState, 'lastTurnCompleted' | 'outcome' | 'outputMessageSelected' | 'outputMessageText' | 'outputStreamText'> {
+  const {
+    lastTurnCompleted: _lastTurnCompleted,
+    outcome: _outcome,
+    outputMessageSelected: _outputMessageSelected,
+    outputMessageText: _outputMessageText,
+    outputStreamText: _outputStreamText,
+    ...rest
+  } = state
+  return rest
+}
 
 /**
  * Fold turn boundaries around the child's own durable descriptor.
@@ -64,7 +178,7 @@ export const subagentTimingProjectionDefinition = {
   init: () => ({ descriptorSeen: false, settledMs: 0 }),
   apply: (state, event) => {
     if (event.type === 'turn/start') {
-      const { lastTurnCompleted: _closed, ...openState } = state
+      const openState = withoutOutcome(state)
       return state.descriptorSeen
         ? { ...openState, active: { since: event.time, through: event.time } }
         : { ...openState, pendingTurnStart: event.time }
@@ -86,15 +200,21 @@ export const subagentTimingProjectionDefinition = {
         return next
       }
       if (state.active === undefined) return state
-      const { active, ...rest } = state
+      const excerpt = outputExcerpt(state)
+      const { active, outputMessageSelected: _selected, outputMessageText: _messageText, outputStreamText: _streamText, ...rest } = state
       return {
         ...rest,
         settledMs: state.settledMs + Math.max(0, event.time - active.since),
         lastTurnCompleted: event.data.reason.kind === 'completed',
+        outcome: {
+          kind: outcomeKind(event.data.reason),
+          ...excerpt === undefined ? {} : { excerpt },
+        },
       }
     }
-    if (state.active === undefined) return state
-    return { ...state, active: { ...state.active, through: event.time } }
+    const withOutput = state.descriptorSeen && state.active !== undefined ? foldOutput(state, event) : state
+    if (withOutput.active === undefined) return withOutput
+    return { ...withOutput, active: { ...withOutput.active, through: event.time } }
   },
   wire: {
     viewSchema: projectionSchema,
@@ -102,9 +222,10 @@ export const subagentTimingProjectionDefinition = {
       settledMs: state.settledMs,
       ...(state.active === undefined ? {} : { active: state.active }),
       ...(state.lastTurnCompleted === undefined ? {} : { lastTurnCompleted: state.lastTurnCompleted }),
+      ...(state.outcome === undefined ? {} : { outcome: state.outcome }),
     }),
   },
-  stateVersion: 3,
+  stateVersion: 4,
 } satisfies ProjectionDefinition<'subagentTiming', TimingState>
 
 /** Descriptor identity retained by the subagent projection. */

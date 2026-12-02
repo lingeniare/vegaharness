@@ -5449,13 +5449,19 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-present`
 
 - `inject`: `tools` · `fs` · `agents` · `workingDirectory`
-- `source`: [`packages/deliverables/tool-present/src/index.ts:15`](../packages/deliverables/tool-present/src/index.ts)
+- `source`: [`packages/deliverables/tool-present/src/index.ts:16`](../packages/deliverables/tool-present/src/index.ts)
 
 ```ts config-catalog
-/** Per-call delivery limit. */
+/** Per-call delivery limit and capture byte cap. */
 export interface Config {
   /** Maximum number of files in one call. */
   maxFiles: number
+  /**
+   * Inclusive byte cap on one file's captured copy. A larger file is still
+   * declared; its event entry records an oversized capture note instead of
+   * content. Keeps the durable store and the export archive bounded.
+   */
+  maxFileBytes: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-present -->

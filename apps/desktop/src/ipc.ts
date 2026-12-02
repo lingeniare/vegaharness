@@ -35,6 +35,7 @@ export const DESKTOP_IPC = {
   localeChanged: 'dsh-desktop:locale-changed',
   updatesStatus: 'dsh-desktop:updates-status',
   updatesOpen: 'dsh-desktop:updates-open',
+  notificationShow: 'dsh-desktop:notification-show',
   updatesPresentation: 'dsh-desktop:updates-presentation',
   nativeThemeSet: 'dsh-desktop:native-theme-set',
   windowFullscreen: 'dsh-desktop:window-fullscreen',
@@ -88,6 +89,24 @@ export interface DesktopUpdatePresentation {
   readonly configurationError?: 'read' | 'format' | 'channel' | 'cleanup'
 }
 
+/** One renderer-requested native notification. */
+export interface DesktopNotificationRequest {
+  /** Short event title. */
+  readonly title: string
+  /** Session or job detail. */
+  readonly body: string
+  /** Client-side deduplication identity, retained for protocol symmetry with Web notifications. */
+  readonly tag: string
+}
+
+/** Whether one IPC value carries a well-formed native-notification request. */
+export function isDesktopNotificationRequest(value: unknown): value is DesktopNotificationRequest {
+  if (typeof value !== 'object' || value === null) return false
+  return typeof Reflect.get(value, 'title') === 'string'
+    && typeof Reflect.get(value, 'body') === 'string'
+    && typeof Reflect.get(value, 'tag') === 'string'
+}
+
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
 export interface DshDesktopProductApi {
   readonly fileActions: DesktopFileActions
@@ -106,6 +125,10 @@ export interface DshDesktopProductApi {
    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
    */
   readonly textures: SharedTextureClientExport
+  /** Native product notifications; click focuses the owning application window. */
+  readonly notifications: {
+    show(request: DesktopNotificationRequest): Promise<void>
+  }
   readonly updates: {
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>

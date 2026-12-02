@@ -33,12 +33,19 @@
   "license": "MIT",
   "peerDependencies": {
     "@deepseek-ai/dsh-fs": "workspace:*",
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-session-projection": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~"
   },
-  "devDependencies": {
+  "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
     "@deepseek-ai/dsh-fs": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",
+    "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-session-projection": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~"
   }
 }

@@ -15,6 +15,8 @@ import type { ApprovalCardInput, ApprovalComposerProps, ApprovalInjected } from 
 import { PendingApproval } from '../src/client/contract/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
+import { ApprovalGrantController } from '../src/client/grant-controller.ts'
+import type { ApprovalGrant, ApprovalGrantId } from '@deepseek-ai/dsh-user-approval/types'
 
 type ApprovalListener = (
   this: Context,
@@ -51,13 +53,14 @@ interface PluginBench {
 async function setupPlugin(): Promise<PluginBench> {
   const ctx = new Context()
   let listener: ApprovalListener | undefined
-  let registration: {
+  const registrations: Array<{
     options: {
+      name?: string
       select(props: { pendingInteraction: PendingApproval | undefined }): PendingApproval | null
       inject(): ApprovalInjected
     }
     component: unknown
-  } | undefined
+  }> = []
   const disposeSlot = vi.fn()
   const disposeLocale = vi.fn()
   const pending = new Map<PendingApproval, () => Promise<void>>()
@@ -70,22 +73,27 @@ async function setupPlugin(): Promise<PluginBench> {
     return () => { pending.delete(value) }
   })
   const register = vi.fn((
-    options: NonNullable<typeof registration>['options'],
+    options: (typeof registrations)[number]['options'],
     component: unknown,
   ) => {
-    registration = { options, component }
+    registrations.push({ options, component })
     return disposeSlot
   })
   const injectSlot = vi.fn((_name: string, mount: () => () => void) => {
     const dispose = ctx.effect(() => mount())
     return () => { void dispose() }
   })
-  ctx.provide('remote', {
+  const remote: Record<string, unknown> = {
+    approval: {
+      listGrants: async () => ({ ok: true, value: [] }),
+      revokeGrant: async () => ({ ok: true, value: true }),
+    },
     $on: (_event: string, callback: ApprovalListener) => {
       listener = callback
       return () => {}
     },
-  } as never)
+  }
+  ctx.provide('remote', remote as never)
   ctx.provide('sessions', { scopeOf } as never)
   ctx.provide('uiSession', { registerPendingInteraction } as never)
   ctx.provide('slots', { inject: injectSlot, register, registerFactory: vi.fn() } as never)
@@ -116,8 +124,9 @@ async function setupPlugin(): Promise<PluginBench> {
       await Promise.allSettled(delegates.map(delegate => delegate()))
     },
     registration: () => {
-      if (registration === undefined) throw new Error('approval slot was not registered')
-      return registration
+      const composer = registrations.find(entry => entry.options.name === 'conversation.composer')
+      if (composer === undefined) throw new Error('approval slot was not registered')
+      return composer
     },
   }
 }
@@ -225,7 +234,7 @@ describe('approval Remote Event consumer', () => {
       .resolves.toBe('unavailable')
     expect(next).toHaveBeenCalledOnce()
     expect(bench.pending.getSnapshot()).toEqual([])
-    expect(bench.register).toHaveBeenCalledOnce()
+    expect(bench.register).toHaveBeenCalledTimes(2)
     expect(bench.shortcuts.mock.calls.map(([entry]) => entry.label())).toEqual(['allow', 'reject'])
   })
 
@@ -263,7 +272,7 @@ describe('approval Remote Event consumer', () => {
     await expect(result).resolves.toBe('allowed-once')
     expect(next).not.toHaveBeenCalled()
     expect(bench.pending.getSnapshot()).toEqual([])
-    expect(bench.register).toHaveBeenCalledOnce()
+    expect(bench.register).toHaveBeenCalledTimes(2)
     expect(bench.disposeSlot).not.toHaveBeenCalled()
     await scope.fiber.dispose()
   })
@@ -323,7 +332,7 @@ describe('approval Remote Event consumer', () => {
   it('removes stable registrations with the plugin lifetime', async () => {
     const bench = await setupPlugin()
     await bench.ctx.fiber.dispose()
-    expect(bench.disposeSlot).toHaveBeenCalledOnce()
+    expect(bench.disposeSlot).toHaveBeenCalledTimes(2)
     expect(bench.disposeLocale).toHaveBeenCalledOnce()
   })
 })
@@ -386,6 +395,17 @@ describe('ApprovalPanel', () => {
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
 
     await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
+  it('offers Always allow only for a Host-proven grant scope and returns allowed-always', async () => {
+    const grant = { workspace: 'C:/work', toolName: 'bash', command: 'git status' }
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', grant })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+
+    expect(screen.getByText('alwaysScope')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }))
+
+    await expect(pending.result).resolves.toBe('allowed-always')
   })
 
   it('keeps the audit reason intact and follows the UI language for presentation copy', () => {
@@ -515,9 +535,67 @@ describe('ApprovalPanel', () => {
   })
 })
 
+describe('ApprovalGrantController', () => {
+  const grant: ApprovalGrant = {
+    id: 'a'.repeat(64) as ApprovalGrantId,
+    workspace: 'C:/work',
+    toolName: 'bash',
+    command: 'git status',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+
+  function remoteBench() {
+    return {
+      listGrants: vi.fn(async () => ({ ok: true as const, value: [grant] })),
+      revokeGrant: vi.fn(async (_id: ApprovalGrantId) => ({ ok: true as const, value: true })),
+    }
+  }
+
+  it('loads durable grants through the generated approval namespace', async () => {
+    const remote = remoteBench()
+    const controller = new ApprovalGrantController(remote)
+
+    await controller.load()
+
+    expect(remote.listGrants).toHaveBeenCalledExactlyOnceWith()
+    expect(controller.store.getSnapshot()).toMatchObject({
+      grants: [grant], loading: false, revoking: null, error: null,
+    })
+    await controller.dispose()
+  })
+
+  it('revokes through the generated namespace and reconciles the list', async () => {
+    const remote = remoteBench()
+    remote.listGrants
+      .mockResolvedValueOnce({ ok: true, value: [grant] })
+      .mockResolvedValueOnce({ ok: true, value: [] })
+    const controller = new ApprovalGrantController(remote)
+
+    await controller.load()
+    await controller.revoke(grant.id)
+
+    expect(remote.revokeGrant).toHaveBeenCalledExactlyOnceWith(grant.id)
+    expect(remote.listGrants).toHaveBeenCalledTimes(2)
+    expect(controller.store.getSnapshot()).toMatchObject({ grants: [], loading: false, revoking: null, error: null })
+    await controller.dispose()
+  })
+
+  it('reports a revoked-call failure without clearing the loaded grants', async () => {
+    const remote = remoteBench()
+    remote.revokeGrant.mockRejectedValueOnce(new Error('connection closed'))
+    const controller = new ApprovalGrantController(remote)
+
+    await controller.load()
+    await controller.revoke(grant.id)
+
+    expect(controller.store.getSnapshot()).toMatchObject({ grants: [grant], revoking: null, error: 'revoke' })
+    await controller.dispose()
+  })
+})
+
 describe('package entries', () => {
   it('declares its service edges and keeps the Host half inert', () => {
-    expect(inject).toEqual(['sessions', 'remote', 'uiSession', 'slots', 'locale'])
+    expect(inject).toEqual(['sessions', 'remote', 'remote.approval', 'uiSession', 'slots', 'locale'])
     expect(() => { nodeApply() }).not.toThrow()
   })
 })

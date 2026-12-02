@@ -495,6 +495,11 @@
     - id: ui-jobs
       name: '@deepseek-ai/dsh-client-ui-jobs'
 
+    # System notifications for pending Session input, turn completion, and
+    # terminal background-job states; the Host row owns their settings namespace.
+    - id: ui-notifications
+      name: '@deepseek-ai/dsh-client-ui-notifications'
+
     # Task management and Session reminder catalog over the Host Schedule
     # service mounted above.
     - id: ui-schedule

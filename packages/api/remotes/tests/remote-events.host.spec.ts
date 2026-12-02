@@ -167,6 +167,10 @@ describe('Remote event Host source', () => {
     const abort = new AbortController()
     const stream = sourceOf(gateway)(abort.signal)[Symbol.asyncIterator]()
     const cases: readonly (readonly [string, readonly unknown[], string])[] = [
+      ['api-job/settled', [{
+        id: 'job-1', kind: 'shell', label: 'build', owner: 's-job', status: 'completed', startedAt: 1,
+        output: { total: 0, earliest: 0 },
+      }], 's-job'],
       ['api-session/activity', ['s-activity', 1], 's-activity'],
       ['api-session/added', [{ sessionId: 's-added' }], 's-added'],
       ['api-session/error', ['s-error', 'boom'], 's-error'],

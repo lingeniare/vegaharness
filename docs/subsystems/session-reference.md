@@ -1,6 +1,6 @@
 # Session References
 
-Host-backed file discovery plus structured cross-session reference requests and prepared message contexts. The [file-reference contract](../../packages/context/file-reference) owns path-only completion records and grammar; the [session-reference contract](../../packages/context/session-reference) defines canonical URIs, current-surface projection, tag-safe JSON and byte retention, stable errors, and the untrusted model prompt. Host adapters use these types instead of passing their UI mention syntax into the agent core.
+Host-backed file discovery plus structured cross-session reference requests, prepared message contexts, and automatic same-workspace briefing provenance. The [file-reference contract](../../packages/context/file-reference) owns path-only completion records and grammar; the [session-reference contract](../../packages/context/session-reference) defines canonical URIs, current-surface projection, tag-safe JSON and byte retention, stable errors, bounded workspace-memory projection values, and the untrusted model prompt. Host adapters use these types instead of passing their UI mention syntax into the agent core.
 
 Sources: [`packages/context/file-reference/src/types.ts`](../../packages/context/file-reference/src/types.ts) · [`packages/context/session-reference/src/types.ts`](../../packages/context/session-reference/src/types.ts)
 
@@ -91,6 +91,55 @@ interface SessionReferenceSource {
     truncated: boolean
     inputIndex: number
   }[]
+}
+```
+
+An eligible new root session in a workspace can also receive one automatic first-turn digest. Its durable source records the workspace display boundary, included labels, and the omission outcomes needed to interpret the bounded text; the message body remains the authoritative model-facing content.
+
+```ts type-equiv
+/** Durable provenance for one automatic same-workspace digest injection. */
+interface WorkspaceBriefingSource {
+  kind: 'workspace-briefing'
+  /** Material lifted out of other sessions' logs (`recall` context form). */
+  form: 'recall'
+  version: 1
+  /** Display title of the workspace whose boundary selected the digest. */
+  workspace: string
+  /** Included sessions in digest order. */
+  sessions: readonly { label: string }[]
+  /** Same-workspace sessions skipped because no usable projected facts were available. */
+  unavailableSessions: number
+  /** Included candidates dropped only by the digest byte budget. */
+  budgetOmittedSessions: number
+  /** Whether optional detail lines were reduced by the digest byte budget. */
+  detailsReduced: boolean
+}
+```
+
+The `workspaceMemory` projection supplies the digest's compact per-session facts. It is excluded from Session summary payloads; consumers select it explicitly through live or checkpoint projection reads.
+
+```ts type-equiv
+/** One compact deliverable fact retained for workspace recall. */
+interface WorkspaceMemoryDeliverable {
+  /** Bounded delivered path text; clipping ends in an ellipsis. */
+  readonly path: string
+  /** Bounded optional model-supplied description; clipping ends in an ellipsis. */
+  readonly description?: string | undefined
+}
+```
+
+```ts type-equiv
+/** Compact same-session facts used to render a workspace briefing. */
+interface WorkspaceMemoryProjection {
+  /** Question sentences from the newest settled text-bearing assistant response, newest last. */
+  readonly questions: readonly string[]
+  /** Recent declared deliverables, oldest to newest within the retained bound. */
+  readonly deliverables: readonly WorkspaceMemoryDeliverable[]
+  /** Current positive and negative message-feedback counts for the session itself. */
+  readonly feedback: {
+    readonly positive: number
+    readonly negative: number
+  }
 }
 ```
 

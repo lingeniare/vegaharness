@@ -843,6 +843,38 @@ describe('session.export download endpoint', () => {
     expect(reads[0]?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('streams presented capture references under their content-addressed archive paths', async () => {
+    const digest = 'a'.repeat(64)
+    const id = `sha256:${digest}`
+    const presented: SessionEvent = {
+      type: 'deliverables/presented', seq: SessionSeq(1), time: 1000,
+      data: {
+        turn: 1, callId: 'call-1',
+        files: [
+          { path: '/proj/report.docx', capture: { kind: 'stored', attachment: { attachmentId: id, name: 'report.docx', bytes: 5 } } },
+          { path: '/proj/big.zip', capture: { kind: 'oversized', bytes: 999 } },
+          { path: '/proj/plain.txt' },
+        ],
+      },
+    } as unknown as SessionEvent
+    const root = log('session-root', undefined, [presented])
+    const reads: Array<{ ref: FileAttachmentRef; signal: AbortSignal | undefined }> = []
+    const api = await buildApi({ 'session-root': root }, [], {
+      readFileStream: (ref, signal) => (async function* (): AsyncIterable<Uint8Array> {
+        reads.push({ ref, signal })
+        yield Uint8Array.of(1, 2, 3, 4, 5)
+      })(),
+    })
+    const response = await toFetchHandler(api).fetch(
+      new Request('http://host/api/session.export?sessionId=session-root'),
+    )
+    expect(response.status).toBe(200)
+    const files = unzipSync(await responseBytes(response))
+    expect(files[`files/aa/${digest}/report.docx`]).toEqual(Uint8Array.of(1, 2, 3, 4, 5))
+    expect(reads).toHaveLength(1)
+    expect(reads[0]?.ref).toMatchObject({ attachmentId: id, name: 'report.docx', bytes: 5 })
+  })
+
   it('fails the whole export when a referenced file stream fails', async () => {
     const digest = 'b'.repeat(64)
     const id = `sha256:${digest}`

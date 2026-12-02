@@ -186,6 +186,7 @@ describe('WebWorker preview VFS example', () => {
     expect(messages.some(event => textOf(event).includes(VFS_EXAMPLE_TAIL_MESSAGE))).toBe(true)
     expect(events.some(event => event.type === 'session/title'
       && (event.data as { title?: unknown }).title === VFS_EXAMPLE_TITLE)).toBe(true)
+    expect(events.some(event => event.type === 'user/message' && event.data.source.kind === 'workspace-briefing')).toBe(true)
 
     const tools = events.flatMap(event => event.type === 'tool/call' ? [event.data.name] : [])
     expect(new Set(tools)).toEqual(new Set([

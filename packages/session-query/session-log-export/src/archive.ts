@@ -249,6 +249,22 @@ function collectEventAttachmentRefs(
     case 'user/message': case 'tool/ptc-dispatch':
       collectAttachmentRefs(carrier.content, images, files)
       return
+    case 'deliverables/presented': {
+      // Declared deliveries carry their captured copies as verbatim file references.
+      const presented = (data as { files?: unknown }).files
+      if (!Array.isArray(presented)) return
+      for (const entry of presented) {
+        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+        const capture = (entry as { capture?: unknown }).capture
+        if (typeof capture !== 'object' || capture === null) continue
+        const stored = capture as { kind?: unknown; attachment?: unknown }
+        if (stored.kind !== 'stored' || typeof stored.attachment !== 'object' || stored.attachment === null) continue
+        const ref = stored.attachment as FileAttachmentRef
+        if (typeof ref.attachmentId !== 'string' || typeof ref.name !== 'string') continue
+        files.set(`${String(ref.attachmentId)}\u0000${ref.name}`, ref)
+      }
+      return
+    }
     case 'system/message': case 'developer/message': case 'tool/result': case 'team/message/queued':
       collectAttachmentRefs(carrier.message?.content, images, files)
       return

@@ -26,6 +26,7 @@ import { SessionTitleInvalidError } from '@deepseek-ai/dsh-session-title'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
+import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
@@ -42,6 +43,8 @@ import type {
   SessionCancelValue,
   SessionCreateRequest,
   SessionCreateValue,
+  SessionDeleteRequest,
+  SessionDeleteValue,
   SessionForkRequest,
   SessionForkValue,
   SessionPromptRequest,
@@ -295,7 +298,7 @@ export class SessionCommandController {
     const composition = await this.agents.composeAgent(this.agents.presetForObservation(source))
     try {
       const { provider, model } = this.ctx.agentDefaultModel.currentSelection()
-      await this.ctx.agents.create({
+      this.agents.adopt(await this.ctx.agents.create({
         sessionId: childId,
         seed,
         parentSource: { sessionId: request.sessionId, endSeq },
@@ -311,7 +314,7 @@ export class SessionCommandController {
         },
         agentOptions: { provider, model },
         setup: composition.setup,
-      })
+      }))
     } catch (error) {
       throw new RemoteError(
         'gateway/internal',
@@ -588,6 +591,69 @@ export class SessionCommandController {
       throw apiSessionSubagentOwnershipError(error.sessionId)
     }
     throw new RemoteError('gateway/internal', `failed to create session: ${String(error)}`, {})
+  }
+
+  /**
+   * Delete one leaf Session after stopping only its idle live lifecycle. A
+   * running Agent is never stopped implicitly. Metadata descendants are
+   * refused because deleting their parent would leave a dangling lineage
+   * reference; fork-storage sharing is enforced by persistence.
+   * @param request - Session identity to delete.
+   * @returns confirmation after storage deletion and registry cascade settle.
+   */
+  async delete(request: SessionDeleteRequest): Promise<SessionDeleteValue> {
+    const sessionId = request.sessionId
+    const live = this.ctx.agents.get(sessionId)
+    if (live?.status === 'running') {
+      throw new RemoteError('session/running', `session "${sessionId}" is running and cannot be deleted`, { sessionId })
+    }
+    let snapshots
+    try {
+      snapshots = await this.ctx.sessionPersistence.list()
+    } catch (error) {
+      throw new RemoteError('gateway/internal', `session deletion could not inspect storage: ${String(error)}`, {})
+    }
+    const stored = snapshots.find(snapshot => snapshot.header.id === sessionId)
+    if (stored === undefined && live === undefined) {
+      throw new RemoteError('session/not-found', `session "${sessionId}" not found`, { sessionId })
+    }
+    const descendant = snapshots.find(snapshot => snapshot.header.parentSession === sessionId)
+    if (descendant !== undefined) {
+      throw new RemoteError(
+        'session/delete-conflict',
+        `session "${sessionId}" cannot be deleted while descendant session "${descendant.header.id}" exists`,
+        { sessionId, reason: 'delete descendant sessions first' },
+      )
+    }
+    try {
+      await this.agents.disposeIdle(sessionId)
+      const deleted = await this.ctx.sessionPersistence.delete(sessionId)
+      if (!deleted) throw new RemoteError('session/not-found', `session "${sessionId}" not found`, { sessionId })
+    } catch (error) {
+      if (error instanceof RemoteError) throw error
+      if (error instanceof SessionAlreadyOwnedError) {
+        throw new RemoteError('session/writer-held', error.message, { sessionId })
+      }
+      const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined
+      if (code === 'SESSION_DELETE_NOT_LEAF' || code === 'SESSION_DELETE_LEGACY') {
+        throw new RemoteError('session/delete-conflict', String(error), {
+          sessionId,
+          reason: code === 'SESSION_DELETE_NOT_LEAF' ? 'delete fork descendant sessions first' : 'legacy history must be migrated before deletion',
+        })
+      }
+      throw new RemoteError('gateway/internal', `failed to delete session "${sessionId}": ${String(error)}`, {})
+    }
+    try {
+      await this.ctx.workspaceRegistry.forgetSession(sessionId)
+    } catch (error) {
+      throw new RemoteError(
+        'session/delete-cascade-failed',
+        `session "${sessionId}" was deleted, but workspace registry cleanup failed: ${String(error)}`,
+        { sessionId },
+      )
+    }
+    this.ctx.emit('api-session/removed', sessionId)
+    return { deleted: true }
   }
 
   private async forkWorkspace(source: SessionHeader): Promise<Workspace | undefined> {

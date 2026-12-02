@@ -183,6 +183,7 @@ export const zh = {
   'tool.title.findReferences': '查找引用',
   'tool.title.findImplementation': '查找实现',
   'tool.title.hoverSymbol': '查看符号信息',
+  'tool.title.diagnostics': '检查诊断',
   'tool.title.spawnTeammate': '创建队友',
   'tool.title.createTeamTask': '创建团队任务',
   'tool.title.getTeamTask': '读取团队任务',
@@ -412,6 +413,9 @@ export const zh = {
   'terminal.expandRest': '… 其余 {n} 行',
   'terminal.sendInput': '（发送输入）',
   'terminal.session': '终端 {sessionId}',
+  'placeholder.parentOffline': '父会话已离线，发送不可用，但仍可停止运行',
+  'detail.field.depth': '层级',
+  'detail.wait.changed': '检测到变化',
 } satisfies Record<string, string>
 
 /** The conversation namespace key union. */
@@ -593,6 +597,7 @@ export const en = {
   'tool.title.findReferences': 'Find references',
   'tool.title.findImplementation': 'Find implementation',
   'tool.title.hoverSymbol': 'Inspect symbol',
+  'tool.title.diagnostics': 'Inspect diagnostics',
   'tool.title.spawnTeammate': 'Create teammate',
   'tool.title.createTeamTask': 'Create team task',
   'tool.title.getTeamTask': 'Read team task',
@@ -1003,6 +1008,7 @@ export const ja = {
   'tool.title.findReferences': '参照を検索',
   'tool.title.findImplementation': '実装を検索',
   'tool.title.hoverSymbol': 'シンボルを検査',
+  'tool.title.diagnostics': '診断を検査',
   'tool.title.spawnTeammate': 'チームメイトを作成',
   'tool.title.createTeamTask': 'チームタスクを作成',
   'tool.title.getTeamTask': 'チームタスクを読み取り',
@@ -1232,6 +1238,9 @@ export const ja = {
   'terminal.expandRest': '… 残り{n}行',
   'terminal.sendInput': '(入力を送信)',
   'terminal.session': 'ターミナル {sessionId}',
+  'placeholder.parentOffline': '親セッションはオフラインです。送信はできませんが、実行は停止できます',
+  'detail.field.depth': '深さ',
+  'detail.wait.changed': '変更を検出しました',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -1405,6 +1414,7 @@ export const es = {
   'tool.title.findReferences': 'encontrar referencias',
   'tool.title.findImplementation': 'Encontrar implementación',
   'tool.title.hoverSymbol': 'Símbolo de inspección',
+  'tool.title.diagnostics': 'Inspeccionar diagnósticos',
   'tool.title.spawnTeammate': 'Crear compañero de equipo',
   'tool.title.createTeamTask': 'Crear tarea de equipo',
   'tool.title.getTeamTask': 'Leer tarea de equipo',
@@ -1641,6 +1651,9 @@ export const es = {
   'detail.schedule.active': 'Habilitado',
   'detail.schedule.paused': 'Pausada',
   'detail.schedule.ended': 'Finalizada',
+  'placeholder.parentOffline': 'Sesión padre sin conexión; no se puede enviar, pero aún puedes detener la ejecución',
+  'detail.field.depth': 'Profundidad',
+  'detail.wait.changed': 'Cambio detectado',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -1814,6 +1827,7 @@ export const fr = {
   'tool.title.findReferences': 'Trouver des références',
   'tool.title.findImplementation': 'Trouver la mise en œuvre',
   'tool.title.hoverSymbol': 'Inspecter le symbole',
+  'tool.title.diagnostics': 'Inspecter les diagnostics',
   'tool.title.spawnTeammate': 'Créer un coéquipier',
   'tool.title.createTeamTask': "Créer une tâche d'équipe",
   'tool.title.getTeamTask': "Lire la tâche d'équipe",
@@ -2050,6 +2064,9 @@ export const fr = {
   'detail.schedule.active': 'Activé',
   'detail.schedule.paused': 'Suspendue',
   'detail.schedule.ended': 'Terminée',
+  'placeholder.parentOffline': 'Session parente hors ligne ; l\'envoi est indisponible, mais vous pouvez arrêter l\'exécution',
+  'detail.field.depth': 'Profondeur',
+  'detail.wait.changed': 'Changement détecté',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -2223,6 +2240,7 @@ export const de = {
   'tool.title.findReferences': 'Finden Sie Referenzen',
   'tool.title.findImplementation': 'Umsetzung finden',
   'tool.title.hoverSymbol': 'Symbol prüfen',
+  'tool.title.diagnostics': 'Diagnosen prüfen',
   'tool.title.spawnTeammate': 'Teamkollege erstellen',
   'tool.title.createTeamTask': 'Teamaufgabe erstellen',
   'tool.title.getTeamTask': 'Teamaufgabe lesen',
@@ -2459,6 +2477,9 @@ export const de = {
   'detail.schedule.active': 'Aktiviert',
   'detail.schedule.paused': 'Pausiert',
   'detail.schedule.ended': 'Beendet',
+  'placeholder.parentOffline': 'Übergeordnete Sitzung offline; Senden nicht verfügbar, aber Sie können die Ausführung noch stoppen',
+  'detail.field.depth': 'Tiefe',
+  'detail.wait.changed': 'Änderung erkannt',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -2632,6 +2653,7 @@ export const ru = {
   'tool.title.findReferences': 'Найти ссылки',
   'tool.title.findImplementation': 'Найти реализацию',
   'tool.title.hoverSymbol': 'Изучить символ',
+  'tool.title.diagnostics': 'Проверить диагностику',
   'tool.title.spawnTeammate': 'Создать участника команды',
   'tool.title.createTeamTask': 'Создать задачу команды',
   'tool.title.getTeamTask': 'Прочитать задачу команды',
@@ -3042,6 +3064,7 @@ export const pt = {
   'tool.title.findReferences': 'Encontre referências',
   'tool.title.findImplementation': 'Encontre implementação',
   'tool.title.hoverSymbol': 'Símbolo de inspeção',
+  'tool.title.diagnostics': 'Inspecionar diagnósticos',
   'tool.title.spawnTeammate': 'Criar companheiro de equipe',
   'tool.title.createTeamTask': 'Criar tarefa de equipe',
   'tool.title.getTeamTask': 'Ler tarefa da equipe',
@@ -3278,4 +3301,7 @@ export const pt = {
   'detail.schedule.active': 'Habilitado',
   'detail.schedule.paused': 'Pausada',
   'detail.schedule.ended': 'Concluída',
+  'placeholder.parentOffline': 'Sessão pai offline; o envio está indisponível, mas você ainda pode parar a execução',
+  'detail.field.depth': 'Profundidade',
+  'detail.wait.changed': 'Alteração detectada',
 } satisfies Record<keyof typeof en, string>

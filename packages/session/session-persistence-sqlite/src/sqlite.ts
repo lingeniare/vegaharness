@@ -1376,6 +1376,81 @@ export class SqliteStore {
   }
 
   /**
+   * Delete one leaf Session and its exclusively owned Segment suffix. The
+   * append-only triggers are suspended only inside this transaction and are
+   * recreated before commit; deletion itself is the explicit lifecycle operation
+   * those triggers reserve to the store owner.
+   * @param id - Session to delete.
+   * @param signal - optional cancellation before the transaction.
+   * @returns whether a stored Session row was deleted.
+   */
+  async delete(id: SessionId, signal?: AbortSignal): Promise<boolean> {
+    this.check(); signal?.throwIfAborted()
+    if (this.creating.has(id) || this.pendingCreates.has(id) || this.writers.has(id)
+      || [...this.handles].some(handle => handle.id === id)) {
+      throw new SessionAlreadyOwnedError(id)
+    }
+    if (!await this.exists()) return false
+    const db = await this.database()
+    const stored = this.row(db, id)
+    if (stored === undefined) return false
+    const header = this.parseHeader(id, stored.header)
+    const lease = await this.acquireWriteLease(header, false)
+    let archives: string[] = []
+    try {
+      const deleted = await this.commit(db, () => {
+        this.check(); signal?.throwIfAborted()
+        const current = this.row(db, id)
+        if (current === undefined) return false
+        const child = db.prepare('SELECT 1 FROM segments WHERE parent_id = ? LIMIT 1').get(current.head_segment_id)
+        if (child !== undefined) {
+          throw new HarnessError(`session "${id}" cannot be deleted because a fork shares its head Segment`, 'SESSION_DELETE_NOT_LEAF')
+        }
+        const removable: number[] = []
+        let segmentId = current.head_segment_id
+        for (;;) {
+          removable.push(segmentId)
+          const segment = this.segment(db, segmentId)
+          if (segment.parent_id === null) break
+          const siblings = z.object({ count: z.number().int() }).parse(
+            db.prepare('SELECT count(*) AS count FROM segments WHERE parent_id = ?').get(segment.parent_id)).count
+          const sessions = z.object({ count: z.number().int() }).parse(
+            db.prepare('SELECT count(*) AS count FROM sessions WHERE head_segment_id = ?').get(segment.parent_id)).count
+          if (siblings > 1 || sessions > 0) break
+          segmentId = segment.parent_id
+        }
+        archives = db.prepare('SELECT archive FROM cold_segments WHERE segment_id IN ('
+          + `${removable.map(() => '?').join(',')})`).all(...removable)
+          .map(row => z.object({ archive: z.string() }).parse(row).archive)
+        // These statements are fixed trigger/control text; row values remain bound below.
+        db.exec('DROP TRIGGER events_no_delete; DROP TRIGGER paths_no_delete')
+        try {
+          db.prepare('DELETE FROM sessions WHERE session_id = ?').run(id)
+          for (const segment of removable) {
+            this.derived.deleteSegment(db, segment)
+            db.prepare('DELETE FROM cold_segments WHERE segment_id = ?').run(segment)
+            db.prepare('DELETE FROM events WHERE segment_id = ?').run(segment)
+            db.prepare('DELETE FROM segment_paths WHERE segment_id = ?').run(segment)
+            db.prepare('DELETE FROM segments WHERE segment_id = ?').run(segment)
+          }
+        } finally {
+          db.exec(`CREATE TRIGGER IF NOT EXISTS paths_no_delete BEFORE DELETE ON segment_paths
+            BEGIN SELECT RAISE(ABORT, 'segment ancestry is immutable'); END;
+            CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
+            BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;`)
+        }
+        return true
+      })
+      if (!deleted) return false
+      this.chains.delete(id)
+      for (const archive of archives) await rm(join(this.archiveDirectory, archive), { force: true })
+      return true
+    } finally {
+      await lease.release()
+    }
+  }
+
+  /**
    * List Sessions, omitting rows whose stored header is corrupt or of an unsupported version.
    * Matching an unreadable JSONL generation header, an omitted row still rejects direct
    * `open` and `stat`. Invalid row metadata and an identity mismatch reject the listing.

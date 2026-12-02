@@ -64,6 +64,8 @@ export function contextProducer(source: unknown): ContextProducerView {
   switch (kind) {
     case 'session-reference':
       return { role: 'recall', label: joined(collect(record, 'references', 'label')) ?? kind }
+    case 'workspace-briefing':
+      return { role: 'recall', label: joined(collect(record, 'sessions', 'label')) ?? kind }
     case 'agent-instructions':
       return { role: 'inject', label: joined(collect(record, 'changes', 'path')) ?? kind }
     case 'skill-invocation':
@@ -82,8 +84,11 @@ export function contextProducer(source: unknown): ContextProducerView {
  */
 export function sessionRecallLabels(source: unknown): string[] {
   const record = asRecord(source)
-  if (record === null || readString(record, 'kind') !== 'session-reference') return []
-  return collect(record, 'references', 'label')
+  if (record === null) return []
+  const kind = readString(record, 'kind')
+  if (kind === 'session-reference') return collect(record, 'references', 'label')
+  if (kind === 'workspace-briefing') return collect(record, 'sessions', 'label')
+  return []
 }
 
 /**

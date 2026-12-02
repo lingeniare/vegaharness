@@ -22,6 +22,27 @@ function event(
   } as SessionEvent
 }
 
+function assistantMessage(seq: number, time: number, text: string | undefined): SessionEvent {
+  return {
+    type: 'assistant/message',
+    seq,
+    time,
+    data: {
+      stream: [],
+      message: { content: text === undefined ? [] : [{ type: 'text', text }] },
+    },
+  } as SessionEvent
+}
+
+function assistantAttempt(seq: number, time: number, text: string): SessionEvent {
+  return {
+    type: 'assistant/attempt',
+    seq,
+    time,
+    data: { stream: [{ type: 'text-chunks', time0: 0, index: 0, dt: [], texts: [text] }] },
+  } as SessionEvent
+}
+
 function fold(events: SessionEvent[]) {
   let state: TimingState = subagentTimingProjectionDefinition.init()
   for (const item of events) state = subagentTimingProjectionDefinition.apply(state, item)
@@ -68,7 +89,7 @@ describe('subagent timing projection', () => {
       event('turn/end', 5, 4_100),
       event('turn/start', 6, 10_000),
       event('turn/end', 7, 12_000),
-    ])).toEqual({ settledMs: 5_100, lastTurnCompleted: true })
+    ])).toEqual({ settledMs: 5_100, lastTurnCompleted: true, outcome: { kind: 'success' } })
   })
 
   it('exposes an open turn start and never subtracts time for reversed boundaries', () => {
@@ -77,7 +98,7 @@ describe('subagent timing projection', () => {
       event('subagent/descriptor', 1, 1_100),
       event('turn/end', 2, 900),
       event('turn/start', 3, 2_000),
-      event('assistant/attempt', 4, 2_500),
+      assistantAttempt(4, 2_500, ''),
     ])).toEqual({ settledMs: 0, active: { since: 2_000, through: 2_500 } })
   })
 
@@ -88,7 +109,7 @@ describe('subagent timing projection', () => {
       event('turn/end', 2, 200),
       event('turn/start', 3, 300),
       event('turn/end', 4, 400, { kind: 'interrupted' }),
-    ])).toEqual({ settledMs: 200, lastTurnCompleted: false })
+    ])).toEqual({ settledMs: 200, lastTurnCompleted: false, outcome: { kind: 'cancelled' } })
 
     expect(fold([
       event('turn/start', 0, 100),
@@ -102,7 +123,7 @@ describe('subagent timing projection', () => {
     const initial = subagentTimingProjectionDefinition.init()
     expect(subagentTimingProjectionDefinition.apply(
       initial,
-      event('assistant/attempt', 0, 1),
+      assistantAttempt(0, 1, 'inherited output'),
     )).toBe(initial)
     expect(subagentTimingProjectionDefinition.apply(
       initial,
@@ -121,5 +142,66 @@ describe('subagent timing projection', () => {
       event('turn/end', 1, 200),
       event('subagent/descriptor', 2, 300),
     ])).toEqual({ settledMs: 0 })
+  })
+
+  it.each([
+    [{ kind: 'completed' }, 'success'],
+    [{ kind: 'error', error: { code: 'PROVIDER', message: 'failed' } }, 'failure'],
+    [{ kind: 'aborted', reason: { kind: 'user' } }, 'cancelled'],
+    [{ kind: 'interrupted' }, 'cancelled'],
+    [{ kind: 'blocked' }, 'refusal'],
+    [{ kind: 'max-tokens' }, 'token-exhaustion'],
+  ] as const)('classifies the latest terminal outcome as %s', (reason, kind) => {
+    const projected = fold([
+      event('turn/start', 0, 100),
+      event('subagent/descriptor', 1, 110),
+      assistantMessage(2, 120, ' inspected the diff \n and fixed it '),
+      event('turn/end', 3, 200, reason),
+    ])
+    expect(projected).toEqual({
+      settledMs: 100,
+      lastTurnCompleted: kind === 'success',
+      outcome: { kind, excerpt: 'inspected the diff and fixed it' },
+    })
+  })
+
+  it('selects the latest non-empty assistant message and otherwise falls back to streamed text', () => {
+    expect(fold([
+      event('turn/start', 0, 100),
+      event('subagent/descriptor', 1, 110),
+      assistantAttempt(2, 120, 'partial '),
+      assistantMessage(3, 130, 'first answer'),
+      assistantMessage(4, 140, 'final answer'),
+      event('turn/end', 5, 200, { kind: 'completed' }),
+    ]).outcome).toEqual({ kind: 'success', excerpt: 'final answer' })
+
+    expect(fold([
+      event('turn/start', 0, 100),
+      event('subagent/descriptor', 1, 110),
+      assistantAttempt(2, 120, 'partial '),
+      assistantAttempt(3, 130, 'answer'),
+      assistantMessage(4, 140, undefined),
+      event('turn/end', 5, 200, { kind: 'max-tokens' }),
+    ]).outcome).toEqual({ kind: 'token-exhaustion', excerpt: 'partial answer' })
+  })
+
+  it('caps the result excerpt and clears the outcome when another turn opens', () => {
+    const long = ` ${'x'.repeat(260)} `
+    const closed = fold([
+      event('turn/start', 0, 100),
+      event('subagent/descriptor', 1, 110),
+      assistantMessage(2, 120, long),
+      event('turn/end', 3, 200, { kind: 'completed' }),
+    ])
+    expect(closed.outcome?.excerpt).toHaveLength(240)
+    expect(closed.outcome?.excerpt?.endsWith('…')).toBe(true)
+
+    expect(fold([
+      event('turn/start', 0, 100),
+      event('subagent/descriptor', 1, 110),
+      assistantMessage(2, 120, 'answer'),
+      event('turn/end', 3, 200, { kind: 'completed' }),
+      event('turn/start', 4, 300),
+    ]).outcome).toBeUndefined()
   })
 })

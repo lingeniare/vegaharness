@@ -82,5 +82,8 @@ describe('real Loader composition', () => {
       files: [{ path: 'tracked.txt', display: 'tracked.txt', added: 1, deleted: 0 }],
       snapshot: { before: expect.stringMatching(/^[0-9a-f]+$/) as string, after: expect.stringMatching(/^[0-9a-f]+$/) as string },
     })
+    // The durable event carries the complete summary, so the record survives the Host.
+    const announcement = session.snapshotEvents().findLast(event => event.type === 'workspace/changes')
+    expect(announcement?.data).toEqual({ turn: 1, summary: recorded })
   })
 })

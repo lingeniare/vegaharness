@@ -7,7 +7,7 @@ import css from './DesktopOnboarding.module.css'
 /** @param props - credit facts, localized content and recharge/navigation actions. @returns the credit step. */
 export function OnboardingCreditStep({ t, heading, busy, funded, canRecharge, onContinue, onRecharge, onLater }:
   Pick<DesktopOnboardingProps, 't'> & {
-    heading: RefObject<HTMLHeadingElement>
+    heading: Ref<HTMLHeadingElement>
     busy: boolean
     funded: boolean
     canRecharge: boolean

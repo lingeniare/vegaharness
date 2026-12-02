@@ -54,6 +54,21 @@
       "path": "../../session/session-title"
     },
     {
+      "path": "../../session/session-turn-outline"
+    },
+    {
+      "path": "../../session/session-stats"
+    },
+    {
+      "path": "../../workspace/workspace"
+    },
+    {
+      "path": "../../deliverables/tool-present"
+    },
+    {
+      "path": "../../feedback/message-feedback"
+    },
+    {
       "path": "../../subagent/subagent"
     }
   ]

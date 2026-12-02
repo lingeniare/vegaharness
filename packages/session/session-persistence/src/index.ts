@@ -231,6 +231,30 @@ export abstract class SessionPersistence extends Service {
    * @returns one snapshot per stored session.
    */
   abstract list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]>
+
+  /**
+   * Delete one stored leaf session and every storage artifact owned exclusively
+   * by it. A backend refuses an active read or write handle, including ownership
+   * held by another process. When fork storage shares a prefix, only the
+   * Session's exclusive suffix is removed; a Session whose own head Segment has
+   * a fork child is not a leaf and is refused. Handles opened before deletion
+   * observe the Session as absent afterwards. Deletion is durable metadata
+   * erasure, not log redaction inside history retained by a fork child.
+   * @param id - the stored session to delete.
+   * @param options - optional cancellation.
+   * @returns whether the session existed and was deleted.
+   * @throws {SessionAlreadyOwnedError} while active ownership or an open handle exists.
+   * @throws {HarnessError} with `SESSION_DELETE_NOT_LEAF` when fork descendants share its head Segment.
+   */
+  delete(id: SessionId, _options?: SessionPersistenceDeleteOptions): Promise<boolean> {
+    return Promise.reject(new Error(`session "${id}" cannot be deleted by this persistence backend`))
+  }
+}
+
+/** Options for {@link SessionPersistence.delete}. */
+export interface SessionPersistenceDeleteOptions {
+  /** Optional cancellation before backend work starts. */
+  readonly signal?: AbortSignal
 }
 
 export default SessionPersistence

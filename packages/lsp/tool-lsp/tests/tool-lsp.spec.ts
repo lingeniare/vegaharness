@@ -90,10 +90,10 @@ describe('tool-lsp registration', () => {
     expect(ctx.tools.get('lsp')?.timeoutMs).toBe(5000)
   })
 
-  it('exposes exactly the four operations in the schema enum', async () => {
+  it('exposes exactly the five operations in the schema enum', async () => {
     const { ctx } = await mount(stubProvider(() => okLocations))
     const schema = ctx.tools.get('lsp')?.parameters as { properties: { operation: { enum: string[] } } }
-    expect(schema.properties.operation.enum).toEqual(['goToDefinition', 'findReferences', 'goToImplementation', 'hover'])
+    expect(schema.properties.operation.enum).toEqual(['goToDefinition', 'findReferences', 'goToImplementation', 'hover', 'diagnostics'])
   })
 
   it('has no default export (namespace plugin shape)', () => {
@@ -110,6 +110,7 @@ describe('tool-lsp registration', () => {
     expect(() => {
       ToolLsp.apply(new Context(), {
         maxLocations: 100,
+        maxDiagnostics: 100,
         maxResultChars: 16_000,
         timeoutMs: MAX_TIMER_DELAY_MS + 1,
       })
@@ -179,6 +180,23 @@ describe('tool-lsp execution', () => {
     const result = await call(ctx, { operation: 'hover', file_path: 'a.ts', line: 1, character: 1 }, workspaceRoot)
     expect(result.content[0]).toEqual({ type: 'text', text: 'number' })
     expect(result).toMatchObject({ isError: false, value: { kind: 'hover', hover: { contents: 'number' } } })
+  })
+
+  it('passes diagnostics without a cursor and renders severity-grouped output', async () => {
+    const uri = pathToFileURL(join(workspaceRoot, 'a.ts')).href
+    const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }
+    const diagnosticsResult: LspQueryResult = {
+      kind: 'diagnostics',
+      uri,
+      diagnostics: [{ range, severity: 'error', source: 'fake', code: 'E1', message: 'broken' }],
+      resolvedWorkspaceUri: pathToFileURL(workspaceRoot).href,
+    }
+    const provider = stubProvider(() => diagnosticsResult)
+    const { ctx } = await mount(provider)
+    const result = await call(ctx, { operation: 'diagnostics', file_path: 'a.ts' }, workspaceRoot)
+    expect(provider.seen[0]).toEqual({ operation: 'diagnostics', filePath: 'a.ts', workspaceRoot, languageId: 'typescript' })
+    expect(result.content[0]).toEqual({ type: 'text', text: 'Errors (1):\na.ts:1:1: [fake E1] broken' })
+    expect(result).toMatchObject({ isError: false, value: diagnosticsResult })
   })
 
   it('preserves an optional hover range in the canonical value', async () => {

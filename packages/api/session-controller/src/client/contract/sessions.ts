@@ -163,6 +163,14 @@ export interface ISessions {
     origin?: 'side'
   }): Promise<SessionId>
   /**
+   * Delete one leaf Session on the Host. Running work, metadata descendants,
+   * and fork-shared heads refuse with the Host's coded failure; a successful
+   * removal is projected through the normal `api-session/removed` list path.
+   * @param sessionId - Session to delete.
+   * @throws when the Host refuses or the transport fails.
+   */
+  delete(sessionId: SessionId): Promise<void>
+  /**
    * Borrow an already-retained Agent-scoped Context without extending its lifetime.
    * @param id - session id.
    * @returns the live scoped Context, or undefined without a retained generation.

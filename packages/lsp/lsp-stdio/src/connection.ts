@@ -89,12 +89,14 @@ export class LspConnection {
    * @param spawner - the subprocess seam's spawn (the provider passes `ctx.subprocess.spawn`).
    * @param onServerRequest - answers a server→client request; rejects to send an error response.
    * @param writer - message writer; tests inject callback failures without relying on OS pipe races.
+   * @param onServerNotification - observes a server→client notification; it never sends a reply.
    */
   constructor(
     spec: ConnectionSpec,
     spawner: ConnectionSpawner,
     private readonly onServerRequest: (method: string, params: unknown) => Promise<unknown>,
     private readonly writer: ConnectionWriter = writeConnectionMessage,
+    private readonly onServerNotification: (method: string, params: unknown) => void = () => {},
   ) {
     this.decoder = new MessageDecoder(spec.maxMessageBytes)
     // stdin/stdout are piped protocol streams this endpoint frames itself;
@@ -269,7 +271,8 @@ export class LspConnection {
       return
     }
     if (typeof method === 'string') {
-      // A server→client notification (e.g. diagnostics, logs): ignored by this MVP host.
+      // Server→client notifications never receive replies; the instance selects the ones it consumes.
+      this.onServerNotification(method, frame.params)
       return
     }
     if (typeof id === 'number') this.handleResponse(id, frame)

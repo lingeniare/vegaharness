@@ -1,8 +1,8 @@
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-/** File identity, Sidebar preview, and contributed native actions for one delivery. */
+/** File identity, Sidebar preview, captured-copy download, and contributed native actions for one delivery. */
 import type { ReactNode } from 'react'
 import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import { FileTypeIcon, fileExtension } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { FileTypeIcon, fileExtension, IconDownloadOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PresentedHost } from '../presented.ts'
 import type { PresentedOpenPhase } from './present-open.ts'
@@ -20,11 +20,13 @@ function cardDescription(description: string | undefined, fallback: string): str
  * @param props - durable file metadata, Sidebar preview, Host capabilities, gesture status, and localized copy.
  * @returns the file card and its anchored action menu.
  */
-export function PresentedFileCard({ file, cwd, phase, host, onPreview, contextMenuProps, actions, t }: {
+export function PresentedFileCard({ file, cwd, phase, host, captureUrl, onPreview, contextMenuProps, actions, t }: {
   file: PresentedPath
   cwd: string | undefined
   phase: PresentedOpenPhase | undefined
   host: PresentedHost | null
+  /** Authenticated capture download route, supplied only when the declaration carries a stored capture. */
+  captureUrl?: string
   onPreview: () => void
   contextMenuProps: ContextMenuTriggerProps
   actions: ReactNode
@@ -52,7 +54,15 @@ export function PresentedFileCard({ file, cwd, phase, host, onPreview, contextMe
           <span className={css.previewHint}>{t('presented.preview')}</span>
         </span>
       </div>
-      <div className={css.actions}>{actions}</div>
+      <div className={css.actions}>
+        {captureUrl !== undefined && <Tooltip label={t('presented.download')} side="top" delayMs={500}>
+          <a className={css.download} href={captureUrl} download
+            aria-label={t('presented.downloadAria', { name })} data-presented-download>
+            <IconDownloadOutlineRegular />
+          </a>
+        </Tooltip>}
+        {actions}
+      </div>
     </div>
   </div>
 }

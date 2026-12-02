@@ -1050,6 +1050,45 @@ describe('presented files', () => {
       .toMatchObject([{ path: 'report.docx', seq: 3, index: 0, description: 'Final report' }])
   })
 
+  it('keeps valid captures and strips unknown capture shapes without dropping the delivery', () => {
+    const stored = { kind: 'stored', attachment: { attachmentId: `sha256:${'a'.repeat(64)}`, name: 'kept.docx', bytes: 4 } }
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'deliverables/presented', {
+        turn: 1, callId: 'nested',
+        files: [
+          { path: 'kept.docx', capture: stored },
+          { path: 'oversized.docx', capture: { kind: 'oversized', bytes: 10 } },
+          { path: 'broken.docx', capture: { kind: 'stored', attachment: { attachmentId: 5, name: 'x', bytes: 1 } } },
+          { path: 'future.docx', capture: { kind: 'future-shape' } },
+        ],
+      }),
+    ])
+    const presented = presentedForClosing(tailOwner(deliverablesOf(value), 3))
+    expect(presented?.find(file => file.path === 'kept.docx')?.capture).toEqual(stored)
+    expect(presented?.find(file => file.path === 'oversized.docx')?.capture).toEqual({ kind: 'oversized', bytes: 10 })
+    expect(presented?.find(file => file.path === 'broken.docx')?.capture).toBeUndefined()
+    expect(presented?.find(file => file.path === 'future.docx')?.capture).toBeUndefined()
+  })
+
+  it('renders the captured-copy download link only for stored captures', () => {
+    const stored = { kind: 'stored', attachment: { attachmentId: `sha256:${'a'.repeat(64)}`, name: 'kept.docx', bytes: 4 } }
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'deliverables/presented', {
+        turn: 1, callId: 'nested',
+        files: [{ path: 'kept.docx', capture: stored }, { path: 'plain.docx' }, { path: 'big.docx', capture: { kind: 'oversized', bytes: 10 } }],
+      }),
+    ])
+    const owner = tailOwner(deliverablesOf(value), 3)
+    const matched = selectDeliverables(owner)!
+    const props = openProps()
+    const view = render(<Deliverables {...props} matched={matched} openFile={owner.openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+    const links = view.getAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.getAttribute('href')).toBe('api/present.capture?sessionId=child-session&seq=2&index=0')
+  })
+
   it('uses the viewed fork Session in every open action and expands all delivered files', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),

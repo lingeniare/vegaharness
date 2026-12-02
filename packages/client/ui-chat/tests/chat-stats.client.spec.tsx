@@ -10,7 +10,7 @@ import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts
 import { ru as commonRu } from '@deepseek-ai/dsh-client-locale/src/locales/ru.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ActivityPill, UsagePill, deriveStats, formatDuration, type StatPillProps } from '../src/client/chat/StatsPills.tsx'
-import { formatTokens } from '../src/client/chat/token-format.ts'
+import { formatCostUsd, formatTokens } from '../src/client/chat/token-format.ts'
 import { en, ru } from '../src/client/locale.ts'
 import { chatSnapshotFixture } from './chat-snapshot-fixture.client.ts'
 
@@ -135,6 +135,20 @@ describe('formatters', () => {
   it('formats durations under and over a minute', () => {
     expect(formatDuration(45_230, tEn)).toBe('45.2s')
     expect(formatDuration(162_000, tEn)).toBe('2m42s')
+  })
+
+  it('formats USD costs with cent precision at or above one cent', () => {
+    expect(formatCostUsd(0)).toBe('$0.00')
+    expect(formatCostUsd(0.0421)).toBe('$0.04')
+    expect(formatCostUsd(1.077)).toBe('$1.08')
+    expect(formatCostUsd(12.5)).toBe('$12.50')
+  })
+
+  it('formats sub-cent costs with two significant digits, capped at eight decimal places', () => {
+    expect(formatCostUsd(0.0042)).toBe('$0.0042')
+    expect(formatCostUsd(0.00042)).toBe('$0.00042')
+    expect(formatCostUsd(0.007)).toBe('$0.0070')
+    expect(formatCostUsd(1e-9)).toBe('$0.00000000')
   })
 })
 

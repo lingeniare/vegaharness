@@ -9,6 +9,12 @@ export const DESKTOP_SETTINGS_VERSION = '1' as const
 
 const preferencesSchema = z.object({
   allowTestAuthPopupWindow: z.boolean(),
+  channel: z.enum(['nightly', 'stable']),
+  channelUnlocked: z.boolean(),
+})
+const documentSchema = z.looseObject({
+  version: z.literal(DESKTOP_SETTINGS_VERSION).optional(),
+  updates: z.looseObject({}).optional(),
 })
 
 /** Known field values before consumers supply defaults for absent fields. */
@@ -73,7 +79,16 @@ function migrateLegacyDocument(document: DesktopSettingsDocument): DesktopSettin
 }
 
 /**
- * Resolve the document shared by shell update preferences.
+ * Validate a channel at the IPC boundary using the same schema as file loading.
+ * @param value - Untrusted input.
+ * @returns Whether the input is a supported channel.
+ */
+export function isDesktopUpdateChannel(value: unknown): value is DesktopUpdatePreferences['channel'] {
+  return preferencesSchema.shape.channel.safeParse(value).success
+}
+
+/**
+ * Resolve the document shared by shell preferences and update channels.
  * @param userData - Electron userData, independent of Host and DSH_HOME.
  * @returns Settings file path without filesystem changes.
  */
@@ -110,6 +125,9 @@ export class DesktopSettingsFile {
     return { kind: 'ready', document, fields: {
       allowTestAuthPopupWindow: field(preferencesSchema.shape.allowTestAuthPopupWindow,
         document.updates?.allowTestAuthPopupWindow, 'allowTestAuthPopupWindow', this.path),
+      channel: field(preferencesSchema.shape.channel, document.updates?.channel, 'channel', this.path),
+      channelUnlocked: field(preferencesSchema.shape.channelUnlocked,
+        document.updates?.channelUnlocked, 'channelUnlocked', this.path),
     } }
   }
 

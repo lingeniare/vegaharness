@@ -10,7 +10,7 @@ import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { SessionPersistence, SessionAlreadyExistsError, SessionPersistenceNotFoundError, materializeCreateHeader } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionAccess, SessionPersistenceCreateOptions, SessionPersistenceOpenOptions,
-  SessionPersistenceStatOptions, SessionPersistenceListOptions, SessionPersistenceSnapshot } from '@deepseek-ai/dsh-session-persistence'
+  SessionPersistenceStatOptions, SessionPersistenceListOptions, SessionPersistenceSnapshot, SessionPersistenceDeleteOptions } from '@deepseek-ai/dsh-session-persistence'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
 import { publishNewFileWin32, ensureDurableDirectoryWin32 } from './win32.ts'
@@ -242,6 +242,33 @@ export class SqliteSessionPersistence extends SessionPersistence {
     }
     options?.signal?.throwIfAborted()
     return [...entries.filter(entry => !known.has(entry.header.id)), ...segmented]
+  }
+
+  /**
+   * Delete one SQLite-backed leaf Session, then its routing record. A legacy
+   * JSONL identity that was never opened through this provider is refused rather
+   * than partially deleted: importing it only to delete it would duplicate sensitive
+   * history first, while direct JSONL removal is owned by the legacy backend.
+   * @param id - stored Session identity.
+   * @param options - optional cancellation before deletion starts.
+   * @returns whether the Session existed and was deleted.
+   */
+  override async delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<boolean> {
+    options?.signal?.throwIfAborted()
+    await this.start()
+    const snapshot = await this.selected(id, options?.signal)
+    if (snapshot === undefined) {
+      if (await this.jsonl.stat(id, options) !== undefined) {
+        throw new HarnessError(`session "${id}" is stored in the legacy JSONL backend; open it once before deleting it`, 'SESSION_DELETE_LEGACY')
+      }
+      return false
+    }
+    const deleted = await this.sqlite.delete(id, options?.signal)
+    if (!deleted) return false
+    await rm(this.markerPath(id), { force: true })
+    await this.syncDirectory()
+    this.publishedRoutes.delete(id)
+    return true
   }
 
   async flush(): Promise<void> { await this.sqlite.flush() }

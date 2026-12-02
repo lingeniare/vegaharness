@@ -9,8 +9,10 @@ import type { TypertClientEventListener } from '@deepseek-ai/dsh-typert-protocol
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { ApprovalCard } from './ApprovalCard.tsx'
+import { ApprovalGrantsSettings } from './ApprovalGrantsSettings.tsx'
 import { ApprovalPanel } from './ApprovalPanel.tsx'
 import { PendingApproval } from './contract/slots.ts'
+import { ApprovalGrantController } from './grant-controller.ts'
 import { en, ru } from './locales.ts'
 
 export type {
@@ -23,8 +25,8 @@ export type {
 } from './contract/slots.ts'
 export type { ApprovalKey } from './locales.ts'
 
-/** Required services: Agent scopes, Remote Events, Session UI, Slot registry, and copy. */
-export const inject = ['sessions', 'remote', 'uiSession', 'slots', 'locale']
+/** Required services: Agent scopes, Remote Events, durable grants, Session UI, Slot registry, and copy. */
+export const inject = ['sessions', 'remote', 'remote.approval', 'uiSession', 'slots', 'locale']
 
 const NS = 'approval'
 
@@ -51,6 +53,7 @@ async function answerApproval(
       : { callId: request.callId }),
     ...(request.reason === undefined ? {} : { reason: request.reason }),
     ...(request.displayReason === undefined ? {} : { displayReason: request.displayReason }),
+    ...(request.grant === undefined ? {} : { grant: request.grant }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
   const completed = Promise.withResolvers<void>()
@@ -78,8 +81,10 @@ async function answerApproval(
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { en, ru }), 'ui-approval: dictionaries')
+  const grants = new ApprovalGrantController(ctx.remote.approval)
+  ctx.effect(() => () => grants.dispose(), 'ui-approval: grant controller')
+  const t = ctx.locale.bind(NS)
   ctx.inject(['shortcuts'], (scope) => {
-    const t = ctx.locale.bind(NS)
     scope.effect(() => scope.shortcuts.registerFixed({
       id: 'approval.allow' as ShortcutCommandId, label: () => t('allow'), keys: ['Enter'], bindings: [{ code: 'Enter', modifiers: [] }], group: 'approval',
     }), 'ui-approval: fixed allow reference')
@@ -104,6 +109,15 @@ export function apply(ctx: ClientContext): void {
       resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
     }),
   }, ApprovalPanel))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section',
+    id: 'approval-grants',
+    order: 35,
+    label: () => t('grantsTitle'),
+    locale: NS,
+    inject: () => grants.inject(),
+  }, ApprovalGrantsSettings))
+  void grants.load()
   ctx.remote.$on('approval/request', function (request, next) {
     return answerApproval(ctx, this, request, next, registerPendingInteraction)
   })

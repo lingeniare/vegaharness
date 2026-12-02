@@ -5,7 +5,6 @@ kind: persistence-change
 
 # 2026-10-28-im-message-source
 
-English | [中文](2026-10-28-im-message-source.zh.md)
 
 ## Summary
 

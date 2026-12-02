@@ -2,7 +2,7 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
 
-/** Authenticated GET route serving one announced change summary while its Session lives. */
+/** Authenticated GET route serving one announced change summary, from the live recorder or the durable event payload. */
 export const CHANGED_FILES_PATH = '/api/changes.summary'
 
 /** Authenticated GET route serving one listed file's turn-start and turn-end comparison while its Session lives. */

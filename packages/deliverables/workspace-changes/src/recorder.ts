@@ -370,20 +370,20 @@ export class TurnRecorder {
     const sorted = [...listed.values()].sort((a, b) => compareDisplay(a.file, b.file))
     // An empty list after an earlier in-turn record supersedes that record.
     if (sorted.length === 0 && state.recordedAfterSeq < 0) return
-    const event = this.session.append('workspace/changes', { turn: state.turn })
     const kept = sorted.slice(0, this.env.maxFiles)
-    this.records.set(event.seq, {
-      summary: {
-        turn: state.turn,
-        cwd: state.cwd,
-        files: kept.map(entry => entry.file),
-        total: sorted.length,
-        added: sorted.reduce((sum, entry) => sum + entry.file.added, 0),
-        deleted: sorted.reduce((sum, entry) => sum + entry.file.deleted, 0),
-        ...snapshot === undefined ? {} : { snapshot },
-      },
-      sources: kept.map(entry => entry.sources),
-    })
+    // The complete summary rides the event so the record survives a Host
+    // restart; the in-memory record adds only the content sources comparisons read.
+    const summary: WorkspaceChangesSummary = {
+      turn: state.turn,
+      cwd: state.cwd,
+      files: kept.map(entry => entry.file),
+      total: sorted.length,
+      added: sorted.reduce((sum, entry) => sum + entry.file.added, 0),
+      deleted: sorted.reduce((sum, entry) => sum + entry.file.deleted, 0),
+      ...snapshot === undefined ? {} : { snapshot },
+    }
+    const event = this.session.append('workspace/changes', { turn: state.turn, summary })
+    this.records.set(event.seq, { summary, sources: kept.map(entry => entry.sources) })
     state.recordedAfterSeq = event.seq
   }
 

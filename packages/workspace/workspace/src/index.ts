@@ -441,6 +441,32 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Forget a session whose durable history was deleted. Removing ids cannot
+   * introduce an unknown one, so this is idempotent: workspace membership,
+   * archive state, pin state, and the registry's cached header/path indexes
+   * are scrubbed without requiring the session to exist.
+   * @param sessionId - Deleted session id.
+   * @returns resolution after every registry-owned durable reference settled.
+   */
+  forgetSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      const state = this.requireState()
+      if (state.archivedSessionIds.includes(sessionId) || state.pinnedSessionIds.includes(sessionId)) {
+        await this.setState({
+          ...state,
+          archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+          pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
+        })
+      }
+      for (const workspace of this.entities.values()) await workspace.detachSession(sessionId)
+      this.headers.delete(sessionId)
+      this.sessionPaths.delete(sessionId)
+      this.missingSessionPaths.delete(sessionId)
+      this.invalidSessionPaths.delete(sessionId)
+    })
+  }
+
+  /**
    * The registry-global pin set: sessions surfaced ahead of every unpinned
    * session on grouping surfaces. Pinning never touches workspace accounting.
    * @returns Session ids in pin order (most recently pinned first).

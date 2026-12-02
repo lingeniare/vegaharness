@@ -143,6 +143,20 @@ describe('Lsp registration', () => {
     expect(() => lsp.registerProvider(makeProvider('multi', { '.ts': 'typescript' }))).not.toThrow()
   })
 
+  it('routes diagnostics without inventing a cursor position', async () => {
+    const { lsp } = await mountLsp()
+    const result: LspQueryResult = {
+      kind: 'diagnostics',
+      uri: 'file:///ws/a.ts',
+      diagnostics: [],
+      resolvedWorkspaceUri: 'file:///ws',
+    }
+    const provider = makeProvider('ts', { '.ts': 'typescript' }, result)
+    lsp.registerProvider(provider)
+    await expect(lsp.query({ operation: 'diagnostics', filePath: 'a.ts', workspaceRoot: '/ws' })).resolves.toEqual(result)
+    expect(provider.seen[0]).toEqual({ operation: 'diagnostics', filePath: 'a.ts', workspaceRoot: '/ws', languageId: 'typescript' })
+  })
+
   it('selection is order-independent across two providers', async () => {
     const { lsp } = await mountLsp()
     const ts = makeProvider('ts', { '.ts': 'typescript' }, hover)

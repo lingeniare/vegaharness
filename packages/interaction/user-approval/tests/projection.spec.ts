@@ -4,15 +4,18 @@ import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ApprovalService, { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
+import ApprovalService, { ApprovalRequestId, setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
+import { memoryStorageDomain } from './memory-storage.ts'
 
 async function harness() {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
   const registry = await ctx.plugin(SessionProjectionRegistry)
+  ctx.provide('storageDomain', memoryStorageDomain())
   return { ctx, registry }
 }
 
@@ -56,6 +59,7 @@ describe('approval state', () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(SessionStore)
+    ctx.provide('storageDomain', memoryStorageDomain())
     const owner = ctx.plugin(ApprovalService)
     expect(ctx.get('approval')).toBeUndefined()
     await ctx.plugin(SessionProjectionRegistry)
@@ -156,8 +160,11 @@ describe('approval state', () => {
     expect(prompt.contexts.find(entry => entry.name === 'approval:policy')?.text).toContain('Approval prompts are disabled')
     session.append('turn/start', { turn: 1 })
     await expect(ctx.approval.request({ agent: agentFor(session), toolName: 'echo' })).resolves.toBe('rejected')
-    expect(read).not.toHaveBeenCalled()
-    expect(snapshot).not.toHaveBeenCalled()
+    const eventReads = read.mock.calls.length
+    const snapshotReads = snapshot.mock.calls.length
+    expect(ctx.approval.overrideOf(session)).toBe('never')
+    expect(read).toHaveBeenCalledTimes(eventReads)
+    expect(snapshot).toHaveBeenCalledTimes(snapshotReads)
   })
 
   it('fails activation when its projection registration fails', async () => {
@@ -230,5 +237,40 @@ describe('approval state', () => {
     const prompt = await ctx.systemPrompt.assemble({ agent: agentFor(session) })
     expect(prompt.contexts).not.toContainEqual(expect.objectContaining({ name: 'approval:policy' }))
     expect(errorLog).not.toHaveBeenCalled()
+  })
+
+  it('projects unanswered approval asks until their matching decision commits', async () => {
+    const { ctx } = await harness()
+    await ctx.plugin(ApprovalService)
+    const session = ctx.sessions.create()
+    expect(ctx.sessionProjections.snapshot(session).values.approvalRequests).toEqual({ active: [] })
+    session.append('turn/start', { turn: 1 })
+    session.append('approval/asked', {
+      id: ApprovalRequestId('approval-1'),
+      toolName: 'bash',
+      callId: ToolCallId('call-1'),
+      reason: 'write outside the workspace',
+    })
+    expect(ctx.sessionProjections.snapshot(session).values.approvalRequests).toEqual({
+      active: [{
+        id: 'approval-1',
+        toolName: 'bash',
+        callId: 'call-1',
+        reason: 'write outside the workspace',
+      }],
+    })
+    session.append('approval/decided', { id: ApprovalRequestId('approval-1'), outcome: 'allowed-once' })
+    expect(ctx.sessionProjections.snapshot(session).values.approvalRequests).toEqual({ active: [] })
+  })
+
+  it('drops an undecided approval when crash repair closes its turn', async () => {
+    const { ctx } = await harness()
+    await ctx.plugin(ApprovalService)
+    const session = ctx.sessions.create()
+    session.append('turn/start', { turn: 1 })
+    session.append('approval/asked', { id: ApprovalRequestId('approval-orphan'), toolName: 'bash' })
+    expect(ctx.sessionProjections.snapshot(session).values.approvalRequests?.active).toHaveLength(1)
+    session.append('turn/end', { turn: 1, reason: { kind: 'interrupted' } })
+    expect(ctx.sessionProjections.snapshot(session).values.approvalRequests).toEqual({ active: [] })
   })
 })

@@ -76,3 +76,16 @@ it('renders the supplied action independently from the card preview', () => {
   fireEvent.click(view.getByRole('button', { name: 'Preview out/report.pdf in sidebar' }))
   expect(p.onPreview).toHaveBeenCalledOnce()
 })
+
+it('renders the captured-copy download anchor only when a capture route is supplied', () => {
+  const p = props()
+  const url = 'api/present.capture?sessionId=owner&seq=4&index=1'
+  const view = render(<PresentedFileCard {...p} captureUrl={url} />)
+  const link = view.getByRole('link', { name: 'Download report.pdf' })
+  expect(link.getAttribute('href')).toBe(url)
+  expect(link.hasAttribute('download')).toBe(true)
+  fireEvent.click(link)
+  expect(p.onPreview).not.toHaveBeenCalled()
+  view.rerender(<PresentedFileCard {...p} />)
+  expect(view.queryByRole('link')).toBeNull()
+})

@@ -17,6 +17,7 @@ import {
   powerMonitor,
   nativeImage,
   nativeTheme,
+  Notification,
   protocol,
   session,
   shell,
@@ -33,7 +34,7 @@ import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, assertDesktopSender, isDesktopNotificationRequest, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
@@ -928,6 +929,24 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.updatesStatus, (event) => {
     assertProductSender(event)
     return updatePresentation(updates.state)
+  })
+  ipcMain.handle(DESKTOP_IPC.notificationShow, (event, value: unknown) => {
+    const window = assertProductSender(event)
+    if (!isDesktopNotificationRequest(value)) throw new Error('dsh desktop: invalid notification request')
+    if (!Notification.isSupported()) return
+    const notification = new Notification({ title: value.title, body: value.body })
+    notification.once('click', () => {
+      if (window.isDestroyed()) return
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+      if (process.platform === 'win32') window.flashFrame(false)
+    })
+    notification.show()
+    if (process.platform === 'win32' && !window.isFocused()) {
+      window.flashFrame(true)
+      window.once('focus', () => { if (!window.isDestroyed()) window.flashFrame(false) })
+    }
   })
   ipcMain.handle(DESKTOP_IPC.deviceInfo, (event) => {
     assertProductSender(event)

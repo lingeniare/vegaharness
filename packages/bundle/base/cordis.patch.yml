@@ -305,7 +305,7 @@
 
     - id: fs-observation-policy
       name: '@deepseek-ai/dsh-fs-observation-policy'
-      disabled: true
+      disabled: false
 
     - id: tool-fs
       name: '@deepseek-ai/dsh-tool-fs'

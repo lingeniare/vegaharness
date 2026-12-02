@@ -6,6 +6,8 @@
  */
 
 import type {
+  LspDiagnostic,
+  LspDiagnosticSeverity,
   LspHover,
   LspLocation,
   LspOperation,
@@ -14,6 +16,7 @@ import type {
 import { LspError } from '@deepseek-ai/dsh-lsp'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
+  WireDiagnosticSeverity,
   WireHover,
   WireLocation,
   WireLocationLink,
@@ -35,6 +38,7 @@ export function requestMethod(operation: LspOperation): string {
     case 'findReferences': return 'textDocument/references'
     case 'goToImplementation': return 'textDocument/implementation'
     case 'hover': return 'textDocument/hover'
+    case 'diagnostics': return 'textDocument/diagnostic'
     /* v8 ignore next -- exhaustive over the closed LspOperation union; unreachable. */
     default: return assertNever(operation, 'requestMethod')
   }
@@ -47,6 +51,7 @@ function capabilityValue(capabilities: WireServerCapabilities, operation: LspOpe
     case 'findReferences': return capabilities.referencesProvider
     case 'goToImplementation': return capabilities.implementationProvider
     case 'hover': return capabilities.hoverProvider
+    case 'diagnostics': return capabilities.diagnosticProvider
     /* v8 ignore next -- exhaustive over the closed LspOperation union; unreachable. */
     default: return assertNever(operation, 'capabilityValue')
   }
@@ -185,6 +190,113 @@ export function normalizeLocations(payload: unknown): LspLocation[] {
     }
   }
   return locations
+}
+
+/** The normalized form of one accepted `publishDiagnostics` notification. */
+export interface NormalizedPublishDiagnostics {
+  readonly uri: string
+  readonly version?: number
+  readonly diagnostics: readonly LspDiagnostic[]
+}
+
+/** Whether an untrusted value is one of the protocol's four numeric severity values. */
+function isDiagnosticSeverity(value: unknown): value is WireDiagnosticSeverity {
+  return value === 1 || value === 2 || value === 3 || value === 4
+}
+
+/** Normalize one wire severity, applying the protocol's absent-severity error default. */
+function diagnosticSeverity(value: unknown): LspDiagnosticSeverity {
+  if (value === undefined) return 'error'
+  if (!isDiagnosticSeverity(value)) {
+    throw malformedResponse('LSP diagnostic contained a malformed severity')
+  }
+  switch (value) {
+    case 1: return 'error'
+    case 2: return 'warning'
+    case 3: return 'information'
+    case 4: return 'hint'
+  }
+}
+
+/** Normalize one untrusted diagnostic object, retaining only the fields the seam exposes. */
+function normalizeDiagnostic(payload: unknown): LspDiagnostic {
+  if (payload === null || typeof payload !== 'object') {
+    throw malformedResponse('LSP diagnostic entry was not an object')
+  }
+  const record = payload as Record<string, unknown>
+  if (!isRange(record.range)) throw malformedResponse('LSP diagnostic contained a malformed range')
+  if (typeof record.message !== 'string') throw malformedResponse('LSP diagnostic message was not a string')
+  const source = record.source
+  if (source !== undefined && typeof source !== 'string') {
+    throw malformedResponse('LSP diagnostic source was not a string')
+  }
+  const code = record.code
+  if (code !== undefined && typeof code !== 'string' && !(typeof code === 'number' && Number.isInteger(code))) {
+    throw malformedResponse('LSP diagnostic code was neither a string nor an integer')
+  }
+  return {
+    range: toRange(record.range),
+    severity: diagnosticSeverity(record.severity),
+    message: record.message,
+    ...source === undefined ? {} : { source },
+    ...code === undefined ? {} : { code },
+  }
+}
+
+/**
+ * Normalize a diagnostic array. Publication order is preserved here; the model-facing tool owns
+ * severity grouping and count/character bounds.
+ * @param payload - the untrusted `Diagnostic[]` payload.
+ * @returns normalized diagnostics.
+ * @throws LspError `LSP_MALFORMED_RESPONSE` when the array or one entry violates the protocol.
+ */
+export function normalizeDiagnostics(payload: unknown): LspDiagnostic[] {
+  if (!Array.isArray(payload)) throw malformedResponse('LSP diagnostics were not an array')
+  return payload.map(normalizeDiagnostic)
+}
+
+/**
+ * Normalize one `textDocument/publishDiagnostics` notification. The notification is a complete
+ * replacement set for its document/version, never a delta to merge.
+ * @param payload - the untrusted notification params.
+ * @returns the target URI, optional document version, and normalized replacement diagnostics.
+ * @throws LspError `LSP_MALFORMED_RESPONSE` when the params violate the protocol.
+ */
+export function normalizePublishDiagnostics(payload: unknown): NormalizedPublishDiagnostics {
+  if (payload === null || typeof payload !== 'object') {
+    throw malformedResponse('LSP publishDiagnostics params were not an object')
+  }
+  const record = payload as Record<string, unknown>
+  if (typeof record.uri !== 'string') throw malformedResponse('LSP publishDiagnostics params had no uri string')
+  const version = record.version
+  if (version !== undefined && !isProtocolCoordinate(version)) {
+    throw malformedResponse('LSP publishDiagnostics params contained a malformed version')
+  }
+  return {
+    uri: record.uri,
+    ...version === undefined ? {} : { version },
+    diagnostics: normalizeDiagnostics(record.diagnostics),
+  }
+}
+
+/**
+ * Normalize a `textDocument/diagnostic` result. This host never sends `previousResultId`, so only
+ * the protocol's full report carries usable data; an `unchanged` report is malformed in this
+ * context rather than an empty diagnostic set.
+ * @param payload - the untrusted pull-diagnostics response.
+ * @returns the complete normalized diagnostic set.
+ * @throws LspError `LSP_MALFORMED_RESPONSE` when the response is missing, unchanged, or malformed.
+ */
+export function normalizeDiagnosticReport(payload: unknown): LspDiagnostic[] {
+  if (payload === null || typeof payload !== 'object') {
+    throw malformedResponse('LSP diagnostic result was not an object')
+  }
+  const record = payload as Record<string, unknown>
+  if (record.kind === 'unchanged') {
+    throw malformedResponse('LSP diagnostic result was unchanged even though no previousResultId was sent')
+  }
+  if (record.kind !== 'full') throw malformedResponse('LSP diagnostic result was not a full report')
+  return normalizeDiagnostics(record.items)
 }
 
 /** Render one `MarkedString` (string form verbatim; object form as a language-tagged fenced block). */

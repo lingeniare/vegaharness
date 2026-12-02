@@ -7,6 +7,7 @@ import { WorkspaceFiles } from '@deepseek-ai/dsh-api-workspace-files'
 import { Context } from '@deepseek-ai/cordis'
 import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import type { SessionEventReadRequest } from '@deepseek-ai/dsh-session-query'
 import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
@@ -100,6 +101,34 @@ describe('change summary route', () => {
     }
     expect(summary).toHaveBeenCalledTimes(3)
   })
+
+  it('serves the durable summary from the event payload once the Host no longer records it', async () => {
+    const { read, data, summary, readEvent, cwd } = await fixture()
+    summary.mockReturnValue(undefined)
+    readEvent.mockImplementation(async () => ({
+      session: { cwd },
+      target: { type: 'workspace/changes', seq: 9, data: { turn: 1, summary: data } } as SessionEvent,
+    }))
+    const response = await read()
+    expect(response.status).toBe(200)
+    // The snapshot ids stay on the Host, and the payload shape matches the live-served one.
+    expect(await response.json()).toEqual({ turn: 1, cwd, total: 3, added: 3, deleted: 0, files: data.files })
+    readEvent.mockImplementation(async () => ({
+      session: { cwd },
+      target: { type: 'workspace/changes', seq: 9, data: { turn: 1 } } as SessionEvent,
+    }))
+    expect((await read()).status).toBe(404)
+    readEvent.mockImplementation(async () => ({
+      session: { cwd },
+      target: { type: 'workspace/changes', seq: 9, data: { turn: 1, summary: { turn: 1, files: null } } } as SessionEvent,
+    }))
+    expect((await read()).status).toBe(404)
+    readEvent.mockImplementation(async () => ({
+      session: { cwd },
+      target: { type: 'turn/start', seq: 9, data: { turn: 1 } } as SessionEvent,
+    }))
+    expect((await read()).status).toBe(404)
+  })
 })
 
 describe('change comparison route', () => {
@@ -163,7 +192,8 @@ describe('changed files native open route', () => {
     expect((await open('?sessionId=other&seq=9&index=0')).status).toBe(404)
     expect((await open('?sessionId=owner&seq=8&index=0')).status).toBe(404)
     expect((await open('?sessionId=owner&seq=9&index=5')).status).toBe(404)
-    expect(readEvent).not.toHaveBeenCalled()
+    // The forgotten summaries fell back to their durable events, which this fixture does not hold; the live hit did not read again.
+    expect(readEvent).toHaveBeenCalledTimes(2)
     await unlink(join(cwd, 'src', 'lib', 'a.ts'))
     expect((await open()).status).toBe(404)
     expect(opener).not.toHaveBeenCalled()

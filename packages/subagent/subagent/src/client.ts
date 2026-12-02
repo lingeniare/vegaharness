@@ -5,4 +5,6 @@
  */
 
 export type * from './control-types.ts'
-export type { SubagentCatalogEntry, SubagentIdentityProjection, SubagentTimingProjection } from './projection-types.ts'
+export type {
+  SubagentCatalogEntry, SubagentIdentityProjection, SubagentOutcomeKind, SubagentOutcomeProjection, SubagentTimingProjection,
+} from './projection-types.ts'

@@ -29,6 +29,22 @@ export function formatExactTokens(value: number, t: ChatViewSlotProps['t']): str
   return groups.join(t('number.groupSeparator'))
 }
 
+/**
+ * Compact USD cost: `$X.XX` at or above one cent, and below it enough decimal
+ * places for two significant digits (`$0.0042`) so small spends stay
+ * meaningful. Cost values are provider-reported USD amounts, so the currency
+ * marker and decimal point stay invariant across locales.
+ * @param cost - finite non-negative USD amount.
+ * @returns display string with cent precision or significant-digit precision.
+ */
+export function formatCostUsd(cost: number): string {
+  if (cost >= 0.01) return `$${cost.toFixed(2)}`
+  if (cost === 0) return '$0.00'
+  const magnitude = Math.floor(Math.log10(cost))
+  const places = Math.min(8, 1 - magnitude)
+  return `$${cost.toFixed(places)}`
+}
+
 /** Round a cache-read ratio to exact percentage units, with positive ties rounded up. */
 function roundedPercentUnits(cacheReadTokens: number, denominator: number, decimalPlaces: 0 | 1): number {
   const unitsPerPercent = decimalPlaces === 0 ? 1 : 10

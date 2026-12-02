@@ -96,7 +96,9 @@ const noAttention: SessionStatusSnapshot = new Map()
 const status = (
   pendingInteraction: SessionPendingInteraction | undefined,
   overrides: Partial<SessionStatus> = {},
-): SessionStatus => ({ running: undefined, pendingInteraction, completionUnread: false, completionFailed: false, ...overrides })
+): SessionStatus => ({
+  running: undefined, pendingInteraction, completedTurn: 0, completionUnread: false, completionFailed: false, ...overrides,
+})
 const archived = (...ids: string[]): readonly SessionId[] => ids.map(sid)
 const rowState = (options: {
   pinned?: readonly string[]
@@ -385,7 +387,7 @@ describe('deriveGroups', () => {
     const done = summary('done', 3)
     const plain = summary('plain', 2)
     const sessions = list(done, plain)
-    const statuses: SessionStatusSnapshot = new Map([[done.id, status(undefined, { completionUnread: true })]])
+    const statuses: SessionStatusSnapshot = new Map([[done.id, status(undefined, { completedTurn: 0, completionUnread: true })]])
     const groups = deriveGroups(
       sessions, [workspace('first', ['done', 'plain'])], noRows, statuses, view(['first']),
     )
@@ -406,7 +408,7 @@ describe('deriveGroups', () => {
     const failed = summary('failed', 3)
     const sessions = list(failed)
     const statuses: SessionStatusSnapshot = new Map([[failed.id, status(undefined, {
-      completionUnread: unread, completionFailed: unread,
+      completedTurn: 0, completionUnread: unread, completionFailed: unread,
     })]])
     const rows = deriveFlat(sessions, visibleSessionIds(sessions, noArchive, 'default'), noRows, statuses)
     expect(rows[0]).toMatchObject({ completed: unread, failed: unread })

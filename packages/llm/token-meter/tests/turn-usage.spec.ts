@@ -165,6 +165,9 @@ describe('deriveTurnTokenUsage', () => {
     ['total below known prompt', usage({ totalTokens: 160 })],
     ['contradictory complete buckets', usage({ totalTokens: 171, cacheWriteTokens: 0 })],
     ['reasoning exceeds output', usage({ reasoningTokens: 21 })],
+    ['negative cost', usage({ cost: { input: -0.1, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } })],
+    ['NaN cost total', usage({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: Number.NaN } })],
+    ['infinite cost total', usage({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: Number.POSITIVE_INFINITY } })],
     ['prompt bucket overflow', usage({
       inputTokens: Number.MAX_SAFE_INTEGER,
       outputTokens: 0,
@@ -202,6 +205,60 @@ describe('deriveTurnTokenUsage', () => {
       event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
     ]
     expect(deriveTurnTokenUsage(events)).toEqual({ uncachedInputTokens: 200, outputTokens: 40, totalTokens: 345 })
+  })
+
+  it('sums fractional provider-reported cost totals across every billed attempt', () => {
+    const events = [
+      event(1, 'turn/start', { turn: 1 }),
+      event(2, 'step/start', { turn: 1, step: 1 }),
+      message(3, usage({ cost: { input: 0.003, output: 0.0012, cacheRead: 0, cacheWrite: 0, total: 0.0042 } })),
+      event(4, 'step/end', { turn: 1, step: 1 }),
+      event(5, 'step/start', { turn: 1, step: 2 }),
+      message(6, usage({ cost: { input: 0.002, output: 0.001, cacheRead: 0, cacheWrite: 0, total: 0.003 } }), 'deepseek', 'deepseek-chat', 2),
+      event(7, 'step/end', { turn: 1, step: 2 }),
+      event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    expect(deriveTurnTokenUsage(events)?.costTotalUsd).toBeCloseTo(0.0072, 10)
+  })
+
+  it('keeps a zero cost total as a reported cost', () => {
+    const result = deriveTurnTokenUsage(completeAttempt(
+      message(3, usage({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } })),
+    ))
+    expect(result?.costTotalUsd).toBe(0)
+  })
+
+  it('omits the cost aggregate when the sum overflows finite precision', () => {
+    const overflowing = usage({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 1e308 } })
+    const events = [
+      event(1, 'turn/start', { turn: 1 }),
+      event(2, 'step/start', { turn: 1, step: 1 }),
+      message(3, overflowing),
+      event(4, 'step/end', { turn: 1, step: 1 }),
+      event(5, 'step/start', { turn: 1, step: 2 }),
+      message(6, overflowing, 'deepseek', 'deepseek-chat', 2),
+      event(7, 'step/end', { turn: 1, step: 2 }),
+      event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    const result = deriveTurnTokenUsage(events)
+    expect(result).toMatchObject({ totalTokens: 340 })
+    expect(result?.costTotalUsd).toBeUndefined()
+  })
+
+  it('omits the cost aggregate unless every attempt reports cost', () => {
+    const events = [
+      event(1, 'turn/start', { turn: 1 }),
+      event(2, 'step/start', { turn: 1, step: 1 }),
+      message(3, usage({ cost: { input: 0.003, output: 0.0012, cacheRead: 0, cacheWrite: 0, total: 0.0042 } })),
+      event(4, 'step/end', { turn: 1, step: 1 }),
+      event(5, 'step/start', { turn: 1, step: 2 }),
+      message(6, usage(), 'deepseek', 'deepseek-chat', 2),
+      event(7, 'step/end', { turn: 1, step: 2 }),
+      event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    const result = deriveTurnTokenUsage(events)
+    expect(result).toMatchObject({ uncachedInputTokens: 200, outputTokens: 40, totalTokens: 340 })
+    expect(result?.costTotalUsd).toBeUndefined()
   })
 
   it('sums multiple steps and preserves distinct attributed routes', () => {

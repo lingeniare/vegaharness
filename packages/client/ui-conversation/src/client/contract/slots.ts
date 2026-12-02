@@ -722,6 +722,8 @@ export interface HeroFrameOwnerProps {
 export interface HeroBrandMarkOwnerProps {
   /** Requested square edge in pixels. */
   size: number
+  /** Stylesheet hook placing and coloring the mark inside the hero headline. */
+  className: string | undefined
 }
 
 /** Full props of the resident optional-Session Conversation shell. */

@@ -62,6 +62,9 @@ export class JobController extends TypertRemoteService {
     const resolved = config as Required<Config>
     this.observeFlushMs = resolved.observeFlushMs
     this.observeMaxFrameBytes = resolved.observeMaxFrameBytes
+    ctx.effect(() => ctx.jobs.events.subscribe({ owners: 'all' }, (event) => {
+      if (event.type === 'settled' && !event.awaited) ctx.emit('api-job/settled', event.job)
+    }), 'job-controller: settlement notifications')
   }
 
   /**

@@ -8,6 +8,7 @@
 import type { UserMessage } from '@deepseek-ai/dsh-llm/message'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { OptionalSessionSeq, SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
 
 /** Durable source session, cited event seqs, and snapshot facts for prepared cross-session context. */
 export interface SessionReferenceSource {
@@ -31,9 +32,59 @@ export interface SessionReferenceSource {
   }[]
 }
 
+/** Durable provenance for one automatic same-workspace digest injection. */
+export interface WorkspaceBriefingSource {
+  kind: 'workspace-briefing'
+  /** Material lifted out of other sessions' logs (`recall` context form). */
+  form: 'recall'
+  version: 1
+  /** Display title of the workspace whose boundary selected the digest. */
+  workspace: string
+  /** Included sessions in digest order. */
+  sessions: readonly { label: string }[]
+  /** Same-workspace sessions skipped because no usable projected facts were available. */
+  unavailableSessions: number
+  /** Included candidates dropped only by the digest byte budget. */
+  budgetOmittedSessions: number
+  /** Whether optional detail lines were reduced by the digest byte budget. */
+  detailsReduced: boolean
+}
+
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     'session-reference': SessionReferenceSource
+    'workspace-briefing': WorkspaceBriefingSource
+  }
+}
+
+/** One compact deliverable fact retained for workspace recall. */
+export interface WorkspaceMemoryDeliverable {
+  /** Bounded delivered path text; clipping ends in an ellipsis. */
+  readonly path: string
+  /** Bounded optional model-supplied description; clipping ends in an ellipsis. */
+  readonly description?: string | undefined
+}
+
+/** Compact same-session facts used to render a workspace briefing. */
+export interface WorkspaceMemoryProjection {
+  /** Question sentences from the newest settled text-bearing assistant response, newest last. */
+  readonly questions: readonly string[]
+  /** Recent declared deliverables, oldest to newest within the retained bound. */
+  readonly deliverables: readonly WorkspaceMemoryDeliverable[]
+  /** Current positive and negative message-feedback counts for the session itself. */
+  readonly feedback: {
+    readonly positive: number
+    readonly negative: number
+  }
+}
+
+declare module '@deepseek-ai/dsh-session-projection/types' {
+  interface SessionProjectionMap {
+    /**
+     * Compact bounded facts for automatic same-workspace recall. Excluded from
+     * Session summary payloads: no list row renders them.
+     */
+    workspaceMemory: SessionProjectionSummaryExcluded<WorkspaceMemoryProjection>
   }
 }
 

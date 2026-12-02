@@ -12,9 +12,11 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
   return props.renderFactorySlot('conversation.approval.card', {
     requestKey: approval.key,
     title: reason ?? props.t('escalation', { toolName: approval.toolName }),
+    ...(approval.grant === undefined ? {} : { description: props.t('alwaysScope') }),
     ...(approval.callId === undefined ? {} : { callId: approval.callId }),
     canAnswer: () => approval.answerable,
     onAllow: () => approval.answer('allowed-once'),
     onReject: () => approval.answer('rejected'),
+    ...(approval.grant === undefined ? {} : { onAlways: () => approval.answer('allowed-always') }),
   })
 }

@@ -287,6 +287,7 @@ export class ModelsSettingsStore {
     const writable = mirrored.view.writable
     const views: readonly SettingsNamespaceView[] = mirrored.view.namespaces
     const namespaces = new Map(views.map(view => [view.ns, view]))
+    const piAi = namespaces.get(PI_AI_ADAPTER_NS)
     const rows: ProviderRow[] = providers.map((entry) => {
       const namespace = namespaces.get(entry.settingsNs)
       const configured = namespace !== undefined
@@ -299,6 +300,8 @@ export class ModelsSettingsStore {
         entry,
         configured,
         removable,
+        // A route without a mounted namespace keeps its directory address as its adapter.
+        adapterNs: namespace === undefined ? entry.settingsNs : adapterNsOf(namespace, piAi, this.schema),
         apiKeyEnv: entry.accountManaged === true ? undefined : apiKeyEnvOf(namespace, entry.settingsPath, this.schema),
         credential: undefined,
       }

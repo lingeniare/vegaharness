@@ -3,18 +3,23 @@
  * {@link LspError} taxonomy is runtime and lives in `index.ts`. Positions and ranges are zero-based
  * UTF-16, matching the protocol; the model-facing
  * tool owns the one-based cursor convention. The seam exposes no protocol types, process or document
- * controls, or generic JSON-RPC escape hatch — only the four semantic operations.
+ * controls, or generic JSON-RPC escape hatch — only the five semantic operations.
  * @module @deepseek-ai/dsh-lsp/types
  */
 
 import type { LspProviderId } from './brand.ts'
 
 /**
- * The four semantic queries the seam and model expose. A closed union: adding an operation is a
- * compile-enforced change across the seam, providers, and the tool. Symbols and call hierarchy are
- * not operations here; they need different schemas.
+ * The semantic queries the seam and model expose at a cursor position. A closed union: adding an
+ * operation is a compile-enforced change across the seam, providers, and the tool.
  */
-export type LspOperation = 'goToDefinition' | 'findReferences' | 'goToImplementation' | 'hover'
+export type LspPositionalOperation = 'goToDefinition' | 'findReferences' | 'goToImplementation' | 'hover'
+
+/**
+ * The semantic queries the seam and model expose. `diagnostics` is file-level and carries no cursor
+ * position; symbols and call hierarchy are not operations here because they need different schemas.
+ */
+export type LspOperation = LspPositionalOperation | 'diagnostics'
 
 /** A zero-based UTF-16 cursor coordinate, matching the LSP wire convention. */
 export interface LspPosition {
@@ -31,27 +36,38 @@ export interface LspRange {
 }
 
 /**
- * A caller's normalized query. Every field is required: `workspaceRoot` is caller-supplied,
- * `languageId` comes from the provider registration (not here), and consumers own timeouts and
- * result limits — so no field needs implementation defaulting and there is no `resolve()` step.
+ * A caller's normalized query. `position` exists only on the positional operations; `diagnostics`
+ * is a whole-file query. Every field of the selected variant is required: `workspaceRoot` is
+ * caller-supplied, `languageId` comes from the provider registration (not here), and consumers own
+ * timeouts and result limits — so no field needs implementation defaulting and there is no
+ * `resolve()` step.
  */
-export interface LspQueryRequest {
-  /** Which semantic query to run. */
-  readonly operation: LspOperation
-  /** The source file to query (relative to `workspaceRoot` or absolute; the provider canonicalizes). */
-  readonly filePath: string
-  /** The zero-based UTF-16 cursor position to query at. */
-  readonly position: LspPosition
-  /** The workspace root the provider resolves against and indexes; required, never defaulted. */
-  readonly workspaceRoot: string
-}
+export type LspQueryRequest =
+  | {
+    /** Which cursor-position query to run. */
+    readonly operation: LspPositionalOperation
+    /** The source file to query (relative to `workspaceRoot` or absolute; the provider canonicalizes). */
+    readonly filePath: string
+    /** The zero-based UTF-16 cursor position to query at. */
+    readonly position: LspPosition
+    /** The workspace root the provider resolves against and indexes; required, never defaulted. */
+    readonly workspaceRoot: string
+  }
+  | {
+    /** Read the file's current diagnostics. */
+    readonly operation: 'diagnostics'
+    /** The source file to query (relative to `workspaceRoot` or absolute; the provider canonicalizes). */
+    readonly filePath: string
+    /** The workspace root the provider resolves against and indexes; required, never defaulted. */
+    readonly workspaceRoot: string
+  }
 
 /**
  * A request as a provider receives it: the caller's {@link LspQueryRequest} plus the `languageId`
  * the seam derived from the provider's extension mapping. The language id only synchronizes the
  * transient document; it does not participate in selection.
  */
-export interface LspProviderQuery extends LspQueryRequest {
+export type LspProviderQuery = LspQueryRequest & {
   /** The LSP language id for `filePath`, from this provider's extension mapping. */
   readonly languageId: string
 }
@@ -72,9 +88,27 @@ export interface LspHover {
   readonly range?: LspRange
 }
 
+/** Normalized diagnostic severity; the protocol's absent severity is interpreted as `error`. */
+export type LspDiagnosticSeverity = 'error' | 'warning' | 'information' | 'hint'
+
+/** One normalized diagnostic within the queried document. */
+export interface LspDiagnostic {
+  /** The zero-based UTF-16 range the diagnostic applies to. */
+  readonly range: LspRange
+  /** Severity normalized to a closed vocabulary. */
+  readonly severity: LspDiagnosticSeverity
+  /** Plain-text diagnostic message. */
+  readonly message: string
+  /** Human-readable diagnostic source (for example `typescript`), when supplied. */
+  readonly source?: string
+  /** The diagnostic's opaque numeric or string code, when supplied. */
+  readonly code?: number | string
+}
+
 /**
  * The closed result union. Navigation operations (`goToDefinition`, `findReferences`,
- * `goToImplementation`) normalize to `locations`; `hover` normalizes to content or `null`.
+ * `goToImplementation`) normalize to `locations`; `hover` normalizes to content or `null`;
+ * `diagnostics` normalizes to the queried document URI plus its complete current diagnostic set.
  * Consumers `switch` on `kind` to exhaustiveness so a new arm breaks compilation until handled.
  *
  * The `locations` variant carries `resolvedWorkspaceUri`: the provider's canonical `file:` URI for
@@ -85,6 +119,15 @@ export interface LspHover {
 export type LspQueryResult =
   | { readonly kind: 'locations'; readonly locations: readonly LspLocation[]; readonly resolvedWorkspaceUri: string }
   | { readonly kind: 'hover'; readonly hover: LspHover | null }
+  | {
+    readonly kind: 'diagnostics'
+    /** The canonical URI of the queried document. */
+    readonly uri: string
+    /** The complete diagnostic set reported for this document at query time. */
+    readonly diagnostics: readonly LspDiagnostic[]
+    /** The provider's canonical workspace `file:` URI, as in the `locations` variant. */
+    readonly resolvedWorkspaceUri: string
+  }
 
 /**
  * A language-server backend registered on `ctx.lsp`. Each provider owns a stable {@link
@@ -108,7 +151,7 @@ export interface LspProvider {
 
 /**
  * The LSP capability seam (`ctx.lsp`). Owns provider registration/selection and normalized query
- * execution; exposes exactly the four operations and no protocol escape hatch.
+ * execution; exposes exactly the five operations and no protocol escape hatch.
  */
 export interface LspService {
   /**

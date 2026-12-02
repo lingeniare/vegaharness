@@ -12,7 +12,7 @@ import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conv
 import type { MarkdownFileMentions } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PresentedFile } from '@deepseek-ai/dsh-tool-present/types'
 import { isChangesEvent } from '../changes.ts'
-import { basename, isPresentedData, isPresentedFile } from '../presented.ts'
+import { basename, isPresentedData, isPresentedFile, presentedFileWithValidCapture } from '../presented.ts'
 
 /** A declared file with its authorized open coordinates. */
 export interface PresentedPath extends PresentedFile {
@@ -194,7 +194,7 @@ export const deliverablesDefinition: ConversationNodeDefinition<DeliverablesStat
       const presented: PresentedPath[] = []
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index]
-        if (isPresentedFile(file)) presented.push({ ...file, seq, index })
+        if (isPresentedFile(file)) presented.push({ ...presentedFileWithValidCapture(file), seq, index })
       }
       if (presented.length === 0) return context.state
       return { ...context.state, presented: [...context.state.presented ?? [], ...presented] }

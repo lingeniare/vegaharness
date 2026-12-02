@@ -64,6 +64,8 @@ export function contextProducer(source: unknown): ContextProducerView {
   switch (kind) {
     case 'session-reference':
       return { role: 'recall', label: joined(collect(record, 'references', 'label')) ?? kind }
+    case 'workspace-briefing':
+      return { role: 'recall', label: joined(collect(record, 'sessions', 'label')) ?? kind }
     case 'agent-instructions':
       return { role: 'inject', label: joined(collect(record, 'changes', 'path')) ?? kind }
     case 'skill-invocation':

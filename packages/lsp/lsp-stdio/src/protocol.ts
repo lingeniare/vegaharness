@@ -52,6 +52,32 @@ export interface WireHover {
   readonly range?: WireRange
 }
 
+/** The protocol's numeric `DiagnosticSeverity` values. */
+export type WireDiagnosticSeverity = 1 | 2 | 3 | 4
+
+/** The subset of a plain-text `Diagnostic` this host consumes. */
+export interface WireDiagnostic {
+  readonly range: WireRange
+  readonly severity?: WireDiagnosticSeverity
+  readonly code?: number | string
+  readonly source?: string
+  readonly message: string
+}
+
+/** A `textDocument/publishDiagnostics` notification's params. */
+export interface WirePublishDiagnosticsParams {
+  readonly uri: string
+  readonly version?: number
+  readonly diagnostics: readonly WireDiagnostic[]
+}
+
+/** The full-report form of a `textDocument/diagnostic` result this host accepts. */
+export interface WireFullDocumentDiagnosticReport {
+  readonly kind: 'full'
+  readonly resultId?: string
+  readonly items: readonly WireDiagnostic[]
+}
+
 /** The legacy enum form of `textDocumentSync` (`0` None, `1` Full, `2` Incremental). */
 export type WireTextDocumentSyncKind = 0 | 1 | 2
 
@@ -72,4 +98,5 @@ export interface WireServerCapabilities {
   readonly referencesProvider?: WireProviderCapability
   readonly implementationProvider?: WireProviderCapability
   readonly hoverProvider?: WireProviderCapability
+  readonly diagnosticProvider?: WireProviderCapability
 }

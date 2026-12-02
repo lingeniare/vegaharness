@@ -30,4 +30,9 @@
 }
 .toggle svg { flex: none; width: 14px; height: 14px; }
 @container (max-width: 620px) { .presented { grid-template-columns: minmax(0, 1fr); } }
-.actions { display: inline-flex; flex: none; pointer-events: auto; }
+.actions { display: inline-flex; flex: none; align-items: center; gap: 4px; pointer-events: auto; }
+.download { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-secondary); }
+@media (hover: hover) {
+  .download:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
+.download svg { width: 14px; height: 14px; }

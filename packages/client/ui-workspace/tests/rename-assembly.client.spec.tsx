@@ -124,13 +124,16 @@ describe('session rename through the assembled browser', () => {
     fireEvent.click(trigger)
     await view.findByRole('menuitem', { name: 'Закрепить сессию' })
     expect(view.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-      'Закрепить сессию', 'Переименовать', 'Отметить как непрочитанное', 'Разветвить сессию', 'Копировать ID сессии', 'Export action', 'Last action', 'Архивировать сессию',
+      'Закрепить сессию', 'Переименовать', 'Отметить как непрочитанное', 'Разветвить сессию', 'Копировать ID сессии', 'Export action', 'Last action', 'Архивировать сессию', 'Удалить сессию',
     ])
-    expect(view.getAllByRole('separator')).toHaveLength(3)
+    expect(view.getAllByRole('separator')).toHaveLength(4)
     const last = view.getByRole('menuitem', { name: 'Last action' })
     const exportRow = view.getByRole('menuitem', { name: 'Export action' })
     trigger.focus()
     fireEvent.keyDown(trigger, { key: 'End' })
+    const deleteRow = view.getByRole('menuitem', { name: 'Удалить сессию' })
+    expect(document.activeElement).toBe(deleteRow)
+    fireEvent.keyDown(deleteRow, { key: 'ArrowUp' })
     const archive = view.getByRole('menuitem', { name: 'Архивировать сессию' })
     expect(document.activeElement).toBe(archive)
     fireEvent.keyDown(archive, { key: 'ArrowUp' })

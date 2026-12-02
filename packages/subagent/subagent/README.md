@@ -121,6 +121,7 @@ This section explains how the service is built and where the observable behavior
 | [`src/types.ts`](src/types.ts) | Public request, result, and provider contracts |
 | [`src/descriptor.ts`](src/descriptor.ts) | Versioned `subagent/descriptor` session-event vocabulary |
 | [`src/catalog.ts`](src/catalog.ts) | Parent-owned `subagent/catalog` event and chunked host projection |
+| [`src/projection.ts`](src/projection.ts) | Child identity plus timing, terminal outcome, and bounded result-excerpt projections |
 | [`src/child-agent.ts`](src/child-agent.ts) | Child composition, delegated policy, depth helpers |
 | [`src/model-selection.ts`](src/model-selection.ts) | Initial choice requirements and compatible restoration from the child model projection |
 | [`src/list-children.ts`](src/list-children.ts) | Direct and recursive parent-catalog reads |

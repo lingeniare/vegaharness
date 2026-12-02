@@ -5,7 +5,6 @@ kind: persistence-change
 
 # 2026-11-24-todo-reminder-source
 
-English | [中文](2026-11-24-todo-reminder-source.zh.md)
 
 ## Summary
 

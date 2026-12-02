@@ -99,11 +99,13 @@ export interface WorkspaceChanges {
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /**
-     * A completed top-level turn's changed files were summarized; the summary itself stays on the
-     * Host and is served by `workspaceChanges.summary` for the event's sequence while the Session
-     * lives. The latest event for one turn replaces earlier ones.
+     * A completed top-level turn's changed files were summarized. The complete summary rides the
+     * event, so the record survives Host restarts; events written before the summary rode along
+     * omit it, and their summaries are served by `workspaceChanges.summary` only while their
+     * Session lives. The latest event for one turn replaces earlier ones. Comparisons of file
+     * contents stay Host-local either way.
      */
-    'workspace/changes': { turn: number }
+    'workspace/changes': { turn: number; summary?: WorkspaceChangesSummary }
   }
 }
 

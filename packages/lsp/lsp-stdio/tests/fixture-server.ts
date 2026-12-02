@@ -7,7 +7,9 @@
  * - LSP_FAKE_ENCODING: advertised positionEncoding (default utf-16; "utf-8" forces a mismatch).
  * - LSP_FAKE_SYNC: textDocumentSync value as JSON (default 1/Full).
  * - LSP_FAKE_CAPS: JSON of extra capability flags merged into the defaults.
- * - LSP_FAKE_DEF / LSP_FAKE_REFS / LSP_FAKE_IMPL / LSP_FAKE_HOVER: JSON result per request.
+ * - LSP_FAKE_DEF / LSP_FAKE_REFS / LSP_FAKE_IMPL / LSP_FAKE_HOVER / LSP_FAKE_DIAGNOSTIC: JSON result per request.
+ * - LSP_FAKE_PUBLISH_DIAGNOSTICS: JSON array of `{ delayMs?, version?, diagnostics }` publications emitted
+ *   after each didOpen; `version: "current"` substitutes the opened document version.
  * - LSP_FAKE_HANG: "1" makes textDocument/* requests never respond (for abort/timeout tests).
  * - LSP_FAKE_CRASH_ON_OPEN: "1" exits the process when a didOpen arrives (crash test).
  * - LSP_FAKE_EXIT_AFTER_REPLY: "1" exits the process right after answering a textDocument/* request,
@@ -63,6 +65,7 @@ function resultFor(method: string): unknown {
       if (echoName !== undefined) return { contents: process.env[echoName] ?? `<${echoName} unset>` }
       return envJson('LSP_FAKE_HOVER', null)
     }
+    case 'textDocument/diagnostic': return envJson('LSP_FAKE_DIAGNOSTIC', { kind: 'full', items: [] })
     default: return null
   }
 }
@@ -136,10 +139,11 @@ function handle(message: { id?: number; method?: string; params?: unknown; resul
   }
   if (method === 'textDocument/didOpen') {
     if (crashOnOpen) process.exit(1)
+    const open = message.params as { textDocument?: { uri?: string; version?: number; text?: unknown } } | undefined
     if (openMarker !== undefined) {
-      const params = message.params as { textDocument?: { text?: unknown } } | undefined
-      appendFileSync(openMarker, `${JSON.stringify(params?.textDocument?.text)}\n`)
+      appendFileSync(openMarker, `${JSON.stringify(open?.textDocument?.text)}\n`)
     }
+    emitPublishDiagnostics(open?.textDocument?.uri, open?.textDocument?.version)
     if (onOpen !== undefined) emitServerRequest(onOpen)
     return
   }
@@ -163,6 +167,28 @@ function handle(message: { id?: number; method?: string; params?: unknown; resul
   }
   // Unknown request with an id: answer null so the client never stalls.
   if (id !== undefined) send({ id, result: null })
+}
+
+/** Emit scripted publishDiagnostics notifications after a didOpen, with optional current-version substitution. */
+function emitPublishDiagnostics(uri: string | undefined, openedVersion: number | undefined): void {
+  if (uri === undefined) return
+  const scripted = envJson('LSP_FAKE_PUBLISH_DIAGNOSTICS', [])
+  if (!Array.isArray(scripted)) return
+  for (const entry of scripted) {
+    if (entry === null || typeof entry !== 'object') continue
+    const publication = entry as { delayMs?: number; version?: number | 'current'; diagnostics?: unknown }
+    const version = publication.version === 'current' ? openedVersion : publication.version
+    setTimeout(() => {
+      send({
+        method: 'textDocument/publishDiagnostics',
+        params: {
+          uri,
+          ...version === undefined ? {} : { version },
+          diagnostics: publication.diagnostics ?? [],
+        },
+      })
+    }, publication.delayMs ?? 0)
+  }
 }
 
 /** Append one teardown event when the fixture is configured to expose process ordering. */

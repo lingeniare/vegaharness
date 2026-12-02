@@ -231,6 +231,22 @@ export class DerivedTables {
   }
 
   /**
+   * Remove every derived row owned by one deleted Segment inside the deletion transaction.
+   * Rows are derived state, never authoritative history; a table absent because
+   * another build dropped it has no rows to remove.
+   * @param db - open database inside the deletion transaction.
+   * @param segment - Segment being deleted.
+   */
+  deleteSegment(db: DatabaseSync, segment: number): void {
+    const present = new Set(db.prepare(this.sql.text('store/object-names')).all().map(row => row.name))
+    for (const derivation of this.derivations) {
+      if (!present.has(derivation.name)) continue
+      // The table name is validated lowercase snake case at construction.
+      db.prepare(`DELETE FROM ${derivation.name} WHERE segment_id = ?`).run(segment)
+    }
+  }
+
+  /**
    * Derive one bounded run of stored events for the tables that are behind,
    * inside the caller's write transaction. A stored event that cannot be decoded
    * is reported and passed over.

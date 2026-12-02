@@ -1,0 +1,21 @@
+- name: '@deepseek-ai/dsh-session'
+- name: '@deepseek-ai/dsh-session-projection'
+- name: '@deepseek-ai/dsh-session-turn-outline'
+- name: '@deepseek-ai/dsh-session-query-sqlite'
+  config:
+    path: ':memory:'
+    openAt: never
+- name: '@deepseek-ai/dsh-storage'
+- name: '@deepseek-ai/dsh-storage-json'
+  config:
+    root: '{{storageRoot}}'
+- name: '@deepseek-ai/dsh-storage-domain'
+  config:
+    backend: json
+- name: '@deepseek-ai/dsh-session-persistence-jsonl'
+  config:
+    root: '{{sessionRoot}}'
+- name: '@deepseek-ai/dsh-workspace'
+- name: '@deepseek-ai/dsh-session-reference'
+  config:
+    briefingMaxBytes: 2048

@@ -1,6 +1,6 @@
 # Deliverables
 
-What a turn hands to the user, owned by the [deliverables package group](../../packages/deliverables/README.md): the files the model declared through the `present` tool, recorded in a log-only Session event, and the files the turn changed, summarized from git working-tree snapshots taken at turn start and turn end plus whole-file captures around each file-tool edit for the paths git does not cover, announced by a log-only event and served by a Host service while the Session lives together with each listed file's turn-start and turn-end comparison. Only clients read them; the Web [deliverables plugin](../../packages/client/ui-deliverables/README.md) renders both at the end of the turn. Tool behavior, snapshot mechanics, and configuration are on the package READMEs for [`tool-present`](../../packages/deliverables/tool-present/README.md) and [`workspace-changes`](../../packages/deliverables/workspace-changes/README.md).
+What a turn hands to the user, owned by the [deliverables package group](../../packages/deliverables/README.md): the files the model declared through the `present` tool, recorded in a log-only Session event whose entries carry the bytes captured at declaration time when the deployment stores files, and the files the turn changed, summarized from git working-tree snapshots taken at turn start and turn end plus whole-file captures around each file-tool edit for the paths git does not cover, announced by a log-only event that carries the complete summary, with each listed file's turn-start and turn-end comparison served by a Host service while the Session lives. Only clients read them; the Web [deliverables plugin](../../packages/client/ui-deliverables/README.md) renders both at the end of the turn. Tool behavior, snapshot mechanics, and configuration are on the package READMEs for [`tool-present`](../../packages/deliverables/tool-present/README.md) and [`workspace-changes`](../../packages/deliverables/workspace-changes/README.md).
 
 Sources: [`packages/deliverables/tool-present/src/types.ts`](../../packages/deliverables/tool-present/src/types.ts), [`packages/deliverables/workspace-changes/src/types.ts`](../../packages/deliverables/workspace-changes/src/types.ts)
 
@@ -9,13 +9,28 @@ Patch calls use the same summary and comparison APIs. For paths outside Git cove
 ## `PresentedFile` — one declared delivery
 
 ```ts type-equiv
-/** A declared filesystem file whose current contents remain at its source path. */
+/** A declared filesystem file whose current contents remain at its source path, with the durable capture taken at declaration time when the deployment stores files. */
 interface PresentedFile {
   /** Original absolute path or path relative to the Session working directory. */
   path: string
   /** Optional description supplied by the model. */
   description?: string
+  /** The content capture taken at declaration time; absent when no capture exists. */
+  capture?: PresentedFileCapture
 }
+```
+
+```ts type-equiv
+/**
+ * The content capture of one presented file, taken through the Session
+ * filesystem when the tool ran. Absent on a deployment without verbatim file
+ * storage and on deliveries recorded before capture existed.
+ */
+type PresentedFileCapture =
+  /** Verbatim bytes committed to the durable attachment store, named by the reference's sanitized leaf name. */
+  | { kind: 'stored'; attachment: FileAttachmentRef }
+  /** The file exceeded the plugin's capture byte cap; its contents were not copied. `bytes` is the observed size when known. */
+  | { kind: 'oversized'; bytes?: number }
 ```
 
 ## `WorkspaceChangedFile` — one changed file
@@ -135,7 +150,7 @@ interface WorkspaceChanges {
 
 ## Durable events and the served summary
 
-`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence until the Session is disposed, so a conversation reopened after a Host restart has no changed-files card for its earlier turns. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
+`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result; each file entry carries its capture when the deployment stores files, so the export archive is self-contained. `workspace-changes` merges `workspace/changes: { turn; summary? }`, appended when a top-level turn stops with the complete summary riding the event, so a conversation reopened after a Host restart keeps its changed-files card; events written before the summary rode along omit it, and their summaries are returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence only until the Session is disposed. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms, and comparisons stay Host-local either way. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

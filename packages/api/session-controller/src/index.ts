@@ -43,6 +43,8 @@ import type {
   SessionControlFrame,
   SessionCreateRequest,
   SessionCreateValue,
+  SessionDeleteRequest,
+  SessionDeleteValue,
   SessionFollowFrame,
   SessionFollowRequest,
   SessionForkRequest,
@@ -279,6 +281,22 @@ export class SessionController extends TypertRemoteService {
   @Remote('create')
   create(request: SessionCreateRequest): Promise<SessionCreateValue> {
     return this.commands.create(request)
+  }
+
+  /**
+   * Delete one leaf Session after authorization. Deletion refuses a running
+   * Agent and metadata descendants; persistence enforces fork-shared prefixes.
+   * @param request - Session identity to delete.
+   * @returns confirmation after storage deletion and registry cascade settle.
+   */
+  @Remote('delete')
+  delete(request: SessionDeleteRequest): Promise<SessionDeleteValue> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: request.sessionId })) {
+      throw new RemoteError('session/not-found', `session "${request.sessionId}" not found`, {
+        sessionId: request.sessionId,
+      })
+    }
+    return this.commands.delete(request)
   }
 
   /**

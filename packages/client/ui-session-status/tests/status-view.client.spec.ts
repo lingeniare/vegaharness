@@ -58,12 +58,12 @@ function bench() {
 
 it('hides the natural reminder of the viewed Session until the window loses focus or visibility', () => {
   const b = bench()
-  expect(b.status(viewed)).toMatchObject({ completionUnread: false, completionFailed: false })
-  expect(b.status(other)).toMatchObject({ completionUnread: true, completionFailed: true })
+  expect(b.status(viewed)).toMatchObject({ completedTurn: 1, completionUnread: false, completionFailed: false })
+  expect(b.status(other)).toMatchObject({ completedTurn: 1, completionUnread: true, completionFailed: true })
 
   b.focus.mockReturnValue(false)
   window.dispatchEvent(new Event('blur'))
-  expect(b.status(viewed)).toMatchObject({ completionUnread: true, completionFailed: true })
+  expect(b.status(viewed)).toMatchObject({ completedTurn: 1, completionUnread: true, completionFailed: true })
   b.focus.mockReturnValue(true)
   window.dispatchEvent(new Event('focus'))
   expect(b.status(viewed)?.completionUnread).toBe(false)
@@ -76,24 +76,24 @@ it('hides the natural reminder of the viewed Session until the window loses focu
 it('keeps a manual reminder of the viewed Session visible', () => {
   const b = bench()
   b.reading.set({ ready: true, items: { [viewed]: b.record(viewed, { readTurn: 1, manualUnread: true }) } })
-  expect(b.status(viewed)).toMatchObject({ completionUnread: true, completionFailed: true })
+  expect(b.status(viewed)).toMatchObject({ completedTurn: 1, completionUnread: true, completionFailed: true })
 })
 
 it('shows an unacknowledged completion again after the main view switches to another Session', () => {
   const b = bench()
   b.view(other)
-  expect(b.status(viewed)).toMatchObject({ completionUnread: true, completionFailed: true })
-  expect(b.status(other)).toMatchObject({ completionUnread: false, completionFailed: false })
+  expect(b.status(viewed)).toMatchObject({ completedTurn: 1, completionUnread: true, completionFailed: true })
+  expect(b.status(other)).toMatchObject({ completedTurn: 1, completionUnread: false, completionFailed: false })
 })
 
 it('shows the natural reminder of the viewed Session until that Session is open', () => {
   const b = bench()
   b.openState(viewed, 'loading')
-  expect(b.status(viewed)).toMatchObject({ completionUnread: true, completionFailed: true })
+  expect(b.status(viewed)).toMatchObject({ completedTurn: 1, completionUnread: true, completionFailed: true })
   b.openState(viewed, 'error')
   expect(b.status(viewed)?.completionUnread).toBe(true)
   b.openState(viewed, 'open')
-  expect(b.status(viewed)).toMatchObject({ completionUnread: false, completionFailed: false })
+  expect(b.status(viewed)).toMatchObject({ completedTurn: 1, completionUnread: false, completionFailed: false })
 })
 
 it('does not rebuild the table when the viewed Session snapshot changes without an open-state change', () => {

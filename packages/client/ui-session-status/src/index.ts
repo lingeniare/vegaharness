@@ -2,6 +2,7 @@
 import { Context, Service } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
+import type {} from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import { SessionReadFollower } from './feed.ts'
@@ -48,6 +49,9 @@ export class SessionStatusService extends TypertRemoteService {
       if (event.type !== 'turn/end') return
       this.complete(session.id, event.data.turn, event.data.reason.kind === 'error')
     })
+    // Deletion reuses the Host removal edge; reading records are process-local
+    // derived state and must not retain the deleted identity until restart.
+    this.ctx.on('api-session/removed', (sessionId) => { this.records.delete(sessionId) })
   }
 
   /**

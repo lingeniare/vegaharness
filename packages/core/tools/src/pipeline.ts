@@ -514,9 +514,9 @@ export class ToolExecutionPipeline {
    * to deny, and an unmount mid-session degrades the same way on the next ask.
    * An agent-less execution also degrades: without an agent there is no
    * session to audit to and no UI to route to. Otherwise the outcome maps
-   * one-to-one — `allowed-once` proceeds; the three non-grants deny with
-   * distinct reasons so the model can tell a human "no" from an absent
-   * approval channel. Every denial carries `ApprovalError` with
+   * one-to-one — either grant outcome proceeds for this call; the three
+   * non-grants deny with distinct reasons so the model can tell a human "no"
+   * from an absent approval channel. Every denial carries `ApprovalError` with
    * `APPROVAL_REJECTED`, `APPROVAL_CANCELLED`, or `APPROVAL_UNAVAILABLE`.
    */
   private async serviceAsk(
@@ -545,7 +545,9 @@ export class ToolExecutionPipeline {
       signal: exec.signal,
     })
     switch (outcome) {
-      case 'allowed-once': return { decision: { kind: 'allow' }, approvalCancelled: false }
+      case 'allowed-once':
+      case 'allowed-always':
+        return { decision: { kind: 'allow' }, approvalCancelled: false }
       case 'rejected': return {
         decision: approvalDenial(`the user rejected tool "${exec.name}"`, APPROVAL_REJECTED),
         approvalCancelled: false,

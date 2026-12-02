@@ -2,7 +2,7 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,15 +12,21 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createAssistantMessage, createUserMessage, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as systemPromptPlugin from '@deepseek-ai/dsh-system-prompt'
 import * as toolsPlugin from '@deepseek-ai/dsh-tools'
 import * as fsPlugin from '@deepseek-ai/dsh-fs-local'
 import * as toolFsPlugin from '@deepseek-ai/dsh-tool-fs'
 import * as sessionPlugin from '@deepseek-ai/dsh-session'
 import * as sessionProjectionPlugin from '@deepseek-ai/dsh-session-projection'
+import * as sessionTurnOutlinePlugin from '@deepseek-ai/dsh-session-turn-outline'
+import * as storagePlugin from '@deepseek-ai/dsh-storage'
+import * as storageJsonPlugin from '@deepseek-ai/dsh-storage-json'
+import * as storageDomainPlugin from '@deepseek-ai/dsh-storage-domain'
+import * as sessionPersistencePlugin from '@deepseek-ai/dsh-session-persistence-jsonl'
+import * as workspacePlugin from '@deepseek-ai/dsh-workspace'
 import * as workingDirectoryPlugin from '@deepseek-ai/dsh-working-directory'
-import { Session, type SessionId } from '@deepseek-ai/dsh-session'
+import { Session, type SessionEvent, type SessionId } from '@deepseek-ai/dsh-session'
 import * as queryPlugin from '@deepseek-ai/dsh-session-query-sqlite'
 import * as referencePlugin from '@deepseek-ai/dsh-session-reference'
 import * as spillPlugin from '@deepseek-ai/dsh-spill-local'
@@ -37,6 +43,28 @@ afterEach(async () => {
   root = undefined
 })
 
+/** Boot one real Loader composition from a test-only cordis.yml and module map. */
+async function bootLoader(
+  rootPath: string,
+  configPath: string,
+  modules: Map<string, unknown>,
+): Promise<Context> {
+  const ctx = context = new Context()
+  ctx.baseUrl = pathToFileURL(rootPath).href + '/'
+  await ctx.plugin(Loader)
+  ctx.loader.builtins.include = Include
+  ctx.loader.internal = {
+    version: 'v2',
+    async import(specifier: string) {
+      if (!modules.has(specifier)) throw new Error('Unexpected Loader import: ' + specifier)
+      return modules.get(specifier)
+    },
+  } as unknown as NonNullable<typeof ctx.loader.internal>
+  await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
+  await ctx.loader.await()
+  return ctx
+}
+
 describe('session-reference real Loader composition', () => {
   it('logs a bounded preview and reads the full immutable spill owned by the target', async () => {
     root = await mkdtemp(join(tmpdir(), 'reference-loader-'))
@@ -44,11 +72,7 @@ describe('session-reference real Loader composition', () => {
     const fixture = await readFile(new URL('./fixtures/cordis.yml', import.meta.url), 'utf8')
     const configPath = join(root, 'cordis.yml')
     await writeFile(configPath, fixture.replace('{{spillRoot}}', spillRoot.replaceAll('\\', '/')))
-    const ctx = context = new Context()
-    ctx.baseUrl = pathToFileURL(root).href + '/'
-    await ctx.plugin(Loader)
-    ctx.loader.builtins.include = Include
-    const modules = new Map<string, unknown>([
+    const ctx = await bootLoader(root, configPath, new Map<string, unknown>([
       ['@deepseek-ai/dsh-session', sessionPlugin],
       ['@deepseek-ai/dsh-session-projection', sessionProjectionPlugin],
       ['@deepseek-ai/dsh-working-directory', workingDirectoryPlugin],
@@ -61,16 +85,7 @@ describe('session-reference real Loader composition', () => {
       ['@deepseek-ai/dsh-session-reference', referencePlugin],
       ['@deepseek-ai/dsh-spill-local', spillPlugin],
       ['./source-session.ts', sourcePlugin],
-    ])
-    ctx.loader.internal = {
-      version: 'v2',
-      async import(specifier: string) {
-        if (!modules.has(specifier)) throw new Error('Unexpected Loader import: ' + specifier)
-        return modules.get(specifier)
-      },
-    } as unknown as NonNullable<typeof ctx.loader.internal>
-    await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
-    await ctx.loader.await()
+    ]))
 
     const target = ctx.sessions.create(brandString<SessionId>('reference-target'))
     const agent = { id: target.id, ctx, session: target } as Agent
@@ -145,5 +160,92 @@ describe('session-reference real Loader composition', () => {
     }), { surfaceOp: 'append' })
     expect(Session.create(brandString<SessionId>('replayed-target'), target.snapshotEvents()).deriveMessages()).toEqual(captured)
     expect(await readFile(notice.fullSnapshot.locator, 'utf8')).toBe(transcript)
+  })
+
+  it('injects one durable workspace briefing through real workspace, storage, and projection composition', async () => {
+    root = await mkdtemp(join(tmpdir(), 'workspace-briefing-loader-'))
+    const workspaceRoot = join(root, 'workspace')
+    await mkdir(workspaceRoot)
+    const workspacePath = await realpath(workspaceRoot)
+    const fixture = await readFile(new URL('./fixtures/cordis.workspace.yml', import.meta.url), 'utf8')
+    const configPath = join(root, 'cordis.workspace.yml')
+    await writeFile(configPath, fixture
+      .replace('{{storageRoot}}', join(root, 'storages').replaceAll('\\', '/'))
+      .replace('{{sessionRoot}}', join(root, 'sessions').replaceAll('\\', '/')))
+    const ctx = await bootLoader(root, configPath, new Map<string, unknown>([
+      ['@deepseek-ai/dsh-session', sessionPlugin],
+      ['@deepseek-ai/dsh-session-projection', sessionProjectionPlugin],
+      ['@deepseek-ai/dsh-session-turn-outline', sessionTurnOutlinePlugin],
+      ['@deepseek-ai/dsh-session-query-sqlite', queryPlugin],
+      ['@deepseek-ai/dsh-storage', storagePlugin],
+      ['@deepseek-ai/dsh-storage-json', storageJsonPlugin],
+      ['@deepseek-ai/dsh-storage-domain', storageDomainPlugin],
+      ['@deepseek-ai/dsh-session-persistence-jsonl', sessionPersistencePlugin],
+      ['@deepseek-ai/dsh-workspace', workspacePlugin],
+      ['@deepseek-ai/dsh-session-reference', referencePlugin],
+    ]))
+
+    const workspace = await ctx.workspaceRegistry.create(workspacePath, 'Loader workspace')
+    const source = ctx.sessions.create(brandString<SessionId>('briefing-loader-source'), {
+      meta: { cwd: workspacePath, createdAt: 10 },
+    })
+    const target = ctx.sessions.create(brandString<SessionId>('briefing-loader-target'), {
+      meta: { cwd: workspacePath, createdAt: 20 },
+    })
+    source.append('turn/start', { turn: 1 })
+    source.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'loader task' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    source.append('assistant/message', {
+      stream: [],
+      turn: 1,
+      step: 1,
+      message: createAssistantMessage({
+        content: [{ type: 'text', text: 'loader outcome. Should the loader follow up?' }],
+        source: { provider: 'mock', model: 'mock' },
+      }),
+    }, { surfaceOp: 'append' })
+    source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await workspace.attachSession(source.id)
+    await workspace.attachSession(target.id)
+
+    const agent = { id: target.id, ctx, session: target } as Agent
+    const direct = createUserMessage({
+      content: [{ type: 'text', text: 'start in the same workspace' }],
+      source: { kind: 'user' },
+    })
+    const decision = await agentEvents(ctx, agent).waterfall('agent/pre-step', {
+      modelSelection: { provider: 'mock', model: 'mock' },
+      messages: [direct], turn: 1, step: 1, signal: new AbortController().signal,
+    }, () => Promise.resolve({ kind: 'enter' as const, messages: [direct] }))
+    expect(decision.kind).toBe('enter')
+    if (decision.kind !== 'enter') throw new Error('Expected admitted workspace briefing')
+    expect(decision.messages).toHaveLength(2)
+    const briefing = decision.messages[1]
+    if (briefing?.source.kind !== 'workspace-briefing') throw new Error('Expected workspace briefing source')
+    const block = briefing.content[0]
+    if (block?.type !== 'text') throw new Error('Expected workspace briefing text')
+    expect(block.text).toContain('workspace: "Loader workspace"')
+    expect(block.text).toContain('1. "briefing-loader-source"')
+    expect(block.text).toContain('task: "loader task"')
+    expect(block.text).toContain('outcome: "loader outcome. Should the loader follow up?"')
+    expect(block.text).toContain('open questions: "Should the loader follow up?"')
+
+    for (const message of decision.messages) target.append('user/message', message, { surfaceOp: 'append' })
+    expect(target.snapshotEvents()
+      .filter((event): event is SessionEvent<'user/message'> => event.type === 'user/message')
+      .map(event => event.data.source.kind)).toEqual(['user', 'workspace-briefing'])
+    const secondDirect = createUserMessage({
+      content: [{ type: 'text', text: 'continue' }],
+      source: { kind: 'user' },
+    })
+    const second = await agentEvents(ctx, agent).waterfall('agent/pre-step', {
+      modelSelection: { provider: 'mock', model: 'mock' },
+      messages: [secondDirect], turn: 1, step: 2, signal: new AbortController().signal,
+    }, () => Promise.resolve({ kind: 'enter' as const, messages: [secondDirect] }))
+    expect(second.kind).toBe('enter')
+    if (second.kind !== 'enter') throw new Error('Expected second entered step')
+    expect(second.messages).toEqual([secondDirect])
   })
 })

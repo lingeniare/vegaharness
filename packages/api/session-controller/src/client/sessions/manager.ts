@@ -559,6 +559,17 @@ export class SessionManager {
   }
 
   /**
+   * Delete one leaf Session. The Host publishes the authoritative removal;
+   * optimistic local removal would hide a deletion whose cascade fails after
+   * the durable commit, so this call only forwards the wire result.
+   * @param sessionId - Session to delete.
+   * @returns the deletion result.
+   */
+  async delete(sessionId: SessionId): Promise<RemoteResult<{ readonly deleted: true }>> {
+    return this.remote.session.delete({ sessionId })
+  }
+
+  /**
    * Rename a Session and update its title projection without opening its history.
    * @param sessionId - Session to rename.
    * @param title - raw title text for Host normalization.

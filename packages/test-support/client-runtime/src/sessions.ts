@@ -502,6 +502,15 @@ export class TestSessions implements ISessions {
   }
 
   /**
+   * Delete one leaf Session; the test double projects the same removal the Host
+   * would publish through `api-session/removed`.
+   * @param sessionId - Session to delete.
+   */
+  async delete(sessionId: SessionId): Promise<void> {
+    await this.remove(sessionId)
+  }
+
+  /**
    * Borrow the already-retained session-scoped Cordis context.
    * @param id - session id.
    * @returns the scoped context, or undefined without a live reference.

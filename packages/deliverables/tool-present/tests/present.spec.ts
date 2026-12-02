@@ -8,6 +8,8 @@ import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
+import { AttachmentError } from '@deepseek-ai/dsh-attachment'
+import { FsError } from '@deepseek-ai/dsh-fs'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -54,7 +56,7 @@ async function agent(ctx: Context, cwd: string | undefined): Promise<Agent> {
 }
 
 
-async function setup() {
+async function setup(config: { maxFiles?: number; maxFileBytes?: number } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-present-minimal-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const ctx = new Context()
@@ -66,7 +68,7 @@ async function setup() {
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root })
-  const fiber = ctx.plugin(Present, { maxFiles: 2 })
+  const fiber = ctx.plugin(Present, { maxFiles: 2, ...config })
   await fiber
   const owner = await agent(ctx, root)
   owner.session.append('turn/start', { turn: 1 })
@@ -94,6 +96,102 @@ describe('present', () => {
     expect(ctx.get('attachments')).toBeUndefined()
     await fiber.dispose()
     expect(ctx.tools.get('present', owner)).toBeUndefined()
+  })
+
+  it('captures contents into the attachment store for the durable event, not the tool result', async () => {
+    const { ctx, owner, root, execute } = await setup()
+    const saved: { data: Uint8Array; name?: string }[] = []
+    ctx.provide('attachments', {
+      saveFile: async (input: { data: Uint8Array; name?: string }) => {
+        saved.push(input)
+        return { attachmentId: `sha256:${'a'.repeat(64)}`, name: input.name ?? 'file', bytes: input.data.byteLength }
+      },
+    } as never)
+    await writeFile(join(root, 'report.docx'), 'hello')
+    const result = await execute([{ path: 'report.docx', description: 'Report' }])
+    expect(result.isError).toBe(false)
+    if (result.isError) throw new Error('present failed')
+    const files = (result.value as unknown as { files: PresentedFile[] }).files
+    expect(files).toEqual([{ path: await realpath(join(root, 'report.docx')), description: 'Report' }])
+    const event = owner.session.snapshotEvents().find(event => event.type === 'deliverables/presented')
+    const delivered = event?.data.files as PresentedFile[]
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]?.capture).toEqual({
+      kind: 'stored', attachment: { attachmentId: `sha256:${'a'.repeat(64)}`, name: 'report.docx', bytes: 5 },
+    })
+    expect(saved).toHaveLength(1)
+    expect(new TextDecoder().decode(saved[0]?.data)).toBe('hello')
+    expect(saved[0]?.name).toBe('report.docx')
+  })
+
+  it('records an oversized note without reading files beyond the byte cap, and captures at the exact cap', async () => {
+    const { ctx, owner, root, execute } = await setup({ maxFileBytes: 4 })
+    ctx.provide('attachments', {
+      saveFile: async (input: { data: Uint8Array; name?: string }) => (
+        { attachmentId: `sha256:${'b'.repeat(64)}`, name: input.name ?? 'file', bytes: input.data.byteLength }
+      ),
+    } as never)
+    await writeFile(join(root, 'big'), 'five!')
+    await writeFile(join(root, 'fit'), 'four')
+    const read = vi.spyOn(ctx.fs, 'readBytes')
+    const result = await execute([{ path: 'big' }, { path: 'fit' }])
+    expect(result.isError).toBe(false)
+    const event = owner.session.snapshotEvents().find(event => event.type === 'deliverables/presented')
+    const delivered = event?.data.files as PresentedFile[]
+    expect(delivered[0]?.capture).toEqual({ kind: 'oversized', bytes: 5 })
+    expect(delivered[1]?.capture).toEqual({
+      kind: 'stored', attachment: { attachmentId: `sha256:${'b'.repeat(64)}`, name: 'fit', bytes: 4 },
+    })
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('records an oversized note without a size when the read itself exceeds the cap', async () => {
+    const { ctx, owner, root, execute } = await setup({ maxFileBytes: 4 })
+    ctx.provide('attachments', {
+      saveFile: async (input: { data: Uint8Array; name?: string }) => (
+        { attachmentId: `sha256:${'c'.repeat(64)}`, name: input.name ?? 'file', bytes: input.data.byteLength }
+      ),
+    } as never)
+    await writeFile(join(root, 'small'), 'four')
+    vi.spyOn(ctx.fs, 'readBytes').mockRejectedValue(new FsError('too large', 'FS_TOO_LARGE'))
+    const result = await execute([{ path: 'small' }])
+    expect(result.isError).toBe(false)
+    const event = owner.session.snapshotEvents().find(event => event.type === 'deliverables/presented')
+    expect((event?.data.files as PresentedFile[])[0]?.capture).toEqual({ kind: 'oversized' })
+  })
+
+  it('declares without captures when the mounted store cannot hold verbatim files, probing it once', async () => {
+    const { ctx, owner, root, execute } = await setup()
+    const saveFile = vi.fn().mockRejectedValue(new AttachmentError('no files', 'ATTACHMENT_FILES_UNSUPPORTED'))
+    ctx.provide('attachments', { saveFile } as never)
+    await writeFile(join(root, 'a'), 'a')
+    await writeFile(join(root, 'b'), 'b')
+    const result = await execute([{ path: 'a' }, { path: 'b' }])
+    expect(result.isError).toBe(false)
+    const event = owner.session.snapshotEvents().find(event => event.type === 'deliverables/presented')
+    const delivered = event?.data.files as PresentedFile[]
+    expect(delivered).toHaveLength(2)
+    expect(delivered.every(file => file.capture === undefined)).toBe(true)
+    expect(saveFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails the delivery without an event when a capture read or store commit fails', async () => {
+    const { ctx, owner, root, execute } = await setup()
+    const behavior = { storeFails: true }
+    ctx.provide('attachments', {
+      saveFile: async (input: { data: Uint8Array; name?: string }) => {
+        if (behavior.storeFails) throw new Error('disk full')
+        return { attachmentId: `sha256:${'d'.repeat(64)}`, name: input.name ?? 'file', bytes: input.data.byteLength }
+      },
+    } as never)
+    await writeFile(join(root, 'a'), 'a')
+    const stored = await execute([{ path: 'a' }])
+    expect(stored.isError).toBe(true)
+    behavior.storeFails = false
+    vi.spyOn(ctx.fs, 'readBytes').mockRejectedValue(new FsError('permission denied', 'FS_PERMISSION_DENIED'))
+    const unreadable = await execute([{ path: 'a' }])
+    expect(unreadable.isError).toBe(true)
+    expect(owner.session.snapshotEvents().some(event => event.type === 'deliverables/presented')).toBe(false)
   })
 
   it('ignores a different present definition in the calling agent scope', async () => {

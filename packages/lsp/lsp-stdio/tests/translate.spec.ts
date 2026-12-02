@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   negotiatePositionEncoding,
+  normalizeDiagnosticReport,
+  normalizeDiagnostics,
   normalizeHover,
   normalizeLocations,
+  normalizePublishDiagnostics,
   requestMethod,
   supportsOperation,
   supportsTransientOpen,
@@ -17,6 +20,7 @@ describe('requestMethod', () => {
     expect(requestMethod('findReferences')).toBe('textDocument/references')
     expect(requestMethod('goToImplementation')).toBe('textDocument/implementation')
     expect(requestMethod('hover')).toBe('textDocument/hover')
+    expect(requestMethod('diagnostics')).toBe('textDocument/diagnostic')
   })
 })
 
@@ -31,6 +35,47 @@ describe('supportsOperation', () => {
     expect(supportsOperation(caps, 'findReferences')).toBe(true)
     expect(supportsOperation(caps, 'goToImplementation')).toBe(false)
     expect(supportsOperation(caps, 'hover')).toBe(false)
+    expect(supportsOperation(caps, 'diagnostics')).toBe(false)
+    expect(supportsOperation({ diagnosticProvider: { interFileDependencies: true, workspaceDiagnostics: false } }, 'diagnostics')).toBe(true)
+  })
+})
+
+describe('diagnostic normalization', () => {
+  it('normalizes severity, source, code, and the absent-severity error default', () => {
+    expect(normalizeDiagnostics([
+      { range: RANGE, severity: 2, source: 'typescript', code: 2339, message: 'wrong type' },
+      { range: RANGE, message: 'plain error' },
+    ])).toEqual([
+      { range: RANGE, severity: 'warning', source: 'typescript', code: 2339, message: 'wrong type' },
+      { range: RANGE, severity: 'error', message: 'plain error' },
+    ])
+  })
+
+  it('rejects malformed diagnostic entries', () => {
+    expect(() => normalizeDiagnostics([{ range: RANGE, severity: 9, message: 'x' }])).toThrow(expect.objectContaining({ code: 'LSP_MALFORMED_RESPONSE' }))
+    expect(() => normalizeDiagnostics([{ range: RANGE, message: 1 }])).toThrow(expect.objectContaining({ code: 'LSP_MALFORMED_RESPONSE' }))
+    expect(() => normalizeDiagnostics([{ range: RANGE, message: 'x', code: 1.5 }])).toThrow(expect.objectContaining({ code: 'LSP_MALFORMED_RESPONSE' }))
+  })
+
+  it('normalizes publishDiagnostics params with optional version', () => {
+    expect(normalizePublishDiagnostics({ uri: 'file:///a.ts', version: 3, diagnostics: [] }))
+      .toEqual({ uri: 'file:///a.ts', version: 3, diagnostics: [] })
+    expect(normalizePublishDiagnostics({ uri: 'file:///a.ts', diagnostics: [] }))
+      .toEqual({ uri: 'file:///a.ts', diagnostics: [] })
+  })
+
+  it('rejects malformed publishDiagnostics params', () => {
+    expect(() => normalizePublishDiagnostics({ uri: 'file:///a.ts', version: -1, diagnostics: [] }))
+      .toThrow(expect.objectContaining({ code: 'LSP_MALFORMED_RESPONSE' }))
+    expect(() => normalizePublishDiagnostics({ uri: 'file:///a.ts', diagnostics: {} }))
+      .toThrow(expect.objectContaining({ code: 'LSP_MALFORMED_RESPONSE' }))
+  })
+
+  it('normalizes a full pull report and rejects unchanged without a previous result id', () => {
+    expect(normalizeDiagnosticReport({ kind: 'full', items: [{ range: RANGE, severity: 1, message: 'bad' }] }))
+      .toEqual([{ range: RANGE, severity: 'error', message: 'bad' }])
+    expect(() => normalizeDiagnosticReport({ kind: 'unchanged', resultId: 'r1' }))
+      .toThrow(expect.objectContaining({ code: 'LSP_MALFORMED_RESPONSE' }))
   })
 })
 

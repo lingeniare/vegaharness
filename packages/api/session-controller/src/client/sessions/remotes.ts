@@ -35,10 +35,18 @@ export interface SessionSubagentsRemote {
   ): Promise<RemoteResult<SubagentInterruptReceipt>>
 }
 
+/** Deletion method while the generated Remote surface refreshes with the Host contract. */
+export interface SessionDeletionRemote {
+  delete(
+    request: { readonly sessionId: SessionId },
+    signal?: AbortSignal,
+  ): Promise<RemoteResult<{ readonly deleted: true }>>
+}
+
 /** Generated Remote namespaces consumed by the Client Session object layer. */
 export interface SessionRemotes {
   readonly $stream: ClientRemote['$stream']
   readonly commands: SessionCommandsRemote
-  readonly session: SessionRemote
+  readonly session: SessionRemote & SessionDeletionRemote
   readonly subagents: SessionSubagentsRemote
 }

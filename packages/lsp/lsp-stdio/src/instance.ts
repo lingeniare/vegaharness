@@ -9,11 +9,12 @@
 
 import { LspError } from '@deepseek-ai/dsh-lsp'
 import type {
+  LspDiagnostic,
   LspOperation,
   LspProviderQuery,
   LspQueryResult,
 } from '@deepseek-ai/dsh-lsp'
-import { deadline } from '@deepseek-ai/dsh-timeout'
+import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import { abortable, abortError } from './abort.ts'
 import { LspConnection } from './connection.ts'
 import type { ConnectionSpawner, ConnectionSpec, ConnectionWriter } from './connection.ts'
@@ -22,8 +23,10 @@ import type { WireServerCapabilities } from './protocol.ts'
 import {
   initializeCapabilities,
   negotiatePositionEncoding,
+  normalizeDiagnosticReport,
   normalizeHover,
   normalizeLocations,
+  normalizePublishDiagnostics,
   requestMethod,
   supportsOperation,
   supportsTransientOpen,
@@ -37,6 +40,110 @@ export interface InstanceSpec extends ConnectionSpec {
   readonly initializationOptions: unknown
   /** Graceful `shutdown`/`exit` budget before escalation (ms). */
   readonly shutdownTimeoutMs: number
+  /** Quiet interval after the latest fresh diagnostics publication before push fallback settles (ms). */
+  readonly diagnosticsSettleMs: number
+}
+
+type DiagnosticsPublication =
+  | { readonly sequence: number; readonly diagnostics: readonly LspDiagnostic[] }
+  | { readonly sequence: number; readonly error: Error }
+
+interface DiagnosticsWaiter {
+  readonly after: number
+  readonly resolve: (sequence: number) => void
+  readonly cleanup: () => void
+}
+
+/**
+ * The one-entry replacement cache for a push-diagnostics wait. A newer accepted publication replaces
+ * the prior one rather than merging with it; a versioned publication for another document generation
+ * is stale and never enters the cache. Unversioned publications are accepted only because the
+ * protocol cannot correlate them more precisely.
+ */
+class PublishDiagnosticsCache {
+  private sequence = 0
+  private latest: DiagnosticsPublication | undefined
+  private readonly waiters = new Set<DiagnosticsWaiter>()
+
+  constructor(
+    private readonly uri: string,
+    private readonly version: number,
+  ) {}
+
+  /** Accept one untrusted notification when it belongs to this document generation. */
+  accept(params: unknown): void {
+    if (params !== null && typeof params === 'object') {
+      const record = params as Record<string, unknown>
+      if (typeof record.uri === 'string' && record.uri !== this.uri) return
+      const version = record.version
+      if (isValidVersion(version) && version !== this.version) return
+    }
+    let publication: DiagnosticsPublication
+    try {
+      const normalized = normalizePublishDiagnostics(params)
+      if (normalized.uri !== this.uri) return
+      if (normalized.version !== undefined && normalized.version !== this.version) return
+      publication = { sequence: ++this.sequence, diagnostics: normalized.diagnostics }
+    } catch (error) {
+      publication = {
+        sequence: ++this.sequence,
+        /* v8 ignore next -- normalizePublishDiagnostics throws LspError; coercion is defensive. */
+        error: error instanceof Error ? error : new Error(String(error)),
+      }
+    }
+    this.latest = publication
+    for (const waiter of [...this.waiters]) {
+      if (waiter.after >= publication.sequence) continue
+      this.waiters.delete(waiter)
+      waiter.cleanup()
+      waiter.resolve(publication.sequence)
+    }
+  }
+
+  /**
+   * Await the next accepted publication after `after`.
+   * @param after - the latest sequence already observed.
+   * @param signal - optional cancellation for the wait.
+   * @returns the newly current sequence number.
+   */
+  waitForNext(after: number, signal?: AbortSignal): Promise<number> {
+    if (signal?.aborted) return Promise.reject(abortError(signal))
+    if (this.latest !== undefined && this.latest.sequence > after) return Promise.resolve(this.latest.sequence)
+    return new Promise<number>((resolve, reject) => {
+      const waiter: DiagnosticsWaiter = {
+        after,
+        resolve,
+        cleanup: () => {
+          signal?.removeEventListener('abort', onAbort)
+        },
+      }
+      const onAbort = (): void => {
+        this.waiters.delete(waiter)
+        waiter.cleanup()
+        reject(abortError(signal as AbortSignal))
+      }
+      this.waiters.add(waiter)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
+  /**
+   * Read the current replacement diagnostics after `waitForNext` publishes a sequence.
+   * @returns the latest complete diagnostic set.
+   * @throws the malformed-publication failure when the current publication was invalid.
+   */
+  currentDiagnostics(): readonly LspDiagnostic[] {
+    const latest = this.latest
+    /* v8 ignore next -- callers reach here only after waitForNext publishes `latest`; defensive. */
+    if (latest === undefined) throw new Error('diagnostics publication cache is empty')
+    if ('error' in latest) throw latest.error
+    return latest.diagnostics
+  }
+}
+
+/** Whether a raw publishDiagnostics version is structurally valid enough to freshness-check. */
+function isValidVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
 
 /**
@@ -54,6 +161,10 @@ export class LspInstance {
   private processClosed = false
   /** The server's negotiated capabilities once `initialize` succeeds; a failed handshake rejects every query. */
   private readonly ready: Promise<WireServerCapabilities>
+  /** Last didOpen generation per document URI, monotonic even across close/reopen. */
+  private readonly documentVersions = new Map<string, number>()
+  /** The active push-diagnostics replacement cache, when a diagnostics query is waiting. */
+  private diagnosticsPublications: PublishDiagnosticsCache | undefined
 
   /**
    * @param spec - the launch, initialize, and teardown parameters.
@@ -61,7 +172,13 @@ export class LspInstance {
    * @param writer - optional connection writer used by transport conformance tests.
    */
   constructor(private readonly spec: InstanceSpec, spawner: ConnectionSpawner, writer?: ConnectionWriter) {
-    this.connection = new LspConnection(spec, spawner, (method, params) => this.answerServerRequest(method, params), writer)
+    this.connection = new LspConnection(
+      spec,
+      spawner,
+      (method, params) => this.answerServerRequest(method, params),
+      writer,
+      (method, params) => { this.answerServerNotification(method, params) },
+    )
     this.ready = this.initialize()
     // A handshake rejection must not surface as an unhandled rejection before the first query awaits
     // it; queries attach the real handler.
@@ -142,7 +259,9 @@ export class LspInstance {
       }
       throw error
     }
-    if (!supportsOperation(capabilities, request.operation)) {
+    // Push diagnostics have no server capability bit: when pull diagnostics are absent, the host
+    // falls back to a fresh publishDiagnostics wait instead of rejecting the operation.
+    if (request.operation !== 'diagnostics' && !supportsOperation(capabilities, request.operation)) {
       throw new LspError(`server does not support ${request.operation}`, 'LSP_UNSUPPORTED_OPERATION')
     }
     if (!supportsTransientOpen(capabilities.textDocumentSync)) {
@@ -150,13 +269,20 @@ export class LspInstance {
     }
 
     const uri = source.fileUrl
+    const version = this.nextDocumentVersion(uri)
+    const usePullDiagnostics = request.operation === 'diagnostics' && supportsOperation(capabilities, 'diagnostics')
+    const publications = request.operation === 'diagnostics' && !usePullDiagnostics
+      ? new PublishDiagnosticsCache(uri, version)
+      : undefined
     let opened = false
     try {
       /* v8 ignore next -- guards an abort landing between the ready wait and didOpen; not deterministically reproducible. */
       if (signal?.aborted) throw abortError(signal)
+      // Arm before didOpen so a fast publication cannot race listener installation.
+      this.diagnosticsPublications = publications
       try {
         await abortable(this.connection.notify('textDocument/didOpen', {
-          textDocument: { uri, languageId: request.languageId, version: 1, text: source.text },
+          textDocument: { uri, languageId: request.languageId, version, text: source.text },
         }), signal)
       } catch (error) {
         // A canceled backpressured write or failed stdin leaves the protocol stream unusable before
@@ -165,9 +291,14 @@ export class LspInstance {
         throw error
       }
       opened = true
-      const payload = await this.sendRequest(request.operation, uri, request.position, signal)
-      return this.normalize(request.operation, payload)
+      if (publications !== undefined) {
+        const diagnostics = await this.collectPublishedDiagnostics(publications, signal)
+        return { kind: 'diagnostics', uri, diagnostics, resolvedWorkspaceUri: this.spec.workspaceUri }
+      }
+      const payload = await this.sendRequest(request, uri, signal)
+      return this.normalize(request.operation, payload, uri)
     } finally {
+      this.diagnosticsPublications = undefined
       // A disposed or closed instance (e.g. an aborted request whose server ignored
       // `$/cancelRequest`) is already tearing down; sending didClose would race that teardown and let
       // the next queued query's document lifecycle overlap the still-active request.
@@ -183,21 +314,54 @@ export class LspInstance {
     }
   }
 
+  /** Allocate the next per-document open generation; edits and reopen generations both invalidate older pushes. */
+  private nextDocumentVersion(uri: string): number {
+    const version = (this.documentVersions.get(uri) ?? 0) + 1
+    this.documentVersions.set(uri, version)
+    return version
+  }
+
+  /**
+   * Wait for a fresh push publication, then for a quiet interval in which no newer replacement
+   * arrives. This captures servers that publish syntax/project/semantic sets as successive complete
+   * replacements without merging partial entries or treating a quiet timer as an error.
+   */
+  private async collectPublishedDiagnostics(
+    publications: PublishDiagnosticsCache,
+    signal?: AbortSignal,
+  ): Promise<readonly LspDiagnostic[]> {
+    let sequence = await publications.waitForNext(0, signal)
+    for (;;) {
+      const quiet = deadline(signal, this.spec.diagnosticsSettleMs, 'LSP_DIAGNOSTICS_SETTLE')
+      try {
+        sequence = await publications.waitForNext(sequence, quiet.signal)
+      } catch (error) {
+        if (timeoutOf(quiet.signal, 'LSP_DIAGNOSTICS_SETTLE') !== undefined) {
+          return publications.currentDiagnostics()
+        }
+        throw error
+      } finally {
+        quiet[Symbol.dispose]()
+      }
+    }
+  }
+
   private async sendRequest(
-    operation: LspOperation,
+    request: LspProviderQuery,
     uri: string,
-    position: LspProviderQuery['position'],
     signal?: AbortSignal,
   ): Promise<unknown> {
     const params = {
       textDocument: { uri },
-      position: { line: position.line, character: position.character },
+      ...(request.operation === 'diagnostics'
+        ? {}
+        : { position: { line: request.position.line, character: request.position.character } }),
       // findReferences always includes declarations: the caller gets no flag and impact analysis
       // never omits the defining site.
-      ...(operation === 'findReferences' ? { context: { includeDeclaration: true } } : {}),
+      ...(request.operation === 'findReferences' ? { context: { includeDeclaration: true } } : {}),
     }
     const requestId = this.connection.peekNextId()
-    const send = this.connection.request(requestMethod(operation), params)
+    const send = this.connection.request(requestMethod(request.operation), params)
     if (signal === undefined) return send
     return this.raceAbort(send, requestId, signal)
   }
@@ -234,13 +398,26 @@ export class LspInstance {
     }
   }
 
-  private normalize(operation: LspOperation, payload: unknown): LspQueryResult {
+  private normalize(operation: LspOperation, payload: unknown, uri: string): LspQueryResult {
     if (operation === 'hover') {
       return { kind: 'hover', hover: normalizeHover(payload) }
+    }
+    if (operation === 'diagnostics') {
+      return {
+        kind: 'diagnostics',
+        uri,
+        diagnostics: normalizeDiagnosticReport(payload),
+        resolvedWorkspaceUri: this.spec.workspaceUri,
+      }
     }
     // The filesystem provider owns URI syntax for the execution platform, which may differ from the
     // harness host. Preserve that coordinate through rendering instead of reparsing `spec.cwd` there.
     return { kind: 'locations', locations: normalizeLocations(payload), resolvedWorkspaceUri: this.spec.workspaceUri }
+  }
+
+  /** Route server→client notifications; only publishDiagnostics has a consumer in this host. */
+  private answerServerNotification(method: string, params: unknown): void {
+    if (method === 'textDocument/publishDiagnostics') this.diagnosticsPublications?.accept(params)
   }
 
   private answerServerRequest(method: string, params: unknown): Promise<unknown> {
@@ -345,5 +522,7 @@ const CLIENT_CAPABILITIES = {
     definition: { linkSupport: true },
     implementation: { linkSupport: true },
     references: {},
+    diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
+    publishDiagnostics: { versionSupport: true },
   },
 } as const

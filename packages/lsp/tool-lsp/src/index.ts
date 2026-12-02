@@ -19,8 +19,10 @@ import type {} from '@deepseek-ai/dsh-lsp'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import {
+  DEFAULT_MAX_DIAGNOSTICS,
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,
+  formatDiagnostics,
   formatHover,
   formatLocations,
   LSP_OPERATIONS,
@@ -29,8 +31,10 @@ import {
 } from './render.ts'
 
 export {
+  DEFAULT_MAX_DIAGNOSTICS,
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,
+  formatDiagnostics,
   formatHover,
   formatLocations,
   LSP_OPERATIONS,
@@ -50,12 +54,14 @@ export const DEFAULT_LSP_TOOL_TIMEOUT_MS = 60_000
 
 /** The stable system-prompt guidance positioning LSP as a precision aid. */
 export const LSP_PROMPT_TEXT =
-  'Use search/read for ordinary navigation. Use lsp when textual matches are ambiguous or before a change requires precise definitions, implementations, or references. Positions are one-based line and character (UTF-16) at the cursor; an off-symbol position may return no results. findReferences always includes the declaration.'
+  'Use search/read for ordinary navigation. Use lsp when textual matches are ambiguous or before a change requires precise definitions, implementations, references, or file diagnostics. Positions are one-based line and character (UTF-16) at the cursor for navigation operations; diagnostics is file-level and omits them. An off-symbol position may return no results. findReferences always includes the declaration.'
 
 /** Plugin configuration: result caps and the timeout budget. */
 export interface Config {
   /** Largest number of rendered locations before an omission marker (default 100). */
   maxLocations?: number
+  /** Largest number of rendered diagnostics before an omission marker (default 100). */
+  maxDiagnostics?: number
   /** Largest complete rendered result in characters, including truncation metadata (default 16000). */
   maxResultChars?: number
   /** Tool-call timeout budget in ms (default 60000). */
@@ -64,6 +70,7 @@ export interface Config {
 
 export const Config: z<Config> = z.object({
   maxLocations: z.number().default(DEFAULT_MAX_LOCATIONS),
+  maxDiagnostics: z.number().default(DEFAULT_MAX_DIAGNOSTICS),
   maxResultChars: z.number().default(DEFAULT_MAX_RESULT_CHARS),
   timeoutMs: z.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_LSP_TOOL_TIMEOUT_MS),
 })
@@ -96,6 +103,7 @@ const LSP_RANGE_OUTPUT_SCHEMA = {
 export function apply(ctx: Context, config: Config): void {
   const resolved = config as ResolvedConfig
   assertPositiveInteger('maxLocations', resolved.maxLocations)
+  assertPositiveInteger('maxDiagnostics', resolved.maxDiagnostics)
   assertPositiveInteger('maxResultChars', resolved.maxResultChars)
   assertTimer('timeoutMs', resolved.timeoutMs)
 
@@ -109,17 +117,17 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'lsp',
     description:
-      'Query a language server for precise code navigation. operation is one of goToDefinition, findReferences, goToImplementation, hover. line and character are one-based UTF-16 cursor coordinates. findReferences includes the declaration.',
+      'Query a language server for precise code navigation or file diagnostics. operation is one of goToDefinition, findReferences, goToImplementation, hover, diagnostics. line and character are one-based UTF-16 cursor coordinates required for cursor-position operations and omitted for diagnostics. findReferences includes the declaration.',
     parameters: {
       operation: {
         type: 'string',
         required: true,
         enum: [...LSP_OPERATIONS],
-        description: 'goToDefinition, findReferences, goToImplementation, or hover.',
+        description: 'goToDefinition, findReferences, goToImplementation, hover, or diagnostics.',
       },
       file_path: { type: 'string', required: true, description: 'The source file to query, relative to the workspace or absolute.' },
-      line: { type: 'number', required: true, description: 'One-based line of the cursor.' },
-      character: { type: 'number', required: true, description: 'One-based UTF-16 column of the cursor.' },
+      line: { type: 'number', description: 'One-based line of the cursor; required except for diagnostics.' },
+      character: { type: 'number', description: 'One-based UTF-16 column of the cursor; required except for diagnostics.' },
     },
     output: {
       schema: {
@@ -165,6 +173,30 @@ export function apply(ctx: Context, config: Config): void {
               },
             },
           },
+          {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              kind: { type: 'string', required: true, const: 'diagnostics' },
+              uri: { type: 'string', required: true },
+              diagnostics: {
+                type: 'array',
+                required: true,
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    range: { ...LSP_RANGE_OUTPUT_SCHEMA, required: true },
+                    severity: { type: 'string', required: true, enum: ['error', 'warning', 'information', 'hint'] },
+                    message: { type: 'string', required: true },
+                    source: { type: 'string' },
+                    code: { oneOf: [{ type: 'integer' }, { type: 'string' }] },
+                  },
+                },
+              },
+              resolvedWorkspaceUri: { type: 'string', required: true },
+            },
+          },
         ],
       },
       render: (_args, value) => {
@@ -173,6 +205,8 @@ export function apply(ctx: Context, config: Config): void {
             return [{ type: 'text', text: formatLocations(value.locations, value.resolvedWorkspaceUri, resolved.maxLocations, resolved.maxResultChars) }]
           case 'hover':
             return [{ type: 'text', text: formatHover(value.hover, resolved.maxResultChars) }]
+          case 'diagnostics':
+            return [{ type: 'text', text: formatDiagnostics(value.diagnostics, value.uri, value.resolvedWorkspaceUri, resolved.maxDiagnostics, resolved.maxResultChars) }]
           /* v8 ignore next -- exhaustive over the output schema's closed union; unreachable. */
           default:
             return assertNever(value, 'tool-lsp output')
@@ -186,12 +220,10 @@ export function apply(ctx: Context, config: Config): void {
       if (workspaceRoot === undefined) {
         throw new LspError('the lsp tool requires a session workspace cwd', 'LSP_WORKSPACE_REQUIRED')
       }
-      const result = await ctx.lsp.query({
-        operation: input.operation,
-        filePath: input.filePath,
-        position: input.position,
-        workspaceRoot,
-      }, exec.signal)
+      const request = input.operation === 'diagnostics'
+        ? { operation: 'diagnostics' as const, filePath: input.filePath, workspaceRoot }
+        : { operation: input.operation, filePath: input.filePath, position: input.position, workspaceRoot }
+      const result = await ctx.lsp.query(request, exec.signal)
       switch (result.kind) {
         case 'locations':
           return {
@@ -212,15 +244,31 @@ export function apply(ctx: Context, config: Config): void {
               ? null
               : {
                 contents: result.hover.contents,
-                ...result.hover.range === undefined
+                ...(result.hover.range === undefined
                   ? {}
                   : {
                     range: {
                       start: { line: result.hover.range.start.line, character: result.hover.range.start.character },
                       end: { line: result.hover.range.end.line, character: result.hover.range.end.character },
                     },
-                  },
+                  }),
               },
+          }
+        case 'diagnostics':
+          return {
+            kind: 'diagnostics' as const,
+            uri: result.uri,
+            diagnostics: result.diagnostics.map(diagnostic => ({
+              range: {
+                start: { line: diagnostic.range.start.line, character: diagnostic.range.start.character },
+                end: { line: diagnostic.range.end.line, character: diagnostic.range.end.character },
+              },
+              severity: diagnostic.severity,
+              message: diagnostic.message,
+              ...(diagnostic.source === undefined ? {} : { source: diagnostic.source }),
+              ...(diagnostic.code === undefined ? {} : { code: diagnostic.code }),
+            })),
+            resolvedWorkspaceUri: result.resolvedWorkspaceUri,
           }
         /* v8 ignore next -- exhaustive over the closed LspQueryResult union; unreachable. */
         default:

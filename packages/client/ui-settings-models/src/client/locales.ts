@@ -360,6 +360,13 @@ export const zh: { [Key in keyof typeof en]: string } = {
   onboardingSave: '保存并继续',
   onboardingSaving: '保存中…',
   keyRequired: '请输入 API 密钥后继续。',
+  vegaAccount: 'API VEGA',
+  keyPlaceholderSaved: '留空使用已保存的凭据',
+  reorderModel: '调整模型顺序',
+  reorderModelHelp: '拖动调整顺序，或使用上下方向键。',
+  keySaved: '使用已保存的 API 密钥。',
+  keyReplacePending: '保存以替换已保存的 API 密钥。',
+  keyRemovePendingEnvironment: '保存以清除已保存的 API 密钥，将使用环境认证（{hint}）。',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -536,6 +543,13 @@ export const ja = {
   'onboardingSave': '保存して続ける',
   'onboardingSaving': '保存中…',
   'keyRequired': '続けるにはAPIキーを入力してください。',
+  'vegaAccount': 'API VEGA',
+  'keyPlaceholderSaved': '空欄のままにすると保存済みの認証情報を使用します',
+  'reorderModel': 'モデルを並べ替える',
+  'reorderModelHelp': 'ドラッグして並べ替えるか、上下の矢印キーを使用してください。',
+  'keySaved': '保存済みのAPIキーを使用します。',
+  'keyReplacePending': '適用すると保存済みのAPIキーが置き換えられます。',
+  'keyRemovePendingEnvironment': '適用すると保存済みのAPIキーが削除されます。環境変数の認証が使用されます ({hint})。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -712,6 +726,13 @@ export const es = {
   onboardingSave: 'Guardar y continuar',
   onboardingSaving: 'Guardando…',
   keyRequired: 'Ingrese una clave API para continuar.',
+  vegaAccount: 'API VEGA',
+  keyPlaceholderSaved: 'Déjelo en blanco para usar las credenciales guardadas',
+  reorderModel: 'Reordenar modelo',
+  reorderModelHelp: 'Arrastre para reordenar, o use las teclas de flecha arriba y abajo.',
+  keySaved: 'Use la clave API guardada existente.',
+  keyReplacePending: 'Aplique para reemplazar la clave API guardada.',
+  keyRemovePendingEnvironment: 'Aplique para borrar la clave API guardada. Se usará la autenticación del entorno ({hint}).',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -888,6 +909,13 @@ export const fr = {
   onboardingSave: 'Enregistrer et continuer',
   onboardingSaving: 'Sauvegarde…',
   keyRequired: 'Entrez une clé API pour continuer.',
+  vegaAccount: 'API VEGA',
+  keyPlaceholderSaved: 'Laissez vide pour utiliser les identifiants enregistrés',
+  reorderModel: 'Réorganiser le modèle',
+  reorderModelHelp: 'Faites glisser pour réorganiser, ou utilisez les touches fléchées haut et bas.',
+  keySaved: 'Utilisez la clé API enregistrée existante.',
+  keyReplacePending: 'Appliquez pour remplacer la clé API enregistrée.',
+  keyRemovePendingEnvironment: 'Appliquez pour effacer la clé API enregistrée. L’authentification de l’environnement sera utilisée ({hint}).',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1064,6 +1092,13 @@ export const de = {
   onboardingSave: 'Speichern und fortfahren',
   onboardingSaving: 'Speichern…',
   keyRequired: 'Geben Sie einen API-Schlüssel ein, um fortzufahren.',
+  vegaAccount: 'API VEGA',
+  keyPlaceholderSaved: 'Lassen Sie das Feld leer, um die gespeicherten Anmeldedaten zu verwenden',
+  reorderModel: 'Modellreihenfolge ändern',
+  reorderModelHelp: 'Ziehen Sie, um die Reihenfolge zu ändern, oder verwenden Sie die Pfeiltasten nach oben und unten.',
+  keySaved: 'Verwenden Sie den vorhandenen gespeicherten API-Schlüssel.',
+  keyReplacePending: 'Anwenden, um den gespeicherten API-Schlüssel zu ersetzen.',
+  keyRemovePendingEnvironment: 'Anwenden, um den gespeicherten API-Schlüssel zu löschen. Die Umgebungsauthentifizierung wird verwendet ({hint}).',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1423,4 +1458,11 @@ export const pt = {
   onboardingSave: 'Salvar e continuar',
   onboardingSaving: 'Salvando…',
   keyRequired: 'Insira uma chave de API para continuar.',
+  vegaAccount: 'API VEGA',
+  keyPlaceholderSaved: 'Deixe em branco para usar as credenciais salvas',
+  reorderModel: 'Reordenar modelo',
+  reorderModelHelp: 'Arraste para reordenar ou use as teclas de seta para cima e para baixo.',
+  keySaved: 'Use a chave de API salva existente.',
+  keyReplacePending: 'Aplique para substituir a chave de API salva.',
+  keyRemovePendingEnvironment: 'Aplique para limpar a chave de API salva. A autenticação do ambiente será usada ({hint}).',
 } satisfies Record<keyof typeof en, string>

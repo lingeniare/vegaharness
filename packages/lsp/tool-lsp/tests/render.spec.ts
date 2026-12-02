@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 import {
+  DEFAULT_MAX_DIAGNOSTICS,
   DEFAULT_MAX_LOCATIONS,
   DEFAULT_MAX_RESULT_CHARS,
+  formatDiagnostics,
   formatHover,
   formatLocations,
   LSP_OPERATIONS,
@@ -11,7 +13,7 @@ import {
   presentLspCall,
   renderUri,
 } from '@deepseek-ai/dsh-tool-lsp'
-import type { LspLocation } from '@deepseek-ai/dsh-lsp'
+import type { LspDiagnostic, LspLocation } from '@deepseek-ai/dsh-lsp'
 
 const WS = resolve('/home/u/proj')
 const WS_URI = pathToFileURL(WS).href
@@ -21,12 +23,23 @@ function loc(uri: string, line: number, character = 0): LspLocation {
 }
 
 describe('parseLspArgs', () => {
-  it('accepts the four operations and converts one-based to zero-based', () => {
-    for (const operation of LSP_OPERATIONS) {
+  it('accepts the cursor operations and converts one-based to zero-based', () => {
+    for (const operation of LSP_OPERATIONS.filter(operation => operation !== 'diagnostics')) {
       const input = parseLspArgs({ operation, file_path: 'a.ts', line: 3, character: 5 })
       expect(input.operation).toBe(operation)
-      expect(input.position).toEqual({ line: 2, character: 4 })
+      expect('position' in input ? input.position : undefined).toEqual({ line: 2, character: 4 })
     }
+  })
+
+  it('accepts diagnostics without coordinates and rejects coordinates for it', () => {
+    expect(parseLspArgs({ operation: 'diagnostics', file_path: 'a.ts' })).toEqual({ operation: 'diagnostics', filePath: 'a.ts' })
+    expect(() => parseLspArgs({ operation: 'diagnostics', file_path: 'a.ts', line: 1, character: 1 }))
+      .toThrow(expect.objectContaining({ name: 'ToolArgsError', code: 'INVALID_ARGS', message: expect.stringMatching(/line and character are valid only/) as string }))
+  })
+
+  it('requires coordinates for cursor operations', () => {
+    expect(() => parseLspArgs({ operation: 'hover', file_path: 'a.ts' }))
+      .toThrow(expect.objectContaining({ name: 'ToolArgsError', code: 'INVALID_ARGS', message: expect.stringMatching(/line and character are required/) as string }))
   })
 
   it('rejects an unknown operation', () => {
@@ -160,6 +173,50 @@ describe('formatHover', () => {
   })
 })
 
+describe('formatDiagnostics', () => {
+  function diagnostic(severity: LspDiagnostic['severity'], message: string, line = 0): LspDiagnostic {
+    return {
+      range: { start: { line, character: 0 }, end: { line, character: 1 } },
+      severity,
+      message,
+    }
+  }
+
+  it('renders a no-result line for an empty list', () => {
+    expect(formatDiagnostics([], pathToFileURL(join(WS, 'a.ts')).href, WS_URI, DEFAULT_MAX_DIAGNOSTICS, DEFAULT_MAX_RESULT_CHARS)).toBe('No diagnostics.')
+  })
+
+  it('groups diagnostics by severity with one-based coordinates and source/code details', () => {
+    const uri = pathToFileURL(join(WS, 'a.ts')).href
+    const diagnostics: LspDiagnostic[] = [
+      { ...diagnostic('information', 'note', 2) },
+      { ...diagnostic('error', 'wrong type'), source: 'typescript', code: 2339 },
+      diagnostic('warning', 'unused', 1),
+    ]
+    expect(formatDiagnostics(diagnostics, uri, WS_URI, DEFAULT_MAX_DIAGNOSTICS, DEFAULT_MAX_RESULT_CHARS)).toBe([
+      'Errors (1):',
+      'a.ts:1:1: [typescript 2339] wrong type',
+      'Warnings (1):',
+      'a.ts:2:1: unused',
+      'Information (1):',
+      'a.ts:3:1: note',
+    ].join('\n'))
+  })
+
+  it('caps diagnostics by count after severity ordering and bounds the complete text', () => {
+    const uri = pathToFileURL(join(WS, 'a.ts')).href
+    const diagnostics = [diagnostic('information', 'note'), diagnostic('error', 'bad'), diagnostic('warning', 'warn')]
+    const text = formatDiagnostics(diagnostics, uri, WS_URI, 2, DEFAULT_MAX_RESULT_CHARS)
+    expect(text).toContain('bad')
+    expect(text).toContain('warn')
+    expect(text).not.toContain('note\n')
+    expect(text).toContain('1 more diagnostic omitted (limit 2).')
+    const bounded = formatDiagnostics([diagnostic('error', 'x'.repeat(100))], uri, WS_URI, 1, 70)
+    expect(bounded).toHaveLength(70)
+    expect(bounded).toContain('diagnostics truncated')
+  })
+})
+
 describe('presentLspCall', () => {
   it('is a generic search card with an operation/cursor title and a line location', () => {
     expect(presentLspCall({ operation: 'findReferences', file_path: 'a.ts', line: 3, character: 7 })).toEqual({
@@ -167,6 +224,15 @@ describe('presentLspCall', () => {
       kind: 'search',
       title: 'LSP findReferences a.ts:3:7',
       locations: [{ path: 'a.ts', line: 3 }],
+    })
+  })
+
+  it('is a generic search card without invented coordinates for diagnostics', () => {
+    expect(presentLspCall({ operation: 'diagnostics', file_path: 'a.ts' })).toEqual({
+      card: 'generic',
+      kind: 'search',
+      title: 'LSP diagnostics a.ts',
+      locations: [{ path: 'a.ts' }],
     })
   })
 })

@@ -66,6 +66,33 @@ describe('TurnUsagePanel', () => {
     expect(view.queryByText('Cached input')).toBeNull()
     expect(view.queryByText('Cache write')).toBeNull()
     expect(view.queryByText(/reasoning/)).toBeNull()
+    expect(view.queryByText('Cost')).toBeNull()
+  })
+
+  it('shows cent-precision cost in the pill and the dialog when reported', () => {
+    const usage: TurnTokenUsage = {
+      uncachedInputTokens: 5_060,
+      outputTokens: 5_800,
+      totalTokens: 15_800,
+      costTotalUsd: 0.0421,
+    }
+    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+
+    expect(view.getByRole('button').textContent).toBe('Usage 15.8K tok · $0.04')
+    fireEvent.click(view.getByRole('button'))
+    const details = view.getByRole('dialog').querySelector('[data-turn-usage-details]') as HTMLElement
+    expect(details.textContent).toContain('Cost$0.04')
+  })
+
+  it('keeps sub-cent costs meaningful with significant-digit precision', () => {
+    const usage: TurnTokenUsage = {
+      uncachedInputTokens: 120,
+      outputTokens: 30,
+      totalTokens: 150,
+      costTotalUsd: 0.0042,
+    }
+    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    expect(view.getByRole('button').textContent).toBe('Usage 150 tok · $0.0042')
   })
 
   it('keeps a partial cache hit below 100 in the dialog and closes on Escape or outside pointerdown', () => {

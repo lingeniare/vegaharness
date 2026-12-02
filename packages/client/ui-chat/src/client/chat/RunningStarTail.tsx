@@ -1,5 +1,5 @@
 /** Animated star mask and static SVG fallback for the running Chat status. */
-import { BrandMark } from '@deepseek-ai/dsh-client-ui-primitives'
+import { BrandMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './ChatView.module.css'
 
 /**

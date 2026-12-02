@@ -193,6 +193,20 @@ export interface TokenUsage {
   cacheReadTokens?: number
   cacheWriteTokens?: number
   reasoningTokens?: number
+  /**
+   * Provider-reported cost of the call in USD, when the provider returns it
+   * (OpenRouter always reports `usage.cost`; pi-ai computes it at the model's
+   * catalog price). Absent when the provider does not report cost — partial
+   * coverage hides cost in aggregate displays rather than mixing currencies or
+   * estimating.
+   */
+  cost?: {
+    readonly input: number
+    readonly output: number
+    readonly cacheRead: number
+    readonly cacheWrite: number
+    readonly total: number
+  }
 }
 
 /**
