@@ -14,7 +14,6 @@ export const en = {
   'panels.more': 'More',
   'panels.unpinTooltip': 'Unpin from left sidebar',
   'panels.unpin': 'Unpin {name} from sidebar',
-  'version.copied': 'Version copied',
 } satisfies Record<string, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -28,5 +27,4 @@ export const ru = {
   'panels.more': 'Ещё',
   'panels.unpinTooltip': 'Открепить от левой боковой панели',
   'panels.unpin': 'Открепить {name} от боковой панели',
-  'version.copied': 'Версия скопирована',
 } satisfies Record<keyof typeof en, string>

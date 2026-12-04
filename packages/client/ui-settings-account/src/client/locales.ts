@@ -35,6 +35,8 @@ export const en = {
   quotaTopUp: 'Top up',
   bonusNoticeTitle: 'Bonus credited',
   deviceCode: 'Enter this code to finish signing in',
+  deviceInstructions: 'Open the link and enter the code to finish signing in.',
+  visitLink: 'Open link', copyCode: 'Copy', copiedCode: 'Code copied',
 } as const
 /** Account locale keys. */
 export type AccountKey = keyof typeof en
@@ -73,4 +75,6 @@ export const ru = {
   quotaTopUp: 'Пополнить',
   bonusNoticeTitle: 'Бонус начислен',
   deviceCode: 'Введите этот код, чтобы завершить вход',
+  deviceInstructions: 'Откройте ссылку и введите код, чтобы завершить вход.',
+  visitLink: 'Перейти', copyCode: 'Копировать', copiedCode: 'Код скопирован',
 } satisfies Record<keyof typeof en, string>

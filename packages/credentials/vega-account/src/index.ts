@@ -213,18 +213,25 @@ export class VegaAccount extends DeepSeekAccount {
   }
 
   /** VEGA exposes no notification feed; the outcome is an empty projection. */
-  override getNotifications(_client: AccountClientMetadata): Promise<AccountNotificationBatch | null> {
+  // Gateway source dispatch uses the inherited Remote contract's parameter names.
+  override getNotifications(client: AccountClientMetadata): Promise<AccountNotificationBatch | null> {
+    void client
     return Promise.resolve(null)
   }
 
   /** VEGA exposes no notification feed; there is no content to read. */
-  override getNotificationContent(_id: AccountNotificationId, _client: AccountClientMetadata): Promise<AccountNotification | null> {
+  override getNotificationContent(id: AccountNotificationId, client: AccountClientMetadata): Promise<AccountNotification | null> {
+    void id
+    void client
     return Promise.resolve(null)
   }
 
   /** VEGA exposes no notification feed; nothing can be acknowledged. */
-  override reportNotificationEvent(_id: AccountNotificationId, _event: AccountNotificationEvent,
-    _client: AccountClientMetadata): Promise<boolean> {
+  override reportNotificationEvent(id: AccountNotificationId, event: AccountNotificationEvent,
+    client: AccountClientMetadata): Promise<boolean> {
+    void id
+    void event
+    void client
     return Promise.resolve(false)
   }
 
@@ -350,7 +357,9 @@ export class VegaAccount extends DeepSeekAccount {
     return result.data.token
   }
 
-  override async startSignIn(client: AccountClientMetadata, _callbackOrigin: string, _loginSource: 'web' | 'desktop'): Promise<AccountView> {
+  override async startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop'): Promise<AccountView> {
+    void callbackOrigin
+    void loginSource
     if (this.removal !== undefined) await this.removal
     if (this.disposed) throw new VegaAuthError('protocol')
     if (this.signInAttempt !== undefined && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(this.signInAttempt.view.phase)) {
@@ -386,9 +395,9 @@ export class VegaAccount extends DeepSeekAccount {
     return this.getState()
   }
 
-  override async cancelSignIn(id: SignInAttemptId): Promise<AccountView> {
+  override async cancelSignIn(attemptId: SignInAttemptId): Promise<AccountView> {
     const attempt = this.signInAttempt
-    if (attempt?.view.id === id) {
+    if (attempt?.view.id === attemptId) {
       if (attempt.view.phase !== 'committing') {
         attempt.controller.abort()
         this.ctx.authorization.cancel(KEY)

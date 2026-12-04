@@ -34,7 +34,7 @@ afterEach(cleanup)
 const t: ModelsSectionInjected['t'] = key => en[key]
 const OPENAI_TARGET = { provider: 'openai', displayName: 'openai' }
 const openaiCopy = (template: string): string => providerCopy(template, OPENAI_TARGET)
-const DEEPSEEK_TARGET = { provider: 'deepseek-official', displayName: 'DeepSeek' }
+const DEEPSEEK_TARGET = { provider: 'deepseek-test', displayName: 'DeepSeek' }
 const deepSeekCopy = (template: string): string => providerCopy(template, DEEPSEEK_TARGET)
 
 /** One model row's fold button (1-based, as the labels read). */
@@ -226,11 +226,11 @@ function scriptedFace(overrides: {
   const face = {
     llm: {
       listProviders: vi.fn((): ReturnType<PageContext['remote']['llm']['listProviders']> => Promise.resolve(remoteOk([
-        { id: 'deepseek-official', name: 'DeepSeek' },
+        { id: 'deepseek-test', name: 'DeepSeek' },
         { id: 'openai', name: 'openai' },
       ]))),
       listConfigurableProviders: vi.fn(() => Promise.resolve(remoteOk([
-        { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], active: true },
+        { provider: 'deepseek-test', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], active: true },
         {
           provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'], active: true,
           defaultBaseURL: 'https://api.openai.com/v1', baseURLEnv: ['FIXTURE_ENDPOINT'], nativeAuth: { env: ['OPENAI_API_KEY'], oauth: false },
@@ -436,6 +436,19 @@ const TEAM_TARGET = { provider: 'team-gateway', displayName: 'Team Gateway' }
 const BUNDLE_TARGET = { provider: 'bundle-gateway', displayName: 'Bundle Gateway' }
 
 describe('ModelsSection', () => {
+  it('hides the built-in DeepSeek provider while keeping the add action and other providers', async () => {
+    const scripted = scriptedFace()
+    const directory = await scripted.face.llm.listConfigurableProviders()
+    scripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk(directory.value.map(entry =>
+      entry.provider === 'deepseek-test' ? { ...entry, provider: 'deepseek-official' } : entry,
+    )))
+    const { controller } = await mountFace(scripted)
+    expect(controller.store.getSnapshot().rows.some(row => row.entry.provider === 'deepseek-official')).toBe(true)
+    expect(screen.queryByText('DeepSeek')).toBeNull()
+    expect(screen.getByRole('button', { name: en.add })).toBeTruthy()
+    expect(screen.getByRole('button', { name: openaiCopy(en.editProvider) })).toBeTruthy()
+  })
+
   it('lays out a pi-ai provider row as a pi-ai route with the config it runs with, and offers no removal', async () => {
     const { controller, mutate } = await mountFace(await withProviderRows())
     const rows = new Map(controller.store.getSnapshot().rows.map(row => [row.entry.provider, row]))
@@ -798,10 +811,10 @@ describe('ModelsSection', () => {
     const scripted = scriptedFace()
     const failure = 'The provider configuration needs repair'
     scripted.face.llm.listProviders.mockResolvedValue(remoteOk([
-      { id: 'deepseek-official', name: 'DeepSeek' },
+      { id: 'deepseek-test', name: 'DeepSeek' },
     ]))
     scripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk([
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], error: failure },
+      { provider: 'deepseek-test', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], error: failure },
     ]))
     scripted.face.credentials.describe.mockResolvedValue(remoteOk({
       DEEPSEEK_API_KEY: { configured: false, writable: true },
@@ -818,7 +831,7 @@ describe('ModelsSection', () => {
     const { renderSlot } = await mountFace(await withProviderRows())
     const cards = cardSeatCalls(renderSlot)
     expect(cards).toContainEqual(['openai', true, true, 'llm-pi-ai'])
-    expect(cards).toContainEqual(['deepseek-official', true, false, 'llm-deepseek'])
+    expect(cards).toContainEqual(['deepseek-test', true, false, 'llm-deepseek'])
     // A pi-ai provider row is a namespace of its own, and its card goes to the same registrant as a dict route's.
     expect(cards).toContainEqual(['team-gateway', true, false, 'llm-pi-ai'])
     // The footer seat renders once below the rows and the add controls.
@@ -829,7 +842,7 @@ describe('ModelsSection', () => {
 
   it('dispatches the provider-card seat inside the first-run setup card', async () => {
     const { renderSlot } = await mountFirstRun()
-    expect(cardSeatCalls(renderSlot)).toContainEqual(['deepseek-official', true, false, 'llm-deepseek'])
+    expect(cardSeatCalls(renderSlot)).toContainEqual(['deepseek-test', true, false, 'llm-deepseek'])
   })
 
   it('dispatches the provider-card seat on the add-provider draft with its dormant row', async () => {
@@ -859,7 +872,7 @@ describe('ModelsSection', () => {
     const { renderSlot, face, controller } = await mountSection()
     fireEvent.click(screen.getByRole('button', { name: en.add }))
     const directory = [
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], active: true },
+      { provider: 'deepseek-test', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], active: true },
       { provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'], active: true },
     ].map(({ active: _active, ...entry }) => entry)
     const answer = Promise.withResolvers<ReturnType<typeof remoteOk<typeof directory>>>()
@@ -981,9 +994,9 @@ describe('ModelsSection', () => {
   })
 
   it('uses one stable provider identity in action copy', () => {
-    const target = { provider: 'deepseek-official', displayName: 'DeepSeek' }
-    expect(providerTargetLabel(target)).toBe('DeepSeek (deepseek-official)')
-    expect(providerCopy(en.deleteTitle, target)).toBe('Delete DeepSeek (deepseek-official)?')
+    const target = { provider: 'deepseek-test', displayName: 'DeepSeek' }
+    expect(providerTargetLabel(target)).toBe('DeepSeek (deepseek-test)')
+    expect(providerCopy(en.deleteTitle, target)).toBe('Delete DeepSeek (deepseek-test)?')
     expect(providerTargetLabel(OPENAI_TARGET)).toBe('openai')
   })
 
@@ -1011,10 +1024,10 @@ describe('ModelsSection', () => {
     // mirror, so the reload shows as a directory read rather than a describe.
     await waitFor(() => { expect(face.llm.listProviders.mock.calls.length).toBeGreaterThan(1) })
     expect((await screen.findByRole('status')).textContent).toBe(
-      providerCopy(en.savedProvider, { provider: 'deepseek-official', displayName: 'DeepSeek' }),
+      providerCopy(en.savedProvider, { provider: 'deepseek-test', displayName: 'DeepSeek' }),
     )
     fireEvent.click(screen.getByText(en.add))
-    expect(screen.queryByText(providerCopy(en.savedProvider, { provider: 'deepseek-official', displayName: 'DeepSeek' }))).toBeNull()
+    expect(screen.queryByText(providerCopy(en.savedProvider, { provider: 'deepseek-test', displayName: 'DeepSeek' }))).toBeNull()
   })
 
   it('reuses the provider editor as a required credential-only onboarding form', async () => {
@@ -1028,7 +1041,7 @@ describe('ModelsSection', () => {
     const { ProviderEditor } = await import('../src/client/ProviderEditor.tsx')
 
     render(<ProviderEditor
-      provider="deepseek-official"
+      provider="deepseek-test"
       displayName="DeepSeek"
       hideTitle
       namespace={wireNamespaces()[0]!}
@@ -1169,7 +1182,7 @@ describe('ModelsSection', () => {
     })
     const { ProviderEditor } = await import('../src/client/ProviderEditor.tsx')
     render(<ProviderEditor
-      provider="deepseek-official"
+      provider="deepseek-test"
       displayName="DeepSeek"
       namespace={namespace}
       schema={settingsSchema}
@@ -1448,7 +1461,7 @@ describe('ModelsSection', () => {
     }
     const { ProviderEditor } = await import('../src/client/ProviderEditor.tsx')
     render(<ProviderEditor
-      provider="deepseek-official"
+      provider="deepseek-test"
       displayName="DeepSeek"
       namespace={overridden}
       schema={settingsSchema}
@@ -1684,7 +1697,7 @@ describe('ModelsSection', () => {
     }
     const { ProviderEditor } = await import('../src/client/ProviderEditor.tsx')
     render(<ProviderEditor
-      provider="deepseek-official"
+      provider="deepseek-test"
       displayName="DeepSeek"
       namespace={bare}
       schema={settingsSchema}
@@ -2044,21 +2057,21 @@ describe('ModelsSection', () => {
     const { mutate } = await mountSection()
     const row = screen.getByRole('button', { name: deepSeekCopy(en.editProvider) }).closest('li')!
     expect(row.className).not.toContain('rowCardOpen')
-    expect(within(row).queryByText('deepseek-official')).toBeNull()
+    expect(within(row).queryByText('deepseek-test')).toBeNull()
 
     fireEvent.click(within(row).getByRole('button', { name: deepSeekCopy(en.editProvider) }))
     // The row head names the card and the route id its settings are stored
     // under, so the editor adds no title of its own and the row no second Edit.
     expect(row.className).toContain('rowCardOpen')
     expect(within(row).getAllByText('DeepSeek')).toHaveLength(1)
-    expect(within(row).getByText('deepseek-official').className).toContain('editorRoute')
+    expect(within(row).getByText('deepseek-test').className).toContain('editorRoute')
     expect(within(row).getByLabelText(en.keyInput)).toBeTruthy()
     expect(within(row).queryByRole('button', { name: deepSeekCopy(en.editProvider) })).toBeNull()
 
     fireEvent.click(within(row).getByText(en.cancel))
     expect(screen.queryByLabelText(en.keyInput)).toBeNull()
     expect(row.className).not.toContain('rowCardOpen')
-    expect(within(row).queryByText('deepseek-official')).toBeNull()
+    expect(within(row).queryByText('deepseek-test')).toBeNull()
     expect(within(row).getByRole('button', { name: deepSeekCopy(en.editProvider) })).toBeTruthy()
     expect(mutate).not.toHaveBeenCalled()
   })
@@ -2203,7 +2216,7 @@ describe('ModelsSection', () => {
   it('opens on the custom mode when every catalog provider is already configured', async () => {
     const scripted = scriptedFace()
     scripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk([
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
+      { provider: 'deepseek-test', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
       { provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'] },
     ]))
     await mountFace(scripted)
@@ -2256,7 +2269,7 @@ describe('ModelsSection', () => {
   it('picks a catalog target when the catalog becomes addable after the card opened', async () => {
     const scripted = scriptedFace()
     const exhausted = [
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
+      { provider: 'deepseek-test', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
       { provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'] },
     ]
     scripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk(exhausted))

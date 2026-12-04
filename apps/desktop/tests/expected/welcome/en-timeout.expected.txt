@@ -1,6 +1,6 @@
 VEGA Harness
-VEGA Harness
+VEGA HARNESS
 Sign in timed out
 Sign in again
-Add API Key
+Skip
 Sign in again to continue

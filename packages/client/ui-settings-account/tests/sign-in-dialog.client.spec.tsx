@@ -36,7 +36,7 @@ it.each([en, ru])('requires a user action after timeout', async (copy) => {
   expect(props.start).toHaveBeenCalledOnce()
 })
 it.each([en, ru])('shows waiting actions and cancels before dismissing', async (copy) => {
-  const props = mount({ id, phase: 'waiting-browser', authorizeUrl: 'https://platform.deepseek.com/dsh/authorize?state=example' }, copy)
+  const props = mount({ id, phase: 'waiting-browser', authorizeUrl: 'https://platform.deepseek.com/dsh/authorize?state=example', userCode: 'ABCD-EFGH' }, copy)
   expect(screen.getByRole('button', { name: copy.waiting }).hasAttribute('disabled')).toBe(true)
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-waiting-${copy === en ? 'en' : 'ru'}.txt`)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.cancel })) })
@@ -211,4 +211,36 @@ it('does not reuse network advice for a subsequent start failure', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
   expect(screen.getByText(en.failed)).toBeTruthy()
   expect(screen.queryByText(en.noResponse)).toBeNull()
+})
+
+it('opens and copies the sign-in link and copies the device code independently', async () => {
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  const writeText = vi.fn(async () => {})
+  try {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    mount({ id, phase: 'waiting-browser', authorizeUrl: 'https://api.vega.chat/device?user_code=ABCD', userCode: 'ABCD-EFGH' })
+    const link = screen.getByRole('link', { name: en.visitLink })
+    expect(link.getAttribute('href')).toBe('https://api.vega.chat/device?user_code=ABCD&theme=dark')
+    expect(link.getAttribute('target')).toBe('_blank')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.copyLink })) })
+    expect(writeText).toHaveBeenLastCalledWith('https://api.vega.chat/device?user_code=ABCD&theme=dark')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.copyCode })) })
+    expect(writeText).toHaveBeenLastCalledWith('ABCD-EFGH')
+    expect(screen.getByRole('status').textContent).toBe(en.copiedCode)
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
+it('shows the code even when the sign-in link is unavailable', () => {
+  mount({ id, phase: 'waiting-browser', userCode: 'ABCD-EFGH' })
+  expect(screen.getByText('ABCD-EFGH')).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.copyCode })).toBeTruthy()
+})
+
+it.each(['failed', 'expired'] as const)('offers only retry after %s', (phase) => {
+  mount({ id, phase })
+  expect(screen.queryByRole('button', { name: en.addApiKey })).toBeNull()
+  expect(screen.getByRole('button', { name: en.retry })).toBeTruthy()
 })

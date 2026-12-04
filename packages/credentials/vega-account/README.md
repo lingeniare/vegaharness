@@ -45,7 +45,7 @@ No model request prefix changes.
 <a id="known-limitations-and-deferred-work"></a>
 
 - VEGA has no embeddable authorized pages, so billing and usage navigation always leaves the app.
-- Device-flow unit coverage uses loopback mocks; live verification requires a real VEGA account.
+- Automated device-flow coverage uses mock endpoints; live verification requires a real VEGA account.
 
 <a id="dev-note"></a>
 ### Dev Note

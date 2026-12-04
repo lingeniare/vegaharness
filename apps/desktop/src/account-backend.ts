@@ -24,6 +24,7 @@ export function accountView(value: unknown): AccountView {
   if (attempt !== null && (typeof attempt !== 'object' || !('id' in attempt) || typeof attempt.id !== 'string'
     || !('phase' in attempt) || !['initializing', 'waiting-browser', 'exchanging', 'committing', 'succeeded', 'cancelled', 'expired', 'failed'].includes(String(attempt.phase))
     || ('authorizeUrl' in attempt && typeof attempt.authorizeUrl !== 'string')
+    || ('userCode' in attempt && typeof attempt.userCode !== 'string')
     || ('expiresAt' in attempt && (typeof attempt.expiresAt !== 'number' || !Number.isFinite(attempt.expiresAt)))
     || ('errorCode' in attempt && !['no-response', 'network', 'protocol', 'expired', 'storage'].includes(String(attempt.errorCode))))) {
     throw new Error('desktop account: invalid attempt')
@@ -38,6 +39,7 @@ export function accountView(value: unknown): AccountView {
     attempt: parsed.attempt === null ? null : {
       id: parsed.attempt.id, phase: parsed.attempt.phase,
       ...parsed.attempt.authorizeUrl === undefined ? {} : { authorizeUrl: parsed.attempt.authorizeUrl },
+      ...parsed.attempt.userCode === undefined ? {} : { userCode: parsed.attempt.userCode },
       ...parsed.attempt.expiresAt === undefined ? {} : { expiresAt: parsed.attempt.expiresAt },
       ...parsed.attempt.errorCode === undefined ? {} : { errorCode: parsed.attempt.errorCode },
     },

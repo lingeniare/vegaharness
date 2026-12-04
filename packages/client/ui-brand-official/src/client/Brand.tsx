@@ -1,4 +1,4 @@
-import { BrandMark, BrandWordmark } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { BrandMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SidebarBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 
 /**
@@ -8,12 +8,4 @@ import type { SidebarBrandMarkOwnerProps } from '@deepseek-ai/dsh-client-ui-side
  */
 export function OfficialBrandMark({ size }: SidebarBrandMarkOwnerProps) {
   return <BrandMark size={size} />
-}
-
-/**
- * Render the official name artwork without its independently slotted mark.
- * @returns the official name wordmark.
- */
-export function OfficialBrandName() {
-  return <BrandWordmark includeMark={false} />
 }

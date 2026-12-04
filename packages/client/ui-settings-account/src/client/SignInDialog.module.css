@@ -6,13 +6,21 @@
 @media (hover: hover) {
   .close:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
-.actions { box-sizing: border-box; display: flex; justify-content: flex-end; align-items: center; width: 100%; padding: 0 24px; gap: 8px; }
+.actions { box-sizing: border-box; display: flex; justify-content: center; align-items: center; width: 100%; padding: 0 24px; gap: 8px; }
 .primaryButton, .secondaryButton { box-sizing: border-box; min-width: 72px; height: 36px; border-radius: var(--dsw-radius-md); font-size: 14px; line-height: 22px; }
 .primaryButton { padding: 0 16px; font-weight: 500; }
 .secondaryButton { padding: 0 14px; --dsh-button-outline-color: var(--dsw-alias-border-l2); }
 .description { margin: 0; padding: 0 24px; font-size: 14px; line-height: 22px; color: var(--dsw-alias-label-primary); }
-.link { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
-.userCode { display: inline-block; margin-left: 8px; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }
+.fields { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 24px 0; min-width: 0; }
+.linkField, .codeField { box-sizing: border-box; display: flex; align-items: center; min-width: 0; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); }
+.linkField { width: 100%; padding: 4px; gap: 4px; }
+.linkText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 8px; font-size: 13px; color: var(--dsw-alias-label-primary); user-select: text; }
+.codeField { position: relative; max-width: 100%; padding: 4px 4px 4px 36px; }
+.codeText { min-width: 0; overflow-wrap: anywhere; text-align: center; font-size: 16px; font-weight: 500; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }
+.iconAction { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 7px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; }
+.iconAction:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.iconAction:focus-visible { outline: 2px solid var(--dsw-alias-label-primary); outline-offset: 1px; }
+.copyStatus { min-height: 18px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .spinner { flex: none; animation: spin 1s linear infinite; }
 .primaryButton:has(.spinner) { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }

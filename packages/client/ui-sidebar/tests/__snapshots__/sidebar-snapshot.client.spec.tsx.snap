@@ -137,24 +137,6 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           class="brandIdentity"
         >
           <span
-            class="brandMark"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.mark"
-              style="display: contents;"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="88e6879c"
-                fill="none"
-                height="24"
-                viewBox="0 0 760 760"
-                width="24"
-              />
-            </div>
-          </span>
-          <span
             class="brandName"
           >
             <div
@@ -165,7 +147,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
               <span
                 class="fallbackBrandName"
               >
-                VEGA Harness
+                VEGA
               </span>
             </div>
           </span>
@@ -427,24 +409,6 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
           class="brandIdentity"
         >
           <span
-            class="brandMark"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.mark"
-              style="display: contents;"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="88e6879c"
-                fill="none"
-                height="24"
-                viewBox="0 0 760 760"
-                width="24"
-              />
-            </div>
-          </span>
-          <span
             class="brandName"
           >
             <div
@@ -455,7 +419,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
               <span
                 class="fallbackBrandName"
               >
-                VEGA Harness
+                VEGA
               </span>
             </div>
           </span>
@@ -585,24 +549,6 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           class="brandIdentity"
         >
           <span
-            class="brandMark"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.mark"
-              style="display: contents;"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="88e6879c"
-                fill="none"
-                height="24"
-                viewBox="0 0 760 760"
-                width="24"
-              />
-            </div>
-          </span>
-          <span
             class="brandName"
           >
             <div
@@ -613,7 +559,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
               <span
                 class="fallbackBrandName"
               >
-                VEGA Harness
+                ВЕГА
               </span>
             </div>
           </span>

@@ -14,7 +14,7 @@ body {
   --dsw-alias-border-l2: #0000001a;
   --dsw-alias-border-l4: #00000029;
   --dsw-alias-label-caption: #adb2b8;
-  --welcome-tint: var(--dsw-desktop-window-tint);
+  --welcome-tint: #ffffff;
   --ds-transition-duration: 0.2s;
   --ds-transition-duration-slow: 0.3s;
   --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
@@ -24,6 +24,7 @@ body {
 
 @media (prefers-color-scheme: dark) {
   body {
+    --welcome-tint: #252525;
     --dsw-alias-label-primary: #f9fafb;
     --dsw-alias-label-secondary: #cfd3d6;
     --dsw-alias-label-tertiary: #adb2b8;
@@ -100,6 +101,10 @@ body {
   height: 40px;
   user-select: none;
   -webkit-user-drag: none;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
 }
 
 .tagline {

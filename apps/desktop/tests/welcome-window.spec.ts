@@ -10,6 +10,7 @@ const electron = vi.hoisted(() => ({
 }))
 vi.mock('electron', () => ({
   app: { getAppPath: () => electron.root },
+  nativeTheme: { shouldUseDarkColors: false },
   BrowserWindow: vi.fn(function (options: unknown) { return electron.create(options) }),
   ipcMain: {
     handle: (name: string, handler: (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>) => {
@@ -73,6 +74,11 @@ describe('desktop welcome window', () => {
       expect(options.vibrancy).toBeUndefined()
       expect(options.backgroundMaterial).toBeUndefined()
     }
+  })
+
+  it('uses contrasting Windows caption controls in each theme', () => {
+    expect(welcomeWindowOptions('win32', resolveDesktopLocale('en'), true).titleBarOverlay).toMatchObject({ symbolColor: '#F9FAFB' })
+    expect(welcomeWindowOptions('win32', resolveDesktopLocale('en'), false).titleBarOverlay).toMatchObject({ symbolColor: '#0F1115' })
   })
 
   it('waits for its local document and blocks renderer navigation', async () => {

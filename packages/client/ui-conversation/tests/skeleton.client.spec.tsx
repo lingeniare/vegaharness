@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GlobalStandardProps, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createContext, useContext, type ReactNode } from 'react'
@@ -189,6 +189,7 @@ function mount(
   const useSessionStatus = bindSnapshotSelector(
     createSnapshotStore<SessionStatusSnapshot>(new Map()),
   )
+  const standardHooks = { ...responsiveHooks(), ...themeHooks() }
   const store = createConversationStore().create()
   store.actions.setDraft('ordinary draft')
   const { wiring, sink } = fakeWiring()
@@ -250,6 +251,7 @@ function mount(
           useSessions={props.useSessions}
           usePanelInfo={props.usePanelInfo}
           useContextMenu={contextMenuHook()} useResource={useResource}
+          {...standardHooks}
           useSessionStatus={useSessionStatus}
           useSessionRetainInfo={() => undefined}
           useWorkspaces={props.useWorkspaces}
@@ -276,11 +278,13 @@ function mount(
           useConversation={useConversation}
           useConversationViews={useConversationViews}
           useInspectCall={selector => selector(undefined)}
+          useInspectRequest={selector => selector(undefined)}
           useChat={useChat}
           useTrajectory={useTrajectory}
           useSessions={props.useSessions}
           usePanelInfo={props.usePanelInfo}
           useContextMenu={contextMenuHook()} useResource={useResource}
+          {...standardHooks}
           useSessionStatus={useSessionStatus}
           useSessionRetainInfo={() => undefined}
           useWorkspaces={props.useWorkspaces}
@@ -305,6 +309,7 @@ function mount(
           sessionId={SID}
           SessionProvider={({ children }) => children}
           useContextMenu={contextMenuHook()} useResource={useResource}
+          {...standardHooks}
           useSession={useSession}
           useConversation={useConversation}
           useSessions={props.useSessions}
@@ -374,6 +379,7 @@ function mount(
       usePanelInfo: selector => selector({ activePanelId: null }),
       useContextMenu: contextMenuHook(),
       useResource,
+      ...standardHooks,
       useSessionStatus,
       useSessionRetainInfo: () => undefined,
       useWorkspaces: bindSnapshotSelector(workspaces),
@@ -409,6 +415,7 @@ function mount(
     useSessionRetainInfo: () => undefined,
     useContextMenu: contextMenuHook(),
     useResource,
+    ...standardHooks,
     useWorkspaces: bindSnapshotSelector(workspaces),
     ...allowAllAccess,
     useProjection: (() => undefined),
@@ -447,11 +454,16 @@ describe('Hero chrome', () => {
     expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
   })
 
-  it('shows an owner headline instead of the default headline and preview badge', () => {
+  it('shows the localized product name without a preview badge', () => {
+    const view = render(<HeroShell t={makeTranslate(ru, commonRu)} renderSlot={(() => null) as never} />)
+    expect(view.getByText('ВЕГА')).toBeTruthy()
+    expect(view.queryByText('Предварительный просмотр')).toBeNull()
+  })
+
+  it('shows an owner headline instead of the default headline', () => {
     const view = render(<HeroShell t={makeTranslate(ru, commonRu)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
-    expect(view.queryByText('Into the Unknown')).toBeNull()
-    expect(view.queryByText('Preview')).toBeNull()
+    expect(view.queryByText('ВЕГА')).toBeNull()
   })
 })
 

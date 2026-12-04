@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import type {} from '@deepseek-ai/dsh-plan-mode'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import {
-  assertFixtureInventory, compareOrRefreshGolden,
+  assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
@@ -22,6 +22,7 @@ import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './suppor
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/plan-narrow-viewport', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
 const LAYOUT_EXPECTED = fileURLToPath(new URL('./expected/plan-narrow-viewport/layout.expected.md', import.meta.url))
+const BRAND_EXPECTED = fileURLToPath(new URL('./expected/plan-narrow-viewport/brand.expected.md', import.meta.url))
 const MODE = webSnapshotMode()
 
 /** The reported viewport: 800×720, where the composer card is 448px wide at 0.0.1. */
@@ -133,6 +134,13 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
   afterAll(async () => {
     await browser?.close()
     await scaffold?.close()
+  })
+
+  it('shows the VEGA name on the blank home', async () => {
+    const headline = page.locator('[data-testid="hero-mark"] >> xpath=..')
+    await headline.getByText('VEGA', { exact: true }).waitFor()
+    const brand = await captureStableAria(page, '[data-testid="hero-mark"] >> xpath=..', scaffold.workspaceCwd)
+    await compareOrRefreshGolden(BRAND_EXPECTED, brand, MODE)
   })
 
   it('keeps controls clickable and collapses model text only when the row needs space', async () => {
