@@ -96,7 +96,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   const cache = createModelListingCache(ctx, name, PROVIDER, {
     settings: () => settings(),
-    credential: url => account.credential(url).then(credential => credential === undefined ? {} : { authorization: `Bearer ${credential.token}` }),
+    credential: url => account.credential(url).then(credential => credential === undefined ? undefined : { authorization: `Bearer ${credential.token}` }),
     load: (url, headers, signal) => requestVegaListing(url, headers, signal),
   })
 
@@ -135,7 +135,7 @@ export function apply(ctx: Context, config: Config): void {
     account,
     baseURL,
     anonymize: () => resolved.anonymize.get(),
-    catalogView: signal => cache.view(settings(), signal).then(() => undefined),
+    catalogView: signal => cache.view(settings(), signal, 'required').then(() => undefined),
     auth: { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) },
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(

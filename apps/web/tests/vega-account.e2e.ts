@@ -26,12 +26,14 @@ async function accountRpc(target: WebScaffold, method: string, args: Record<stri
   return result.value
 }
 
-it('boots a clean Web profile and signs in through the VEGA device flow', async () => {
+it('signs in through the VEGA device flow and recovers the Web model catalog after a failed load', async () => {
   vi.stubEnv('VEGA_API_KEY', '')
   vi.stubEnv('DEEPSEEK_API_KEY', '')
   onTestFinished(() => { vi.unstubAllEnvs() })
   const tokenResponse = Promise.withResolvers<undefined>()
   const calls: string[] = []
+  const listingCredentials: (string | undefined)[] = []
+  let listingAvailable = false
   const completions: { authorization: string | undefined; body: string }[] = []
   const server = createServer((req, res) => {
     const path = req.url ?? ''
@@ -47,7 +49,9 @@ it('boots a clean Web profile and signs in through the VEGA device flow', async 
     } else if (path === '/api/v1/account') {
       reply({ id: 'fixture', name: 'VEGA User', balance: 5 })
     } else if (path === '/api/v1/models') {
-      reply({ data: [{ id: 'deepseek/deepseek-v4.1-flash', name: 'VEGA Flash' }] })
+      listingCredentials.push(req.headers.authorization)
+      if (listingAvailable) reply({ data: [{ id: 'deepseek/deepseek-v4.1-flash', name: 'VEGA Flash' }] })
+      else res.writeHead(503).end()
     } else if (path === '/api/v1/chat/completions') {
       let body = ''
       req.setEncoding('utf8')
@@ -98,6 +102,8 @@ it('boots a clean Web profile and signs in through the VEGA device flow', async 
   try {
     const client = { version: '0.2.5', locale: 'en', timezoneOffsetSeconds: 0 }
     expect(await accountRpc(scaffold, 'getState', {})).toMatchObject({ status: 'signed-out' })
+    await expect(scaffold.ctx.llm.listModels(provider)).resolves.toEqual([])
+    expect(listingCredentials).toEqual([])
     await accountRpc(scaffold, 'startSignIn', { client, callbackOrigin: scaffold.baseUrl, loginSource: 'desktop' })
     await vi.waitFor(async () => {
       expect(await accountRpc(scaffold, 'getState', {})).toMatchObject({
@@ -111,6 +117,16 @@ it('boots a clean Web profile and signs in through the VEGA device flow', async 
     expect(calls).toContain('/api/auth/device/code')
     expect(calls).toContain('/api/auth/device/token')
     expect(calls).toContain('/api/v1/keys/vegaharness')
+    await expect(scaffold.ctx.sessionController.modelCatalog()).resolves.toMatchObject({
+      failures: expect.arrayContaining([{ id: provider, name: 'API VEGA', accountManaged: true,
+        message: 'vega model listing failed with HTTP 503' }]),
+    })
+    listingAvailable = true
+    const catalog = await scaffold.ctx.sessionController.modelCatalog()
+    expect(catalog.failures.find(failure => failure.id === provider)).toBeUndefined()
+    expect(catalog.groups.find(group => group.id === provider)?.models).toMatchObject([{ id: model, name: 'VEGA Flash' }])
+    expect(listingCredentials.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(listingCredentials)).toEqual(new Set(['Bearer sk-apivega-test']))
     await expect(scaffold.ctx.llm.resolveModelInfo(provider, model)).resolves.toMatchObject({ name: 'VEGA Flash' })
     const assembler = new BlockAssembler()
     for await (const chunk of scaffold.ctx.llm.stream({ provider, model, messages: [createUserMessage({

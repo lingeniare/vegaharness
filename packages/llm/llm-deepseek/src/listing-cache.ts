@@ -33,8 +33,10 @@ export interface ListingView {
   readonly listing: ModelListing | undefined
 }
 
+type LoadFailure = { readonly error: unknown }
+
 /** Wait for `task` unless `signal` aborts first; the task keeps running. */
-async function abandonable(task: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+async function abandonable(task: Promise<LoadFailure | undefined>, signal: AbortSignal | undefined): Promise<LoadFailure | undefined> {
   if (signal === undefined) return task
   const abandoned = Promise.withResolvers<never>()
   const abandon = (): void => { abandoned.reject(signal.reason) }
@@ -52,13 +54,13 @@ export class ModelListingCache {
   private listing: ModelListing | undefined
   /** Settle time of the latest load in this scope; `undefined` before the first one settles. */
   private settledAt: number | undefined
-  private inflight: Promise<void> | undefined
+  private inflight: Promise<LoadFailure | undefined> | undefined
   private request: AbortController | undefined
   private generation = 0
   private failing = false
   private closed = false
   private timer: ReturnType<typeof setTimeout> | undefined
-  private readonly pending = new Set<Promise<void>>()
+  private readonly pending = new Set<Promise<unknown>>()
 
   /** @param dependencies - credential, transport, clock, and diagnostic callbacks. */
   constructor(private readonly dependencies: ListingCacheDependencies) {}
@@ -78,9 +80,10 @@ export class ModelListingCache {
    * automatic refresh uses the latest route settings; failures retain the last successful listing, including badges.
    * @param settings - endpoint and timing of the caller's configuration generation.
    * @param signal - abandons this wait only; the shared load continues.
+   * @param discovery - `'required'` retries and reports failures on access until an authenticated scope has loaded successfully.
    * @returns the view after any first load of the scope settles.
    */
-  async view(settings: ListingSettings, signal?: AbortSignal): Promise<ListingView> {
+  async view(settings: ListingSettings, signal?: AbortSignal, discovery?: 'required'): Promise<ListingView> {
     const headers = await this.dependencies.credential(settings.url)
     signal?.throwIfAborted()
     if (this.closed) return this.current()
@@ -89,8 +92,15 @@ export class ModelListingCache {
       : `${settings.url}\n${createHash('sha256').update(serializeAuthHeaders(headers)).digest('hex')}`
     if (scope !== this.scope) this.rescope(scope)
     if (headers !== undefined) {
-      if (this.settledAt === undefined) await abandonable(this.start(settings, headers), signal)
-      else if (this.dependencies.now() - this.settledAt >= settings.maxAgeMs) void this.start(settings, headers)
+      const required = discovery === 'required' && this.listing === undefined
+      if (this.settledAt === undefined || required) {
+        const load = this.start(settings, headers, required)
+        const generation = this.generation
+        const failure = await abandonable(load, signal)
+        if (required && failure !== undefined && generation === this.generation) throw failure.error
+      } else if (this.dependencies.now() - this.settledAt >= settings.maxAgeMs) {
+        void this.start(settings, headers)
+      }
     }
     return this.current()
   }
@@ -123,7 +133,8 @@ export class ModelListingCache {
     this.generation += 1
   }
 
-  private start(settings: ListingSettings, headers: Readonly<Record<string, string>>): Promise<void> {
+  private start(settings: ListingSettings, headers: Readonly<Record<string, string>>,
+    required = false): Promise<LoadFailure | undefined> {
     if (this.inflight !== undefined) return this.inflight
     clearTimeout(this.timer)
     this.generation += 1
@@ -140,14 +151,18 @@ export class ModelListingCache {
         this.failing = false
         this.dependencies.info(`model listing from ${settings.url} loaded ${listing.entries.length} model(s), skipped ${listing.skipped} row(s)`)
         if (changed) this.notify()
+        return undefined
       }, (error: unknown) => {
         if (generation !== this.generation) return
         if (!this.failing) {
-          const fallback = this.listing === undefined ? 'using the bundled catalog' : 'keeping the previous catalog'
+          const fallback = this.listing === undefined
+            ? required ? 'no listing cached' : 'using the bundled catalog'
+            : 'keeping the previous catalog'
           this.dependencies.warn(`model listing from ${settings.url} failed (${String(error)}); ${fallback}`)
         }
         this.settledAt = this.dependencies.now()
         this.failing = true
+        return { error }
       })
       .finally(() => {
         limit[Symbol.dispose]()

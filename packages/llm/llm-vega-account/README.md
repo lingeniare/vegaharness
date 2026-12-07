@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-With `dsh-llm-vega-account`, the harness talks to VEGA (`api.vega.chat/api/v1`, an OpenRouter-compatible proxy) over the shared pi-ai transport. The route registers as `api-vega` with `accountManaged: true`, so settings pages show a signed-in account row without Edit/Delete controls and the catalog orders it first. The managed key resolves per request through `ctx.deepseekAccount`; a rejected key returns to the sign-in flow. Where no account service is mounted — headless and CI compositions — or the account is signed out, the key falls back to the `VEGA_API_KEY` then `DEEPSEEK_API_KEY` credential references (environment, `.env`, or the managed credential store). Models come from a live `GET /models` listing — an empty whitelist removes the provider from pickers — and the listing's disclosed price rates reach the session's usage cost records. Requests carry `X-Vega-Session` attribution and optional `X-Vega-Anonymize` when the PII shield is enabled. Defaults: `1_000_000` context, `128_000` max output when the listing omits sizes.
+`dsh-llm-vega-account` connects the harness to `api.vega.chat/api/v1` over the OpenRouter-compatible pi-ai transport. The account-managed `api-vega` route appears first in the model catalog and has no Edit or Delete controls. Authenticated `GET /models` supplies the account whitelist and the price rates used in session cost records.
 
 ## Table of Contents
 
@@ -21,6 +21,8 @@ With `dsh-llm-vega-account`, the harness talks to VEGA (`api.vega.chat/api/v1`, 
 ## Use this package
 
 Mount the provider alongside the VEGA account service; the route activates as soon as sign-in commits a managed key.
+
+When the server omits model capacities, the route defaults to a 1,000,000-token context window and 128,000 output tokens.
 
 ### Minimal configuration
 
@@ -53,6 +55,7 @@ An unchanged assembled prefix is eligible for VEGA cache reuse; the provider add
 <a id="known-limitations-and-deferred-work"></a>
 
 - An empty server whitelist removes the provider from every picker.
+- Model discovery requires a resolved VEGA credential. If the first listing request fails, the picker reports the discovery error and **Retry** makes a fresh request. After a successful load, background refresh failures keep the last catalog for the same credential.
 - Live listing and key validation need a real VEGA account; unit coverage exercises the transport seams rather than the remote API.
 
 <a id="dev-note"></a>

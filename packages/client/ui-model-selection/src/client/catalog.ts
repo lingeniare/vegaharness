@@ -14,7 +14,7 @@ export interface ModelCatalogState {
 /** Provider routes the product hides from every model picker, matching the Models settings page. */
 const HIDDEN_PROVIDER_GROUPS: ReadonlySet<string> = new Set(['deepseek-official'])
 
-/** Loads at most one model catalog for the current Host generation. */
+/** Shares model catalog requests and retains complete results for the current Host generation. */
 export class ModelCatalogDirectory {
   /** Current shared catalog value and load lifecycle. */
   readonly store: SnapshotStore<ModelCatalogState> = createSnapshotStore({
@@ -44,12 +44,14 @@ export class ModelCatalogDirectory {
   constructor(private readonly ctx: ClientContext) {}
 
   /**
-   * Return the current generation's catalog, sharing its one in-flight load.
+   * Return the current generation's catalog, retrying provider failures and sharing any in-flight load.
    * @returns the loaded global catalog.
    */
   load(): Promise<ModelCatalog> {
     const state = this.store.getSnapshot()
-    if (state.status === 'ready' && state.value !== null) return Promise.resolve(state.value)
+    if (state.status === 'ready' && state.value !== null && state.value.failures.length === 0) {
+      return Promise.resolve(state.value)
+    }
     if (this.inflight !== undefined) return this.inflight
     const generation = this.generation
     this.store.update((draft) => {

@@ -51,6 +51,25 @@ describe('ModelCatalogDirectory', () => {
     })
   })
 
+  it('reloads a catalog with a provider failure and reuses the recovered catalog', async () => {
+    const partial: ModelCatalog = {
+      ...catalog('other model'),
+      failures: [{ id: 'api-vega', name: 'API VEGA', message: 'HTTP 503', accountManaged: true }],
+    }
+    const recovered = catalog('recovered')
+    const models = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: partial })
+      .mockResolvedValueOnce({ ok: true, value: recovered })
+    const subject = directory(models)
+
+    await expect(subject.load()).resolves.toEqual(partial)
+    const retry = subject.load()
+    expect(subject.load()).toBe(retry)
+    await expect(retry).resolves.toEqual(recovered)
+    await expect(subject.load()).resolves.toEqual(recovered)
+    expect(models).toHaveBeenCalledTimes(2)
+  })
+
   it('does not publish a failure from an invalidated generation', async () => {
     const first = Promise.withResolvers<unknown>()
     const second = Promise.withResolvers<unknown>()

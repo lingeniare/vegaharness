@@ -109,7 +109,7 @@ Switching the route can reduce or invalidate provider-side cache reuse for subse
 These limits define the current model surface. They are current package constraints, not a general model-router comparison or a task backlog.
 
 - **Selection requires an existing conversation** — ordinary Sessions and local continuable children support it; one-shot, unknown-mode, and external subagents remain read-only. A child choice requires access to a resumable local child Session.
-- **Directory names are presentation-only** — selection and persistence use provider/model/effort ids; a provider whose catalog or exact-model metadata lookup fails lists as an unselectable failure row until reload.
+- **Directory names are presentation-only** - selection and persistence use provider/model/effort ids. If a provider's catalog or exact-model lookup fails, the picker shows a failure row. Reopening the picker or selecting Retry requests a new catalog.
 - **No arbitrary effort input** — the composer offers only the exact model's adapter-advertised levels; an adapter without reasoning metadata leaves the Effort row absent.
 - **Badges label the composer seat only** — `/model` popup rows, the trigger's accessible name, and its tooltip keep the plain catalog name.
 

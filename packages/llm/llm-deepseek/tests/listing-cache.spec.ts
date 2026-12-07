@@ -47,6 +47,7 @@ function harness(timeoutMs = 60_000, honorsAbort = true) {
   // Every access passes the same configuration generation.
   const catalog = {
     view: (signal?: AbortSignal) => cache.view(settings, signal),
+    requireListing: () => cache.view(settings, undefined, 'required'),
     current: () => cache.current(),
     invalidate: () => { cache.invalidate() },
     dispose: () => cache.dispose(),
@@ -83,6 +84,27 @@ it('bounds the first wait by the request deadline and serves no listing after a 
   await expect(catalog.view()).resolves.toEqual({ authenticated: true, listing: undefined })
   expect(timeoutOf(loads[0]!.signal, LISTING_TIMEOUT)?.timeoutMs).toBe(5)
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('using the bundled catalog'))
+})
+
+it('reports a required discovery failure and retries immediately on the next read', async () => {
+  const { catalog, loads, flush } = harness()
+  const first = catalog.requireListing()
+  const rejected = expect(first).rejects.toThrow('gateway offline')
+  await flush()
+  loads[0]!.settle.reject(new Error('gateway offline'))
+  await rejected
+
+  const retry = catalog.requireListing()
+  const concurrent = catalog.requireListing()
+  await flush()
+  expect(loads).toHaveLength(2)
+  // A successful empty list is a valid answer and uses the regular cache age.
+  loads[1]!.settle.resolve(listing())
+  await expect(Promise.all([retry, concurrent, catalog.requireListing()])).resolves.toEqual(
+    Array.from({ length: 3 }, () => ({ authenticated: true, listing: listing() })),
+  )
+  await catalog.requireListing()
+  expect(loads).toHaveLength(2)
 })
 
 it('abandons only the caller\'s wait when its signal aborts', async () => {

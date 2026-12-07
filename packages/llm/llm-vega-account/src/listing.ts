@@ -11,7 +11,7 @@ function fieldsOf(value: unknown): Fields | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Fields : undefined
 }
 
-/** A declared capacity: `undefined` when absent, `false` when not a positive safe integer. */
+/** A positive safe integer capacity, or `undefined` when absent or invalid. */
 function capacity(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
 }
@@ -101,7 +101,9 @@ export async function requestVegaListing(url: string, headers: Readonly<Record<s
     await response.body?.cancel()
     throw new LlmError(`vega model listing failed with HTTP ${response.status}`, 'DISCOVERY_FAILED')
   }
-  const payload: unknown = await response.json()
+  const payload: unknown = await response.json().catch((error: unknown) => {
+    throw new LlmError('vega model listing response is not valid JSON', 'DISCOVERY_FAILED', { cause: error })
+  })
   const data = fieldsOf(payload)?.data
   if (!Array.isArray(data)) throw new LlmError('vega model listing payload is not a model array', 'DISCOVERY_FAILED')
   const entries: ListingEntry[] = []
