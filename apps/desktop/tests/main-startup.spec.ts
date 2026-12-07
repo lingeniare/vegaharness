@@ -1,5 +1,5 @@
 import { parsePluginOperationRecord } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
-import type { DesktopHostProcess } from '../src/host-process.ts'
+import type { DesktopHostProcessOptions } from '../src/host-process.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -172,14 +172,24 @@ const harness = await vi.hoisted(async () => {
       this.ready.reject(new Error('child stopped'))
       return this.exited.promise
     })
+    readonly onFailure?: ((error: Error) => void) | undefined
+    readonly primaryRuntime?: string | undefined
+    readonly packageManager?: { pnpm: string; nodeBin: string } | undefined
+    readonly onPlatformSession?: DesktopHostProcessOptions['onPlatformSession']
+    readonly onPluginOperation?: DesktopHostProcessOptions['onPluginOperation']
+    readonly environment?: NodeJS.ProcessEnv | undefined
     constructor(
       readonly node: string, readonly runtime: string, readonly profile: string,
-      readonly inspectPort?: number, readonly environment?: NodeJS.ProcessEnv, readonly onFailure?: (error: Error) => void,
-      readonly primaryRuntime?: string,
-      readonly packageManager?: { pnpm: string; nodeBin: string },
-      readonly onPlatformSession?: ConstructorParameters<typeof DesktopHostProcess>[8],
-      readonly onPluginOperation?: ConstructorParameters<typeof DesktopHostProcess>[9],
-    ) { hosts.push(this) }
+      readonly options: DesktopHostProcessOptions = {},
+    ) {
+      this.onFailure = options.onFailure
+      this.primaryRuntime = options.primaryRuntime
+      this.packageManager = options.packageManager
+      this.onPlatformSession = options.onPlatformSession
+      this.onPluginOperation = options.onPluginOperation
+      this.environment = options.environment
+      hosts.push(this)
+    }
   }
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true,

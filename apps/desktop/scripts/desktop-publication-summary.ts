@@ -32,17 +32,36 @@ export async function desktopPublicationSummary(
   uploadWebsite: boolean,
   bucketOverride?: string,
 ): Promise<string> {
-  const origin = new URL(plan.publicUrl).origin
-  const url = (key: string) => plan.provider === 'github'
-    ? `${plan.publicUrl}/download/v${plan.version}/${encodeURIComponent(key)}`
-    : `${origin}/${key.split('/').map(encodeURIComponent).join('/')}`
-  const files = []
-  for (const file of plan.artifacts) {
-    const hash = createHash('sha256')
-    let size = 0
-    const bytes = file.contents === undefined ? createReadStream(file.path) : [Buffer.from(file.contents)]
-    for await (const chunk of bytes) { size += chunk.length; hash.update(chunk) }
-    files.push(row(link(url(file.key), file.filename), `${size} 字节 | ${code(hash.digest('hex'))}`))
+  const first = plans[0]?.plan
+  const environmentName = first?.environment ?? source.preset
+  const target = first?.target ?? source.target
+  const version = first?.version ?? source.version
+  const bucket = (first?.provider === 'generic' ? first.bucket : undefined) ?? bucketOverride ?? ''
+  const targetChannels = plans.map(entry => entry.channel)
+  const files: string[] = []
+  const installers: string[] = []
+  const feeds: string[] = []
+  const percentageRows: string[] = []
+  const installerExtension = target === 'win-x64' ? '.exe' : '.dmg'
+  for (const { channel, plan } of plans) {
+    const origin = new URL(plan.publicUrl).origin
+    const url = (key: string) => plan.provider === 'github'
+      ? `${plan.publicUrl}/download/v${plan.version}/${encodeURIComponent(key)}`
+      : `${origin}/${key.split('/').map(encodeURIComponent).join('/')}`
+    for (const file of plan.artifacts) {
+      const hash = createHash('sha256')
+      let size = 0
+      const bytes = file.contents === undefined ? createReadStream(file.path) : [Buffer.from(file.contents)]
+      for await (const chunk of bytes) { size += chunk.length; hash.update(chunk) }
+      files.push(row(link(url(file.key), file.filename), `${size} 字节 | ${code(hash.digest('hex'))}`))
+      if (!file.channelMetadata && file.filename.endsWith(installerExtension)) installers.push(link(url(file.key)))
+      if (file.channelMetadata) {
+        feeds.push(link(url(file.key)))
+        const metadata = z.object({ stagingPercentage: z.number().optional() }).parse(load(file.contents!))
+        const label = plans.length > 1 ? `更新灰度比例（${channel}）` : '更新灰度比例'
+        percentageRows.push(row(label, metadata.stagingPercentage === undefined ? '全量（未设置）' : `${metadata.stagingPercentage}%`))
+      }
+    }
   }
   const runUrl = `https://github.com/${source.repository}/actions/runs/${source.runId}/attempts/${source.attempt}`
   const environment = environmentName === 'test' ? 'desktop-test' : 'desktop-production'
@@ -79,8 +98,8 @@ export async function desktopPublicationSummary(
     ]), '',
     ...(environmentName === 'test' ? ['**本次只发布 test，不修改 production。**', ''] : []),
     '<details>', '<summary>技术详情与文件清单</summary>', '',
-    plan.provider === 'generic' ? `COS 存储桶：${code(plan.bucket)}` : `GitHub 仓库：${code(`${plan.owner}/${plan.repo}`)}`, '',
-    ...(plan.environment === 'test' ? [
+    first?.provider === 'github' ? `GitHub 仓库：${code(`${first.owner}/${first.repo}`)}` : `COS 存储桶：${code(bucket)}`, '',
+    ...(environmentName === 'test' ? [
       'release ID 取自原打包产物清单。打包时优先使用表单 `test_release_id`；留空则使用机器 `presets/test.env` 中的 `DOWNLOAD_TEST_RELEASE_ID`。发布时不重新选择。', '',
     ] : []),
     `审批摘要 SHA-256：${code(approval)}`, '',

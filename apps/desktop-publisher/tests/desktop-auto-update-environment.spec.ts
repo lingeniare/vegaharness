@@ -113,6 +113,19 @@ describe('desktop auto-update environment', () => {
     expect(() => desktopBuildRecordFilename('linux-x64' as 'mac-arm64')).toThrow(/unsupported target/u)
   })
 
+  it('resolves an explicit nightly channel for target publication', () => {
+    const config = resolveDesktopAutoUpdateConfig({
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_CHANNEL: 'nightly',
+    }, 'darwin', 'arm64')
+    expect(config).toMatchObject({
+      channel: 'nightly', binaryKeyPrefix: 'dsh-desk/bin/mac-arm64/nightly',
+    })
+    expect(desktopUpdateMetadataFilename('1.2.3', 'darwin', 'nightly')).toBe('nightly-mac.yml')
+    expect(() => resolveDesktopAutoUpdateConfig({
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_CHANNEL: 'beta',
+    }, 'darwin', 'arm64')).toThrow(/unsupported update channel/u)
+  })
+
   it('uses Nightly metadata for stable and prerelease Desktop versions', () => {
     expect(desktopUpdateMetadataFilename('1.2.3', 'darwin')).toBe('stable-mac.yml')
     expect(desktopUpdateMetadataFilename('1.2.3-alpha.4', 'darwin')).toBe('stable-mac.yml')

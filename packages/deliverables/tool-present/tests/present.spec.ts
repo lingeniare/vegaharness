@@ -68,7 +68,7 @@ async function setup(config: { maxFiles?: number; maxFileBytes?: number } = {}) 
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root })
-  const fiber = ctx.plugin(Present, { maxFiles: 2, ...config })
+  const fiber = ctx.plugin(Present, { maxFiles: 2, maxFileBytes: 32 * 1024 * 1024, ...config })
   await fiber
   const owner = await agent(ctx, root)
   owner.session.append('turn/start', { turn: 1 })
@@ -216,7 +216,7 @@ describe('present', () => {
 
   it('records once when ancestor and agent scopes both mount present', async () => {
     const { owner, root, execute } = await setup()
-    await owner.ctx.plugin(Present, { maxFiles: 2 })
+    await owner.ctx.plugin(Present, { maxFiles: 2, maxFileBytes: 32 * 1024 * 1024 })
     await writeFile(join(root, 'a'), 'a')
     expect((await execute([{ path: 'a' }])).isError).toBe(false)
     const deliveries = owner.session.snapshotEvents().filter(event => event.type === 'deliverables/presented')
@@ -264,7 +264,11 @@ it('validates deployment limits before registering the tool', async () => {
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionProjectionRegistry)
-  for (const config of [{ maxFiles: 0 }, { maxFiles: 1.5 }, { maxFiles: Number.POSITIVE_INFINITY }]) {
+  for (const config of [
+    { maxFiles: 0, maxFileBytes: 1 },
+    { maxFiles: 1.5, maxFileBytes: 1 },
+    { maxFiles: Number.POSITIVE_INFINITY, maxFileBytes: 1 },
+  ]) {
     expect(() => { Present.apply(ctx, config) }).toThrow('positive integer maxFiles')
   }
 })

@@ -8,7 +8,7 @@ import { en, ru } from '../src/client/locales.ts'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-function mount(step: DesktopOnboardingState['progress']['step'] = 'welcome', balance: 'zero' | 'positive' | 'bonus' | 'failed' | 'loading' = 'positive', status: DesktopOnboardingState['status'] = 'ready', copy: typeof ru = ru, creditFunded = false) {
+function mount(step: DesktopOnboardingState['progress']['step'] = 'welcome', balance: 'zero' | 'positive' | 'bonus' | 'failed' | 'loading' = 'positive', status: DesktopOnboardingState['status'] = 'ready', copy: typeof ru = ru, creditFunded = false, reducedMotion = false, colorScheme: 'light' | 'dark' = 'light') {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const track = vi.fn()
   const complete = vi.fn(async () => true)
@@ -28,7 +28,8 @@ function mount(step: DesktopOnboardingState['progress']['step'] = 'welcome', bal
       progress: { version: 1, step, purpose: null, process: null, completion: null, usage: 'compact', developerTools: false },
     })
     changeStatus = (value) => { setState(current => ({ ...current, status: value })) }
-    return <DesktopOnboarding track={track} locale={copy === ru ? 'ru' : 'en'} state={state} t={key => copy[key]} complete={complete} retry={retry}
+    return <DesktopOnboarding track={track} locale={copy === ru ? 'ru' : 'en'} colorScheme={colorScheme} state={state} t={key => copy[key]} complete={complete} retry={retry}
+      reducedMotion={reducedMotion}
       update={async (change) => {
         setState(current => ({ ...current, status: 'saving' }))
         const saved = await update(change)
@@ -46,6 +47,20 @@ function mount(step: DesktopOnboardingState['progress']['step'] = 'welcome', bal
     back: () => { returnFromPage?.() },
   }
 }
+
+it.each(['light', 'dark'] as const)('renders only the %s artwork for the active palette', (colorScheme) => {
+  mount('welcome', 'positive', 'ready', ru, false, false, colorScheme)
+  const welcome = document.querySelectorAll<HTMLImageElement>('[data-desktop-onboarding] img')
+  expect([...welcome].map(image => image.getAttribute('src'))).toEqual([
+    expect.stringMatching(colorScheme === 'dark' ? /onboarding-welcome-ru-dark/ : /onboarding-welcome-ru\.webp/),
+  ])
+  cleanup()
+  mount('credit', 'positive', 'ready', ru, false, false, colorScheme)
+  const credit = document.querySelectorAll<HTMLImageElement>('[data-desktop-onboarding] img')
+  expect([...credit].map(image => image.getAttribute('src'))).toEqual([
+    expect.stringMatching(colorScheme === 'dark' ? /onboarding-recharge-ru-dark/ : /onboarding-recharge-ru\.webp/),
+  ])
+})
 
 it('keeps welcome mandatory and enters credit only through Start', async () => {
   const operations = mount()
@@ -296,11 +311,10 @@ it('does not render a finished flow', () => {
 it.each(['complete', 'cancel', 'reduced'] as const)('settles the page transition when motion is %s', async (mode) => {
   const animation = Promise.withResolvers<undefined>()
   const animate = vi.fn(() => ({ finished: animation.promise, cancel: vi.fn() }))
-  vi.stubGlobal('matchMedia', () => ({ matches: mode === 'reduced' }))
   const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate')
   Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate })
   try {
-    mount()
+    mount('welcome', 'positive', 'ready', ru, false, mode === 'reduced')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: ru.onboardingStart })) })
     if (mode === 'reduced') expect(animate).not.toHaveBeenCalled()
     else {

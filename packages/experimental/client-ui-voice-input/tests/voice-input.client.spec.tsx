@@ -11,7 +11,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { VoiceInput, type VoiceInputProps } from '../src/client/VoiceInput.tsx'
 import { RecordingError, Recording } from '../src/client/audio.ts'
 import type { SpeechReadiness } from '../src/client/readiness.ts'
-import { ru } from '../src/client/locales.ts'
+import { ru, zh } from '../src/client/locales.ts'
 import { captureFixture } from './audio-fixture.client.ts'
 
 beforeEach(() => { vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1)); vi.stubGlobal('cancelAnimationFrame', vi.fn()) })
@@ -26,8 +26,8 @@ function fixture(recording?: Recording, navigable = true) {
     setDraft: vi.fn(), persistDraft: vi.fn(), addAttachments: vi.fn(() => true), removeAttachment: vi.fn(),
     pruneAttachments: vi.fn(), submit: vi.fn() }
   const readiness = createSnapshotStore<SpeechReadiness>({ connected: true, error: null, catalog: {
-    providers: [{ id, name: 'SenseVoiceSmall', location: 'host-local', languages: ['auto', 'ru', 'en', 'ru'], preparation: { phase: 'ready' } }],
-    selection: { providerId: id, language: 'auto' }, maxAudioBytes: 100, maxDurationSeconds: 120,
+    providers: [{ id, name: 'SenseVoiceSmall', location: 'host-local', languages: ['auto', 'zh', 'en', 'ja'], preparation: { phase: 'ready' } }],
+    selection: { mode: 'explicit', providerId: id, language: 'auto' }, maxAudioBytes: 100, maxDurationSeconds: 120,
   } })
   const transcribe = vi.fn<(request: unknown, signal: AbortSignal) => Promise<RemoteResult<Transcript>>>(
     async () => ({ ok: true, value: transcript }))
@@ -36,7 +36,8 @@ function fixture(recording?: Recording, navigable = true) {
     selectMicrophone: vi.fn(), useMicrophoneDevice: bindSnapshotSelector(createSnapshotStore({ id: '', label: '' })),
     useSpeechReadiness: bindSnapshotSelector(readiness), createRecording: () => recording ?? capture,
     usePluginNavigation: bindSnapshotSelector(createSnapshotStore(navigable)),
-    t: makeTranslate(ru, commonRu) }
+    useAccountSignIn: bindSnapshotSelector(createSnapshotStore(false)), signIn: vi.fn(),
+    t: makeTranslate(zh, commonRu) }
   const view = render(<VoiceInput {...props} />)
   return { props, capture, inputActions, readiness, transcribe, view }
 }
@@ -95,7 +96,7 @@ it('keeps provider and language fixed and preserves conflicting text for explici
   const b = fixture(); b.inputActions.insertText.mockReturnValue(false)
   await start()
   const state = b.readiness.getSnapshot()
-  act(() => { b.readiness.set({ ...state, catalog: { ...state.catalog!, selection: { providerId: id, language: 'en' } } }) })
+  act(() => { b.readiness.set({ ...state, catalog: { ...state.catalog!, selection: { mode: 'explicit', providerId: id, language: 'en' } } }) })
   stop()
   const insert = await screen.findByRole('button', { name: ru.insert })
   expect(b.transcribe).toHaveBeenCalledWith(expect.objectContaining({ language: 'auto' }), expect.any(AbortSignal))

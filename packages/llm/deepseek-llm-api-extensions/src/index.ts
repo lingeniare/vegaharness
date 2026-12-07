@@ -37,11 +37,6 @@ interface ErasedHeaderProvider {
 
 /** Lowercase `x-deepseek-harness-` name of hyphen-separated ASCII letters and digits. */
 const HEADER_NAME = /^x-deepseek-harness-[0-9a-z]+(?:-[0-9a-z]+)*$/u
-const ADAPTER_HEADERS = new Set([
-  'x-deepseek-harness-user-id',
-  'x-deepseek-harness-session-id',
-  'x-deepseek-harness-compact',
-])
 /** Non-empty printable ASCII; spaces and tabs only between visible characters, which HTTP keeps verbatim. */
 const HEADER_VALUE = /^[\x21-\x7e](?:[\t\x20-\x7e]*[\x21-\x7e])?$/u
 
@@ -162,7 +157,6 @@ export class DeepSeekLlmApiExtensionRegistry extends Service {
 
   /**
    * Register the sole provider of one request header for the calling fiber.
-   * The adapter reserves its user-id, session-id, and compact headers.
    * @param name - declaration-merged lowercase `x-deepseek-harness-` header of hyphen-separated ASCII letters and digits.
    * @param provider - synchronous request-time value computation.
    * @returns disposer that releases the header.
@@ -174,9 +168,6 @@ export class DeepSeekLlmApiExtensionRegistry extends Service {
     const headerName = name as string
     if (!HEADER_NAME.test(headerName)) {
       throw new Error(`deepseek-llm-api-extensions: header ${JSON.stringify(headerName)} must be a lowercase x-deepseek-harness- name of hyphen-separated ASCII letters and digits`)
-    }
-    if (ADAPTER_HEADERS.has(headerName)) {
-      throw new Error(`deepseek-llm-api-extensions: header ${JSON.stringify(headerName)} is reserved by the adapter`)
     }
     const providers = this.headerProviders
     const erased: ErasedHeaderProvider = provider

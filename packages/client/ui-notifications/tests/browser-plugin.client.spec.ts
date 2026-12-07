@@ -108,7 +108,7 @@ describe('ui-notifications browser apply', () => {
     const entry = slots.entries(SLOT)[0]!
     expect(entry.component).toBe(NotificationsRow)
     expect(entry.locale).toBe('settings.notifications')
-    const injected = Reflect.apply(entry.inject!, undefined, []) as NotificationsRowInjected
+    const injected: NotificationsRowInjected = Reflect.apply(entry.inject as (...args: never[]) => never, undefined, [])
     expect(injected.hooks.notificationSettings).toBe(form)
     expect(injected.hooks.notificationPermission.getSnapshot()).toEqual({ state: 'unsupported', requesting: false })
     await expect(injected.setField('requests', false)).resolves.toBe(true)

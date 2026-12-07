@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 /**
  * View registration acceptance on the real framework stack: the plugin fiber
  * registers Trajectory into a real SlotRegistry view ring, tabs
@@ -8,12 +8,12 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
  * event ledger with its timing overview, and fiber disposal removes the tab.
  * Timeline projection and inclusive focus edge cases ride along.
  */
-import type { GlobalStandardProps, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createElement, type ComponentProps, type FC, type ReactNode } from 'react'
 import { allowAllAccess, bindSnapshotSelector, SlotTestRuntime, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   EMPTY_CONVERSATION_SNAPSHOT, UiConversation,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -238,11 +238,13 @@ function standaloneProps(
     useWorkspaces: emptyWorkspaces(),
     ...allowAllAccess,
     useContextMenu: contextMenuHook(),
+    ...responsiveHooks(), ...themeHooks(),
     useConversation: bindSnapshotSelector(createSnapshotStore(conversationSnapshot(trajectory))),
     useInput: bindSnapshotSelector(input),
     inputActions,
     useProjection,
     inspectCall: undefined,
+    inspectRequest: undefined,
     viewRequest: null,
     openView: () => {},
     completeViewRequest: () => {},
@@ -325,10 +327,10 @@ function tabsOf(slots: SlotRegistry): ViewTab[] {
     .map(e => ({ id: e.options.id!, label: resolveSlotLabel(e.options.label) ?? e.options.id! }))
 }
 
-type ConvViewOwner = Pick<ConvViewProps, 'inspectCall' | 'viewRequest' | 'openView' | 'completeViewRequest'>
+type ConvViewOwner = Pick<ConvViewProps, 'inspectCall' | 'inspectRequest' | 'viewRequest' | 'openView' | 'completeViewRequest'>
 
 function isConvViewOwner(owner: object): owner is ConvViewOwner {
-  return 'inspectCall' in owner && 'viewRequest' in owner
+  return 'inspectCall' in owner && 'inspectRequest' in owner && 'viewRequest' in owner
     && 'openView' in owner && typeof owner.openView === 'function'
     && 'completeViewRequest' in owner && typeof owner.completeViewRequest === 'function'
 }
@@ -378,6 +380,7 @@ function mount(fixture: Awaited<ReturnType<typeof bench>>) {
     useWorkspaces,
     ...allowAllAccess,
     useContextMenu: contextMenuHook(),
+    ...responsiveHooks(), ...themeHooks(),
     useProjection,
     useInput,
     inputActions,
@@ -443,6 +446,7 @@ function mount(fixture: Awaited<ReturnType<typeof bench>>) {
         bindDraftPersistence={() => () => {}}
         openView={conversation.actions.openView}
         useInspectCall={selector => selector(undefined)}
+        useInspectRequest={selector => selector(undefined)}
       />
     </>,
   )
@@ -1393,25 +1397,25 @@ describe('TrajectoryView state', () => {
     expect(screen.getByRole('button', { name: 'Свернуть вызовы' }).nextElementSibling).toBe(collapse)
     expect(screen.getByRole('row', { name: /СУБИНСТРУМЕНТ.*bash/ })).toBeTruthy()
     fireEvent.click(collapse)
-    expect(screen.queryByRole('row', { name: /СУБИНСТРУМЕНТ.*bash/ })).toBeNull()
-    expect(screen.getByRole('row', { name: /ИНСТРУМЕНТ.*run_code/ })).toBeTruthy()
-    expect(screen.getByRole('row', { name: /ИНСТРУМЕНТ.*write/ })).toBeTruthy()
-    expect(screen.getByRole('row', { name: /Свернутая сводка вложенные вызовы/ }).textContent).toBe('…3 вызовов инструмента · bash, read, grep')
-    fireEvent.click(screen.getByRole('button', { name: 'Развернуть вложенные вызовы' }))
-    expect(screen.getByRole('row', { name: /СУБИНСТРУМЕНТ.*bash/ })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Свернуть вложенные вызовы' }))
-    fireEvent.keyDown(screen.getByRole('row', { name: /Свернутая сводка вложенные вызовы/ }), { key: 'Enter' })
-    expect(screen.getByRole('row', { name: /СУБИНСТРУМЕНТ.*bash/ })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Свернуть вложенные вызовы' }))
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Поиск по траектории' }), { target: { value: 'bash' } })
-    expect(screen.getByRole('row', { name: /СУБИНСТРУМЕНТ.*bash/ })).toBeTruthy()
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Поиск по траектории' }), { target: { value: '' } })
-    expect(screen.queryByRole('row', { name: /СУБИНСТРУМЕНТ.*bash/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Свернуть вызовы' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Свернуть ходы' }))
-    view.rerender(<TrajectoryView {...props} viewRequest={{ view: 'trajectory', focus: 'grandchild' }} />)
-    expect(screen.getByRole('row', { name: /СУБИНСТРУМЕНТ.*grep/ }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.queryByRole('row', { name: /Свернутая/ })).toBeNull()
+    expect(screen.queryByRole('row', { name: /子工具.*bash/ })).toBeNull()
+    expect(screen.getByRole('row', { name: /工具.*run_code/ })).toBeTruthy()
+    expect(screen.getByRole('row', { name: /工具.*write/ })).toBeTruthy()
+    expect(screen.getByRole('row', { name: /收起的子调用/ }).textContent).toBe('…3 个工具调用 · bash, read, grep')
+    fireEvent.click(screen.getByRole('button', { name: '展开所有子调用' }))
+    expect(screen.getByRole('row', { name: /子工具.*bash/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '收起所有子调用' }))
+    fireEvent.keyDown(screen.getByRole('row', { name: /收起的子调用/ }), { key: 'Enter' })
+    expect(screen.getByRole('row', { name: /子工具.*bash/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '收起所有子调用' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索轨迹' }), { target: { value: 'bash' } })
+    expect(screen.getByRole('row', { name: /子工具.*bash/ })).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索轨迹' }), { target: { value: '' } })
+    expect(screen.queryByRole('row', { name: /子工具.*bash/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '收起所有调用' }))
+    fireEvent.click(screen.getByRole('button', { name: '收起所有轮次' }))
+    view.rerender(<TrajectoryView {...props} viewRequest={{ view: 'trajectory', focus: { kind: 'tool-call', callId: 'grandchild' } }} />)
+    expect(screen.getByRole('row', { name: /子工具.*grep/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByRole('row', { name: /收起的/ })).toBeNull()
   })
 
   it.each(['click', 'Enter', ' '])('expands a subcall summary with %j', (activation) => {
@@ -1643,12 +1647,72 @@ describe('TrajectoryView state', () => {
         {...standaloneProps([])}
         {...standaloneHistory(historySnapshot(nodes))}
         {...standaloneDuration()}
-        viewRequest={{ view: 'trajectory', focus }}
+        viewRequest={{ view: 'trajectory', focus: { kind: 'tool-call', callId: focus } }}
         completeViewRequest={completeViewRequest}
       />,
     )
 
     expect(completeViewRequest).toHaveBeenCalledOnce()
+  })
+
+  it('opens a model request addressed from Chat, revealing it beyond the resident history page', () => {
+    const nodes: LegacyConversationSlice['nodes'] = [
+      { kind: 'user', seq: 1, time: 1, content: [{ type: 'text', text: 'first' }], source: null },
+      {
+        kind: 'assistant', seq: 2, time: 2, turn: 1, step: 1,
+        blocks: [{ kind: 'text', text: 'first answer' }],
+      },
+      ...Array.from({ length: 50 }, (_, index) => ({
+        kind: 'user' as const,
+        seq: index + 3,
+        time: index + 3,
+        content: [{ type: 'text' as const, text: `later ${String(index + 1)}` }],
+        source: null,
+      })),
+    ]
+    const completeViewRequest = vi.fn()
+    render(
+      <TrajectoryView
+        {...standaloneProps([])}
+        {...standaloneHistory(historySnapshot(nodes))}
+        {...standaloneDuration()}
+        viewRequest={{ view: 'trajectory', focus: { kind: 'request', turn: 1, step: 1 } }}
+        completeViewRequest={completeViewRequest}
+      />,
+    )
+
+    expect(completeViewRequest).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['a request that failed before any output', 1, 1],
+    ['an unknown request', 9, 9],
+  ])('addresses %s without an Assistant node', (_label, turn, step) => {
+    const nodes: LegacyConversationSlice['nodes'] = [
+      { kind: 'user', seq: 1, time: 1, content: [{ type: 'text', text: 'first' }], source: null },
+      ...Array.from({ length: 50 }, (_, index) => ({
+        kind: 'user' as const,
+        seq: index + 3,
+        time: index + 3,
+        content: [{ type: 'text' as const, text: `later ${String(index + 1)}` }],
+        source: null,
+      })),
+    ]
+    const requests: RequestView[] = [{
+      purpose: 'assistant', startSeq: 2, turn: 1, step: 1,
+      startedAt: 2, completedAt: 2, status: 'error', error: 'upstream 503',
+    }]
+    const completeViewRequest = vi.fn()
+    render(
+      <TrajectoryView
+        {...standaloneProps([])}
+        {...standaloneHistory(historySnapshot(nodes, { requests }))}
+        {...standaloneDuration()}
+        viewRequest={{ view: 'trajectory', focus: { kind: 'request', turn, step } }}
+        completeViewRequest={completeViewRequest}
+      />,
+    )
+    expect(completeViewRequest).toHaveBeenCalledTimes(turn === 1 ? 1 : 0)
   })
 
   it('persists the duration preference through the runtime snapshot-store seam', () => {

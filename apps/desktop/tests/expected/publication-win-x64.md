@@ -7,12 +7,13 @@
 | --- | --- |
 | 发布环境 | <code>test</code> |
 | 版本号 | <code>1.0.0</code> |
-| 升级通道 | <code>stable</code> |
+| 包内渠道标记 | <code>stable</code> |
+| 发布目标渠道 | <code>nightly</code> |
 | 更新灰度比例 | 全量（未设置） |
 | 平台 | <code>win-x64</code> |
 | 测试 release ID | <code>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code><br>测试下载路径的随机前缀，用于降低地址被猜到的可能性；连续升级测试需使用相同值。 |
-| 下载地址预览 | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/stable/vega-harness-1.0.0-win-x64.exe">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/stable/vega-harness-1.0.0-win-x64.exe</a><br>发布后的目标地址，审批前不保证可下载。 |
-| 升级 YAML | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/stable.yml">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/stable.yml</a><br>本次发布将更新此文件；审批前可能不存在或仍指向旧版本。 |
+| 下载地址预览 | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/nightly/vega-harness-1.0.0-win-x64.exe">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/nightly/vega-harness-1.0.0-win-x64.exe</a><br>发布后的目标地址，审批前不保证可下载。 |
+| 升级 YAML | <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml</a><br>本次发布将更新此文件；审批前可能不存在或仍指向旧版本。 |
 | 打包来源 | <a href="https&#58;//github.com/owner/repo/actions/runs/10/attempts/2">查看打包运行 #10 · 第 2 次尝试</a><br>源码：<code>master @ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code><br>打包机器：<code>fixture-runner</code> |
 | 签名与公证 | EXE 签名校验通过 |
 | Git tag | 不创建（test 环境） |
@@ -20,8 +21,8 @@
 ### 批准后将执行
 
 1. 重新校验产物与发布目标；若与审批摘要不一致则停止。
-2. 上传缺少的文件，跳过内容一致的已有文件；发现内容冲突则停止。
-3. 更新上述升级 YAML，并保存发布记录。
+2. 逐个所选渠道独立加锁，上传缺少的文件并跳过内容一致的已有文件；发现内容冲突则停止。
+3. 更新上述升级 YAML，并按单渠道保存独立发布记录。
 
 **本次只发布 test，不修改 production。**
 
@@ -38,9 +39,9 @@ release ID 取自原打包产物清单。打包时优先使用表单 `test_relea
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/stable/vega-harness-1.0.0-win-x64.exe">vega-harness-1.0.0-win-x64.exe</a> | 23 字节 | <code>7039e7b3e00d39fbfb2948ba31b6216ac9ffff01b4117a1cec08025255d9ad10</code> |
-| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/stable/vega-harness-1.0.0-win-x64.exe.blockmap">vega-harness-1.0.0-win-x64.exe.blockmap</a> | 16 字节 | <code>4fd6c7d73e713d7f54f173dfc845d046d267f9e62c80a92670b0696131bfb74a</code> |
-| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/stable.yml">stable.yml</a> | 275 字节 | <code>3deef7c609900beae4e89c41ff9a8f6a99fed2b7c21cd9ac6720898a66be8ad3</code> |
+| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/nightly/vega-harness-1.0.0-win-x64.exe">vega-harness-1.0.0-win-x64.exe</a> | 23 字节 | <code>7039e7b3e00d39fbfb2948ba31b6216ac9ffff01b4117a1cec08025255d9ad10</code> |
+| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/nightly/vega-harness-1.0.0-win-x64.exe.blockmap">vega-harness-1.0.0-win-x64.exe.blockmap</a> | 16 字节 | <code>4fd6c7d73e713d7f54f173dfc845d046d267f9e62c80a92670b0696131bfb74a</code> |
+| <a href="https&#58;//example.com/dsh-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">nightly.yml</a> | 276 字节 | <code>0416110400198523a2c811440e4ddd03185b4663d0bd69be6eea292b7fa5465d</code> |
 
 </details>
 

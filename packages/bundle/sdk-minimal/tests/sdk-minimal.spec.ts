@@ -85,6 +85,8 @@ describe('dsh-sdk-minimal bundle', () => {
       disabled: { __jsExpr: "process.platform !== 'win32'" },
       config: { shellDialect: 'pwsh', timeoutMs: 300000 },
     })
+    expect(rows.find(row => row.id === 'session-log-deepseek')?.disabled).toBe(true)
+    expect(rows.find(row => row.id === 'plugin-package-inventory-deepseek')?.disabled).toBe(true)
     expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual(
       [...new Set(rows.map(row => row.name).filter((name): name is string => name !== undefined).map(packageName))].sort(),
     )

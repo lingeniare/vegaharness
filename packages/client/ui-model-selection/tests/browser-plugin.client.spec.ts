@@ -30,7 +30,7 @@ import { ru } from '../src/client/locales.ts'
 const sid = (k: string): SessionId => k as SessionId
 
 const GROUPS = [{
-  id: 'deepseek-official',
+  id: 'official',
   name: 'DeepSeek',
   models: [
     {
@@ -73,7 +73,7 @@ const GROUPS = [{
 /** Boot the plugin over fake faces + a stateful fake host (current moves on selectModel). */
 async function bench(locale: 'ru' | 'en' = 'ru') {
   const ctx = new Context()
-  let defaultSelection: ModelSelection = { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
+  let defaultSelection: ModelSelection = { provider: 'official', model: 'deepseek-v4-flash' }
   let selected = defaultSelection
   const calls = { models: 0, select: 0, childSelect: 0 }
   let lastSelection: SessionSelectModelRequest | SubagentSelectModelRequest | undefined
@@ -83,6 +83,7 @@ async function bench(locale: 'ru' | 'en' = 'ru') {
   let routable = true
   let catalogFailure = false
   let groups = GROUPS
+  let catalogFailures: { id: string; name: string; message: string }[] = []
   let selectionFailure: RemoteError<'session/writer-held'> | undefined
   const acceptSelection = async (payload: Pick<SessionSelectModelRequest, 'provider' | 'model' | 'reasoningEffort'>) => {
     if (selectionFailure !== undefined) return Promise.resolve({ ok: false as const, error: selectionFailure })
@@ -104,9 +105,9 @@ async function bench(locale: 'ru' | 'en' = 'ru') {
         ok: true as const,
         value: {
           default: defaultSelection,
-          routableProviders: routable ? ['deepseek-official'] : [],
+          routableProviders: routable ? ['official'] : [],
           groups: routable ? groups : [],
-          failures: [],
+          failures: catalogFailures,
         },
       })
     },
@@ -226,6 +227,7 @@ async function bench(locale: 'ru' | 'en' = 'ru') {
     },
     lastSelection: () => lastSelection,
     setGroups: (next: typeof GROUPS) => { groups = next },
+    setCatalogFailures: (next: typeof catalogFailures) => { catalogFailures = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
     blockOf: (key: string) => blocks.get(sid(key)),
@@ -291,7 +293,32 @@ describe('ui-model-selection dual entry', () => {
       b.mint('s1')
       const options = await b.popup().options(projection('s1'), new AbortController().signal)
       expect([...new Set(options.map(option => option.group?.name))])
-        .toEqual(['deepseek-account', 'deepseek-official', 'external', 'last-provider'])
+        .toEqual(['deepseek-account', 'external', 'official', 'last-provider'])
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
+  })
+
+  it('hides the deepseek-official group and its load failures from both entries', async () => {
+    const b = await bench()
+    try {
+      b.setGroups([
+        { ...GROUPS[0]!, id: 'deepseek-official', name: 'DeepSeek API' },
+        GROUPS[1]!,
+      ])
+      b.setCatalogFailures([
+        { id: 'deepseek-official', name: 'DeepSeek API', message: 'listing offline' },
+        { id: 'broken', name: 'Broken Provider', message: 'listing offline' },
+      ])
+      b.remote.emit('llm/adapters-updated', [])
+      b.mint('s1')
+      const face = b.seat().inject!(sid('s1'))
+      const options = await b.popup().options(projection('s1'), new AbortController().signal)
+      expect(options.every(option => option.group?.name !== 'deepseek-official')).toBe(true)
+      expect(options.filter(option => option.group !== undefined).map(option => option.group?.name)).toEqual(['external'])
+      expect(options.filter(option => option.group === undefined).map(option => option.id)).toEqual(['failure/broken'])
+      expect(face.directory.getSnapshot().groups.map(group => group.id)).toEqual(['external'])
+      expect(face.directory.getSnapshot().failures.map(failure => failure.id)).toEqual(['broken'])
     } finally {
       await b.ctx.fiber.dispose()
     }
@@ -302,18 +329,18 @@ describe('ui-model-selection dual entry', () => {
     b.mint('s1')
     const seatFace = b.seat().inject!(sid('s1'))
     // Switch through the SEAT entry; the directory holds the submission until it settles.
-    const selection = { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'max' }
+    const selection = { provider: 'official', model: 'deepseek-v4-pro', reasoningEffort: 'max' }
     const settled = seatFace.select(selection)
     expect(seatFace.directory.getSnapshot()).toMatchObject({ status: 'selecting', pending: selection })
     expect(await settled).toEqual({ ok: true, value: undefined })
     expect(seatFace.directory.getSnapshot()).toMatchObject({ status: 'ready', pending: null })
     expect(b.hostCurrent()).toEqual({
-      provider: 'deepseek-official',
+      provider: 'official',
       model: 'deepseek-v4-pro',
       reasoningEffort: 'max',
     })
     expect(seatFace.directory.getSnapshot().current).toEqual({
-      provider: 'deepseek-official',
+      provider: 'official',
       model: 'deepseek-v4-pro',
       reasoningEffort: 'max',
     })
@@ -330,7 +357,7 @@ describe('ui-model-selection dual entry', () => {
     const pro = options.find((o: SelectOption) => o.label === 'DeepSeek-V4-Pro')!
     await b.popup().onSelect(pro, projection('s1'))
     expect(seatFace.directory.getSnapshot().current).toEqual({
-      provider: 'deepseek-official',
+      provider: 'official',
       model: 'deepseek-v4-pro',
       reasoningEffort: 'high',
     })
@@ -393,8 +420,8 @@ describe('ui-model-selection dual entry', () => {
     b.mint('s1')
     const face = b.seat().inject!(sid('s1'))
     await b.ctx.modelDirectories.directoryFor(sid('s1')).load()
-    const late = face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro' })
-    expect(face.directory.getSnapshot().pending).toEqual({ provider: 'deepseek-official', model: 'deepseek-v4-pro' })
+    const late = face.select({ provider: 'official', model: 'deepseek-v4-pro' })
+    expect(face.directory.getSnapshot().pending).toEqual({ provider: 'official', model: 'deepseek-v4-pro' })
     b.ctx.emit('connection/reset')
     expect(face.directory.getSnapshot()).toMatchObject({ status: 'loading', pending: null })
     await late
@@ -405,8 +432,8 @@ describe('ui-model-selection dual entry', () => {
     const b = await bench()
     b.mint('s1')
     const face = b.seat().inject!(sid('s1'))
-    await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro' })
-    b.setHostCurrent({ provider: 'deepseek-official', model: 'deepseek-v4-flash' })
+    await face.select({ provider: 'official', model: 'deepseek-v4-pro' })
+    b.setHostCurrent({ provider: 'official', model: 'deepseek-v4-flash' })
 
     b.ctx.emit('connection/reset')
     expect(face.directory.getSnapshot()).toMatchObject({
@@ -429,7 +456,7 @@ describe('ui-model-selection dual entry', () => {
         b.setGroups(GROUPS.map(group => ({
           ...group, models: group.models.map(model => ({ ...model, ...(badge === undefined ? {} : { badge }) })),
         })))
-        b.remote.emit('llm/models-updated', ['deepseek-official'])
+        b.remote.emit('llm/models-updated', ['official'])
         await vi.waitFor(() => {
           expect(face.directory.getSnapshot().status).toBe('ready')
           expect(face.directory.getSnapshot().groups[0]?.models[0]?.badge).toEqual(badge)
@@ -450,11 +477,11 @@ describe('ui-model-selection dual entry', () => {
 
     b.remote.emit('settings/document-updated', ['llm-deepseek', 1])
     b.setProjected(sid('s1'), {
-      lastUsed: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
-      next: { provider: 'deepseek-official', model: 'deepseek-v4-pro' },
+      lastUsed: { provider: 'official', model: 'deepseek-v4-flash' },
+      next: { provider: 'official', model: 'deepseek-v4-pro' },
     })
     expect(face.directory.getSnapshot()).toMatchObject({
-      current: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      current: { provider: 'official', model: 'deepseek-v4-flash' },
       groups: GROUPS,
       routable: null,
       status: 'loading',
@@ -462,7 +489,7 @@ describe('ui-model-selection dual entry', () => {
 
     await vi.waitFor(() => {
       expect(face.directory.getSnapshot()).toMatchObject({
-        current: { provider: 'deepseek-official', model: 'deepseek-v4-pro' },
+        current: { provider: 'official', model: 'deepseek-v4-pro' },
         status: 'ready',
       })
     })
@@ -478,7 +505,7 @@ describe('ui-model-selection dual entry', () => {
       b.remote.emit('credentials/record-updated', ['DEEPSEEK_API_KEY'])
       await vi.waitFor(() => {
         expect(face.directory.getSnapshot()).toMatchObject({
-          current: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+          current: { provider: 'official', model: 'deepseek-v4-flash' },
           groups: GROUPS, routable: null, status: 'error', error: 'catalog offline',
         })
       })
@@ -505,21 +532,21 @@ describe('ui-model-selection dual entry', () => {
   it('retains saved effort for existing and new sessions after credentials disappear', async () => {
     const b = await bench()
     try {
-      b.setHostCurrent({ provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: brandString<ReasoningEffortId>('max') })
+      b.setHostCurrent({ provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: brandString<ReasoningEffortId>('max') })
       b.mint('existing')
       const existing = b.ctx.modelDirectories.directoryFor(sid('existing'))
       await existing.load()
       b.setProjected(sid('existing'), { lastUsed: null,
-        next: { provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: brandString<ReasoningEffortId>('high') } })
+        next: { provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: brandString<ReasoningEffortId>('high') } })
       b.setRoutable(false)
       b.remote.emit('settings/document-updated', ['llm-deepseek', 1])
       expect(existing.store.getSnapshot().retainedEffort).toBe('High')
       await vi.waitFor(() => {
-        expect(existing.store.getSnapshot()).toMatchObject({ current: { provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'high' }, routable: false, retainedEffort: 'High' })
+        expect(existing.store.getSnapshot()).toMatchObject({ current: { provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: 'high' }, routable: false, retainedEffort: 'High' })
       })
       b.mint('new')
       const fresh = b.ctx.modelDirectories.directoryFor(sid('new'))
-      expect(fresh.store.getSnapshot()).toMatchObject({ current: { provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'max' }, routable: false, retainedEffort: 'Max' })
+      expect(fresh.store.getSnapshot()).toMatchObject({ current: { provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: 'max' }, routable: false, retainedEffort: 'Max' })
     } finally {
       await b.ctx.fiber.dispose()
     }
@@ -557,7 +584,7 @@ describe('ui-model-selection dual entry', () => {
     const b = await bench()
     b.mint('s1')
     const face = b.seat().inject!(sid('s1'))
-    const intended = { provider: 'deepseek-official', model: 'unlisted' }
+    const intended = { provider: 'official', model: 'unlisted' }
     b.setProjected(sid('s1'), { lastUsed: intended, next: intended })
     await vi.waitFor(() => { expect(face.directory.getSnapshot().status).toBe('ready') })
     expect(face.directory.getSnapshot().current).toEqual(intended)
@@ -580,22 +607,22 @@ describe('ui-model-selection dual entry', () => {
       await b.ctx.modelDirectories.directoryFor(sid('child')).load()
       expect(face.directory.getSnapshot().current).toBeNull()
       b.setProjected(sid('child'), {
-        lastUsed: null, next: { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: brandString<ReasoningEffortId>('max') },
+        lastUsed: null, next: { provider: 'official', model: 'deepseek-v4-pro', reasoningEffort: brandString<ReasoningEffortId>('max') },
       })
       const rows = await b.popup().options(projection('child'), new AbortController().signal)
       expect(face.available).toBe(true)
       expect(face.directory.getSnapshot().current?.reasoningEffort).toBe('max')
-      expect(rows.find(row => row.active)?.id).toBe('deepseek-official/deepseek-v4-pro')
-      await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'off' })
+      expect(rows.find(row => row.active)?.id).toBe('official/deepseek-v4-pro')
+      await face.select({ provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: 'off' })
       expect(b.lastSelection()).toEqual({
-        childSessionId: 'child', provider: 'deepseek-official',
+        childSessionId: 'child', provider: 'official',
         model: 'deepseek-v4-flash', reasoningEffort: 'off',
       })
       expect(b.calls.childSelect).toBe(1)
       expect(b.calls.select).toBe(0)
       expect(face.directory.getSnapshot().current?.model).toBe('deepseek-v4-flash')
       const updated = await b.popup().options(projection('child'), new AbortController().signal)
-      expect(updated.find(row => row.active)?.id).toBe('deepseek-official/deepseek-v4-flash')
+      expect(updated.find(row => row.active)?.id).toBe('official/deepseek-v4-flash')
       expect(face.directory.getSnapshot().current?.reasoningEffort).toBe('off')
     } finally { await scope.fiber.dispose(); await b.ctx.fiber.dispose() }
   })
@@ -617,16 +644,16 @@ describe('ui-model-selection dual entry', () => {
     try {
       const face = b.seat().inject!(sid('child'))
       await b.ctx.modelDirectories.directoryFor(sid('child')).load()
-      pending = face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro' })
+      pending = face.select({ provider: 'official', model: 'deepseek-v4-pro' })
       await entered.promise
-      const newer = { provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: brandString<ReasoningEffortId>('max') }
+      const newer = { provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: brandString<ReasoningEffortId>('max') }
       if (action === 'newer projection') b.setProjected(sid('child'), { lastUsed: newer, next: newer })
       else if (action === 'reset') b.ctx.emit('connection/reset')
       else await scope.fiber.dispose()
       release.resolve(undefined)
       await pending
       expect(scope.projection.get('modelSelection')).toEqual(action === 'newer projection'
-        ? { lastUsed: newer, next: newer } : { lastUsed: null, next: { provider: 'deepseek-official', model: 'deepseek-v4-pro' } })
+        ? { lastUsed: newer, next: newer } : { lastUsed: null, next: { provider: 'official', model: 'deepseek-v4-pro' } })
       if (action === 'newer projection') expect(face.directory.getSnapshot().current).toEqual(newer)
       else expect(b.track).not.toHaveBeenCalled()
     } finally {
@@ -643,16 +670,16 @@ describe('ui-model-selection dual entry', () => {
     b.address(sid('child'))
     try {
       const face = b.seat().inject!(sid('child'))
-      await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro' })
-      await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'max' })
+      await face.select({ provider: 'official', model: 'deepseek-v4-pro' })
+      await face.select({ provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: 'max' })
       scope.projection.apply('modelSelection', {
-        lastUsed: null, next: { provider: 'deepseek-official', model: 'deepseek-v4-pro' },
+        lastUsed: null, next: { provider: 'official', model: 'deepseek-v4-pro' },
       }, SessionSeq(1))
       expect(face.directory.getSnapshot().current).toEqual({
-        provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'max',
+        provider: 'official', model: 'deepseek-v4-flash', reasoningEffort: 'max',
       })
       const rows = await b.popup().options(projection('child'), new AbortController().signal)
-      expect(rows.find(row => row.active)?.id).toBe('deepseek-official/deepseek-v4-flash')
+      expect(rows.find(row => row.active)?.id).toBe('official/deepseek-v4-flash')
       expect(b.calls).toEqual({ models: 1, select: 0, childSelect: 2 })
     } finally { await scope.fiber.dispose(); await b.ctx.fiber.dispose() }
   })
@@ -690,16 +717,16 @@ it.each([false, true])('reports accepted switches with blank=%s and no refused s
   const scope = b.mint('analytics', blank)
   try {
     const face = b.seat().inject!(sid('analytics'))
-    await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: brandString<ReasoningEffortId>('max') })
-    expect(b.track).toHaveBeenCalledWith('model_switch', { ...blank ? {} : { session_id: 'analytics' }, switch_from: 'deepseek-official/deepseek-v4-flash', switch_to: 'deepseek-official/deepseek-v4-pro' })
+    await face.select({ provider: 'official', model: 'deepseek-v4-pro', reasoningEffort: brandString<ReasoningEffortId>('max') })
+    expect(b.track).toHaveBeenCalledWith('model_switch', { ...blank ? {} : { session_id: 'analytics' }, switch_from: 'official/deepseek-v4-flash', switch_to: 'official/deepseek-v4-pro' })
     b.track.mockClear()
-    await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'high' })
+    await face.select({ provider: 'official', model: 'deepseek-v4-pro', reasoningEffort: 'high' })
     expect(b.track).toHaveBeenCalledExactlyOnceWith('thinking_level_switch', {
-      ...blank ? {} : { session_id: 'analytics' }, model_name: 'deepseek-official/deepseek-v4-pro', switch_from: 'max', switch_to: 'high',
+      ...blank ? {} : { session_id: 'analytics' }, model_name: 'official/deepseek-v4-pro', switch_from: 'max', switch_to: 'high',
     })
     b.track.mockClear()
     b.rejectSelection()
-    await face.select({ provider: 'deepseek-official', model: 'deepseek-v4-flash' })
+    await face.select({ provider: 'official', model: 'deepseek-v4-flash' })
     expect(b.track).not.toHaveBeenCalled()
   } finally { await scope.fiber.dispose(); await b.ctx.fiber.dispose() }
 })

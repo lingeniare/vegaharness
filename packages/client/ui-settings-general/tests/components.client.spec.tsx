@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
+import {
+  GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup,
+} from '../src/client/GeneralGroup.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { TriggerContentProps } from '../src/client/chrome.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
@@ -23,7 +28,7 @@ function derivedDocumentStore(remote: object) {
   const ctx = { remote } as never
   return new SettingsDocumentStore(ctx, new SettingsDescribeMirror(ctx))
 }
-import { en, ru } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { CurrentVersionRow } from '../src/client/CurrentVersionRow.tsx'
 import { DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
 import { HostReleasePrompt, type HostReleasePromptProps } from '../src/client/HostReleasePrompt.tsx'
@@ -45,6 +50,7 @@ const kit = {
   usePanelInfo, useSessionRetainInfo: () => undefined, useResource, useWorkspaces: unusedHook,
   ...allowAllAccess,
   useContextMenu: contextMenuHook(),
+  ...responsiveHooks(), ...themeHooks(),
 }
 
 describe('Desktop collapsed update badge', () => {
@@ -70,6 +76,9 @@ describe('Desktop collapsed update badge', () => {
     state = { failed: false, opening: false, presentation: { phase: 'error', failure: 'install' } }
     view.rerender(<DesktopUpdateBadge {...props} />)
     expect(screen.getByRole('img', { name: en['desktop.update.retry'] })).toBeTruthy()
+    state = { failed: false, opening: false, presentation: { phase: 'idle', configurationError: 'format' } }
+    view.rerender(<DesktopUpdateBadge {...props} />)
+    expect(screen.getByRole('img', { name: en['desktop.channel.unavailable'] })).toBeTruthy()
     state = { ...state, presentation: { phase: 'idle' } }
     view.rerender(<DesktopUpdateBadge {...props} />)
     expect(screen.queryByRole('img')).toBeNull()
@@ -119,20 +128,83 @@ describe('chrome content', () => {
   })
 })
 
+describe('General group bodies', () => {
+  it.each([
+    [GeneralGroup, 'settings.general.item'],
+    [DisplayGroup, 'settings.general.group.display.item'],
+    [InteractionGroup, 'settings.general.group.interaction.item'],
+    [NotificationsGroup, 'settings.general.group.notifications.item'],
+    [DataGroup, 'settings.general.group.data.item'],
+    [UpdatesGroup, 'settings.general.group.updates.item'],
+  ] as const)('renders the declared child slot for %s', (Group, slotName) => {
+    const renderSlot = vi.fn(() => 'Preference content')
+    const view = render(<Group {...kit} renderSlot={renderSlot} />)
+    expect(view.container.textContent).toBe('Preference content')
+    expect(renderSlot).toHaveBeenCalledExactlyOnceWith(slotName, {})
+  })
+})
+
 describe('GeneralSection', () => {
-  function mount() {
+  function mount(groups: readonly { id: string; label: string }[]) {
+    const source = createSnapshotStore(groups)
     const renderSlot = vi.fn(
-      ((key: string) => <div data-testid={`slot-${key}`} />) as GeneralSectionComponentProps['renderSlot'],
+      ((key: string, _owner: object, options?: { only?: string }) => <div data-testid={`slot-${key}-${options?.only}`} />) as GeneralSectionComponentProps['renderSlot'],
     )
-    const props: GeneralSectionComponentProps = { ...kit, renderSlot, close: vi.fn() }
+    const props: GeneralSectionComponentProps = {
+      ...kit, t, renderSlot, close: vi.fn(), useGroups: bindSnapshotSelector(source),
+    }
     const view = render(<GeneralSection {...props} />)
-    return { view, renderSlot }
+    return { view, renderSlot, source }
   }
 
-  it('renders the item slot as the section body', () => {
-    const { renderSlot } = mount()
-    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {})
-    expect(screen.getByTestId('slot-settings.general.item')).toBeTruthy()
+  it('renders supplied group labels and each group slot in ledger order', () => {
+    const { renderSlot } = mount([
+      { id: 'custom', label: 'Custom preferences' },
+      { id: 'display', label: 'Chat experience' },
+    ])
+    expect(screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
+      .toEqual(['Custom preferences', 'Chat experience'])
+    expect(renderSlot).toHaveBeenNthCalledWith(1, 'settings.general.group', {}, { only: 'custom' })
+    expect(renderSlot).toHaveBeenNthCalledWith(2, 'settings.general.group', {}, { only: 'display' })
+    expect(screen.getByTestId('slot-settings.general.group-custom')).toBeTruthy()
+  })
+
+  it('follows group additions, localized labels, and removal through its injected source', () => {
+    const { source } = mount([{ id: 'custom', label: 'Custom preferences' }])
+    act(() => {
+      source.set([
+        { id: 'display', label: '会话偏好' },
+        { id: 'custom', label: '扩展偏好' },
+      ])
+    })
+    expect(screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
+      .toEqual(['会话偏好', '扩展偏好'])
+    act(() => { source.set([{ id: 'display', label: '会话偏好' }]) })
+    expect(screen.queryByText('扩展偏好')).toBeNull()
+    expect(screen.getByTestId('slot-settings.general.group-display')).toBeTruthy()
+  })
+
+  it('keeps a group accessible when its registered id contains whitespace', () => {
+    const { renderSlot } = mount([{ id: 'plugin preferences', label: 'Plugin preferences' }])
+    expect(screen.getByRole('region', { name: 'Plugin preferences' })).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('settings.general.group', {}, { only: 'plugin preferences' })
+  })
+
+  it('renders the page title without group headings when the ledger is empty', () => {
+    const { renderSlot } = mount([])
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('General')
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+    expect(renderSlot).not.toHaveBeenCalled()
+  })
+
+  it('declares registration dividers without styling internal roots', () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, '../src/client/GeneralSection.module.css'), 'utf8',
+    )
+    expect(css).toContain(".card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot] > [data-slot-item] > :last-child,")
+    expect(css).toContain('[data-slot-item]:where(:not(:has(~ [data-slot-error], ~ [data-slot-item] > *))) > :last-child,')
+    expect(css).not.toContain(".section > [data-slot='settings.general.item']")
+    expect(css).not.toContain(':global(')
   })
 })
 
@@ -234,7 +306,7 @@ it('reports a failed developer-tool write and allows retry', async () => {
 describe('current version', () => {
   it.each([
     ['Current version: 1.2.3-rc.4', en],
-    ['Текущая версия: 1.2.3-rc.4', ru],
+    ['当前版本：1.2.3-rc.4', zh],
   ])('renders the localized release label %s', (expected, dictionary) => {
     vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
     const translate: TriggerContentProps['t'] = (key, params) => {
@@ -252,6 +324,7 @@ describe('current version', () => {
     const view = render(<CurrentVersionRow {...kit} t={t} />)
     expect(view.container.textContent).toBe('')
   })
+
 })
 
 describe('Host release change confirmation', () => {
@@ -304,9 +377,9 @@ describe('Host release change confirmation', () => {
     })
     expect(screen.getByRole('dialog').textContent).toContain('Serviceaaaaaaabbbbbbb' + 'Page0.2.00.2.1')
     cleanup()
-    prompt({ page: { version: '0.2.1' }, previous: { version: '0.2.1' }, host: { version: '0.2.1', commit: 'bbbbbbb' } }, ru)
-    expect(screen.getByRole('dialog', { name: 'Изменилась версия сервиса' }).textContent)
-      .toContain('СервисНе определеноbbbbbbbСтраницаНе определеноbbbbbbb')
+    prompt({ page: { version: '0.2.1' }, previous: { version: '0.2.1' }, host: { version: '0.2.1', commit: 'bbbbbbb' } }, zh)
+    expect(screen.getByRole('dialog', { name: '服务版本变化' }).textContent)
+      .toContain('服务未解析bbbbbbb页面未解析bbbbbbb')
     cleanup()
     prompt({ page: undefined, previous: undefined, host: { version: '0.2.1' } })
     expect(screen.getByRole('dialog').textContent).toContain('ServiceUnknown0.2.1PageUnknown0.2.1')

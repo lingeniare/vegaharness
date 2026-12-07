@@ -28,6 +28,7 @@
 
 - id: session-log-deepseek
   name: '@deepseek-ai/dsh-session-log-deepseek'
+  disabled: false
   config:
     enabled: true
 

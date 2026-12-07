@@ -9,7 +9,7 @@ import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/ds
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
-import type { SessionEventReadRequest } from '@deepseek-ai/dsh-session-query'
+import type { SessionEventReadRequest, SessionEventWindow } from '@deepseek-ai/dsh-session-query'
 import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as deliverables from '../src/index.ts'
@@ -57,7 +57,7 @@ async function fixture() {
       })
     },
   })
-  const readEvent = vi.fn(async (_request: SessionEventReadRequest) => {
+  const readEvent = vi.fn(async (_request: SessionEventReadRequest): Promise<SessionEventWindow> => {
     throw new SessionQueryError('missing', 'SESSION_QUERY_EVENT_NOT_FOUND')
   })
   ctx.provide('sessionQuery', { readEvent } as never)
@@ -105,28 +105,29 @@ describe('change summary route', () => {
   it('serves the durable summary from the event payload once the Host no longer records it', async () => {
     const { read, data, summary, readEvent, cwd } = await fixture()
     summary.mockReturnValue(undefined)
-    readEvent.mockImplementation(async () => ({
-      session: { cwd },
-      target: { type: 'workspace/changes', seq: 9, data: { turn: 1, summary: data } } as SessionEvent,
-    }))
+    readEvent.mockImplementation(async () => {
+      const event = { type: 'workspace/changes', seq: 9, data: { turn: 1, summary: data } } as SessionEvent
+      return { session: { cwd } as SessionEventWindow['session'], inheritedEventCount: 0 as SessionEventWindow['inheritedEventCount'], target: event, events: [event], startSeq: 9 as SessionEventWindow['startSeq'], endSeq: 9 as SessionEventWindow['endSeq'] }
+    })
     const response = await read()
     expect(response.status).toBe(200)
     // The snapshot ids stay on the Host, and the payload shape matches the live-served one.
     expect(await response.json()).toEqual({ turn: 1, cwd, total: 3, added: 3, deleted: 0, files: data.files })
-    readEvent.mockImplementation(async () => ({
-      session: { cwd },
-      target: { type: 'workspace/changes', seq: 9, data: { turn: 1 } } as SessionEvent,
-    }))
+    readEvent.mockImplementation(async () => {
+      const event = { type: 'workspace/changes', seq: 9, data: { turn: 1 } } as SessionEvent
+      return { session: { cwd } as SessionEventWindow['session'], inheritedEventCount: 0 as SessionEventWindow['inheritedEventCount'], target: event, events: [event], startSeq: 9 as SessionEventWindow['startSeq'], endSeq: 9 as SessionEventWindow['endSeq'] }
+    })
     expect((await read()).status).toBe(404)
-    readEvent.mockImplementation(async () => ({
-      session: { cwd },
-      target: { type: 'workspace/changes', seq: 9, data: { turn: 1, summary: { turn: 1, files: null } } } as SessionEvent,
-    }))
+    readEvent.mockImplementation(async () => {
+      const event = { type: 'workspace/changes', seq: 9, data: { turn: 1, summary: data } } as SessionEvent
+      ;(event as { data: unknown }).data = { turn: 1, summary: { turn: 1, files: null } }
+      return { session: { cwd } as SessionEventWindow['session'], inheritedEventCount: 0 as SessionEventWindow['inheritedEventCount'], target: event, events: [event], startSeq: 9 as SessionEventWindow['startSeq'], endSeq: 9 as SessionEventWindow['endSeq'] }
+    })
     expect((await read()).status).toBe(404)
-    readEvent.mockImplementation(async () => ({
-      session: { cwd },
-      target: { type: 'turn/start', seq: 9, data: { turn: 1 } } as SessionEvent,
-    }))
+    readEvent.mockImplementation(async () => {
+      const event = { type: 'turn/start', seq: 9, data: { turn: 1 } } as SessionEvent
+      return { session: { cwd } as SessionEventWindow['session'], inheritedEventCount: 0 as SessionEventWindow['inheritedEventCount'], target: event, events: [event], startSeq: 9 as SessionEventWindow['startSeq'], endSeq: 9 as SessionEventWindow['endSeq'] }
+    })
     expect((await read()).status).toBe(404)
   })
 })

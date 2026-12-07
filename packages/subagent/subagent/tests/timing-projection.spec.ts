@@ -19,7 +19,7 @@ function event(
     seq,
     time,
     data: type === 'turn/end' ? { turn: 1, reason } : {},
-  } as SessionEvent
+  } as unknown as SessionEvent
 }
 
 function assistantMessage(seq: number, time: number, text: string | undefined): SessionEvent {
@@ -28,10 +28,11 @@ function assistantMessage(seq: number, time: number, text: string | undefined): 
     seq,
     time,
     data: {
+      turn: 1, step: 1,
       stream: [],
       message: { content: text === undefined ? [] : [{ type: 'text', text }] },
     },
-  } as SessionEvent
+  } as unknown as SessionEvent
 }
 
 function assistantAttempt(seq: number, time: number, text: string): SessionEvent {
@@ -39,8 +40,8 @@ function assistantAttempt(seq: number, time: number, text: string): SessionEvent
     type: 'assistant/attempt',
     seq,
     time,
-    data: { stream: [{ type: 'text-chunks', time0: 0, index: 0, dt: [], texts: [text] }] },
-  } as SessionEvent
+    data: { turn: 1, step: 1, stream: [{ type: 'text-chunks', time0: 0, index: 0, dt: [], texts: [text] }] },
+  } as unknown as SessionEvent
 }
 
 function fold(events: SessionEvent[]) {

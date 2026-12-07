@@ -47,10 +47,11 @@ export async function prepareDesktopRollout(directory: string, manifest: Desktop
     platform, source.target === 'mac-arm64' ? 'arm64' : 'x64')
   if (update.provider !== 'generic') throw new Error('desktop rollout: rollout requires the generic object-storage provider')
   if (update.environment !== source.preset) throw new Error('desktop rollout: environment differs from original package')
-  const filename = desktopUpdateMetadataFilename(source.version, platform)
-  const item = manifest.files.find(file => file.name === filename)
-  if (!item) throw new Error(`desktop rollout: manifest has no update metadata ${filename}`)
-  const contents = await readFile(join(directory, filename), 'utf8')
+  const sourceFilename = desktopUpdateMetadataFilename(source.version, platform, source.channel)
+  const targetFilename = desktopUpdateMetadataFilename(source.version, platform, targetChannel)
+  const item = manifest.files.find(file => file.name === sourceFilename)
+  if (!item) throw new Error(`desktop rollout: manifest has no update metadata ${sourceFilename}`)
+  const contents = await readFile(join(directory, sourceFilename), 'utf8')
   if (item.size !== Buffer.byteLength(contents)
     || item.sha512 !== createHash('sha512').update(contents).digest('base64')) {
     throw new Error('desktop rollout: retained update metadata differs from manifest')
@@ -70,7 +71,7 @@ export async function prepareDesktopRollout(directory: string, manifest: Desktop
     ...(parsed.path === undefined ? {} : { path: url }) })
   return { expected, upload: {
     environment: source.preset, target: source.target, version: source.version, commit: source.commit, dirty: false,
-    provider: 'generic', channel: 'stable', publicUrl: update.publicUrl, bucket: update.bucket,
+    provider: 'generic', channel: targetChannel, publicUrl: update.publicUrl, bucket: update.bucket,
     secretIdEnvName: update.secretIdEnvName, secretKeyEnvName: update.secretKeyEnvName,
     artifacts: [{ path: join(directory, sourceFilename), filename: targetFilename, key: `${update.keyPrefix}/${targetFilename}`,
       contents: expected, contentType: 'application/yaml', channelMetadata: true }],

@@ -11,6 +11,9 @@ export interface ModelCatalogState {
   error: string | null
 }
 
+/** Provider routes the product hides from every model picker, matching the Models settings page. */
+const HIDDEN_PROVIDER_GROUPS: ReadonlySet<string> = new Set(['deepseek-official'])
+
 /** Loads at most one model catalog for the current Host generation. */
 export class ModelCatalogDirectory {
   /** Current shared catalog value and load lifecycle. */
@@ -57,15 +60,23 @@ export class ModelCatalogDirectory {
       if (!response.ok) {
         throw new Error(`${response.error.code}: ${response.error.message}`)
       }
+      // deepseek-official is hidden product-wide (the Models settings page
+      // drops it too), so the pickers never offer its models even when a key
+      // from the environment makes its catalog load.
+      const value: ModelCatalog = {
+        ...response.value,
+        groups: response.value.groups.filter(group => !HIDDEN_PROVIDER_GROUPS.has(group.id)),
+        failures: response.value.failures.filter(failure => !HIDDEN_PROVIDER_GROUPS.has(failure.id)),
+      }
       if (generation === this.generation) {
         for (const group of response.value.groups) {
           for (const model of group.models) {
             this.reasoning.set(JSON.stringify([group.id, model.id]), model.reasoning)
           }
         }
-        this.store.set({ value: response.value, status: 'ready', error: null })
+        this.store.set({ value, status: 'ready', error: null })
       }
-      return response.value
+      return value
     }).catch((error: unknown) => {
       if (generation === this.generation) {
         this.store.update((draft) => {

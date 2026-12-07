@@ -5,9 +5,7 @@ kind: "package-bundle"
 
 # @deepseek-ai/dsh-web-app
 
-Desktop analytics follows the [product collection policy](../../client/product-analytics/README.md), including its live application setting; the shipped composition disables collection (`enabled: false`). Web usage is excluded.
-
-Desktop analytics schedules partial batches every 30 seconds, with a 15-second exporter timeout and a 20-second processor timeout. Shutdown allows 2 seconds to drain, then cancels pending requests and retry waits so telemetry does not keep the Host alive. Pending events may be lost on exit.
+Product analytics is not part of this composition: both the collector-facing exporter and event-intake rows remain disabled for Web and Desktop, so no analytics identity, environment data, or interaction event is collected or sent.
 
 ## Summary
 

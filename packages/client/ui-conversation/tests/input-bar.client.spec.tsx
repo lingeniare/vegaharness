@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 // InputBar behavior over the editor + submit-machine wiring: Enter-send
 // semantics (IME guard, Shift newline, busy Enter policy, Ctrl/Meta steering,
 // repeat suppression), running semantics (input stays free; continuable
-// children keep Send beside Stop), the machine pending lock, chip decorators,
+// children use the ordinary Stop/Send seat), the machine pending lock, chip decorators,
 // error banners, status strips, and the focus-keeping mousedown. Keyboard
 // gestures dispatch real KeyboardEvents at the contenteditable (the Lexical
 // root listener routes them through the keymap commands); draft writes drive
 // the shell (jsdom's beforeinput lacks the ranges Lexical needs).
 
-import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives'
+import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import './control-row-dom.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { createPortal } from 'react-dom'
@@ -37,7 +37,7 @@ import type {
 import type { DraftAttachmentId } from '../src/client/contract/input.ts'
 import { InputBar } from '../src/client/skeleton/InputBar.tsx'
 import type { InputBarProps } from '../src/client/skeleton/InputBar.tsx'
-import { en, ru } from '../src/client/locales.ts'
+import { en, ru, zh } from '../src/client/locales.ts'
 import { createComposerFileIntake } from '../src/client/input/file-intake.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
@@ -118,6 +118,8 @@ interface BenchOptions {
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
+  /** The page's `useMobile` answer (absent = a desktop device). */
+  mobile?: boolean
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -203,6 +205,7 @@ function bench(over?: BenchOptions) {
     })),
     ...allowAllAccess,
     useContextMenu: contextMenuHook(),
+    ...responsiveHooks({ mobile: over?.mobile ?? false }), ...themeHooks(),
     useAccess: endpoint => !(over?.deniedEndpoints ?? []).includes(endpoint),
     useProjection: ((key: string, selector: (v: unknown) => unknown = v => v) =>
       selector(key === 'plan'
@@ -248,16 +251,17 @@ function bench(over?: BenchOptions) {
   const view = render(<InputBar {...props} />)
   const textarea = view.container.querySelector<HTMLDivElement>('[data-composer-input]')!
   const sendableDraft = (over?.draft?.trim() ?? '') !== '' || (over?.attachments?.length ?? 0) > 0
-  const primaryStops = over?.running === true && over.subagent === undefined
-    && (!sendableDraft || over.blocked !== undefined)
-  // A running steer-capable composer (ordinary session or continuable child
-  // with its parent online) labels Send by the delivery mode it performs over
-  // a plain message draft; idle sessions, one-shot children, locked
-  // composers, a child's empty draft, drafts with a pending upload, and `/`
-  // command lines keep plain Send (an ordinary running session's empty draft
-  // is the Stop seat). The mirror models plain-phase drafts only: cases
-  // that claim a command or freeze the machine query the DOM directly.
+  // Ordinary Sessions and continuable children share one primary seat: Stop
+  // on an empty or blocked running draft, Send on actionable input.
   const steeringAvailable = over?.subagent === undefined || over.subagent.address.mode === 'continuable'
+  const primaryStops = over?.running === true && steeringAvailable
+    && (!sendableDraft || over.blocked !== undefined)
+  // A running steer-capable composer (ordinary session or continuable child)
+  // labels Send by the delivery mode it performs over a plain message draft;
+  // idle sessions, one-shot children, locked composers, drafts with a pending
+  // upload, and `/` command lines keep plain Send. The mirror models
+  // plain-phase drafts only: cases that claim a command or freeze the machine
+  // query the DOM directly.
   const composerLocked = over?.disabled === true || over?.inert === true || over?.blocked !== undefined
   const uploadsPending = (over?.attachments ?? []).some(attachment => attachment.kind === 'file'
     ? over?.fileUploads?.[attachment.id]?.status !== 'ready'
@@ -431,9 +435,7 @@ describe('composer focus handoff', () => {
     ['mobile acceptance', { kind: 'success' }, true],
     ['mobile failure', { kind: 'error', text: 'send failed' }, true],
   ])('returns focus within the composer after %s', async (_label, outcome, mobile) => {
-    const device = vi.spyOn(uiPrimitives, 'isMobileDevice').mockReturnValue(mobile)
-    onTestFinished(() => { device.mockRestore() })
-    const { view, shell, textarea, sink } = bench()
+    const { view, shell, textarea, sink } = bench({ mobile })
     writeDraft(shell, 'draft text')
     act(() => { shell.focus() })
     let settle!: (outcome: SubmitOutcome) => void
@@ -479,11 +481,11 @@ describe('composer placeholder visibility', () => {
     second.view.rerender(<InputBar {...second.props} sessionId={'s2' as SessionId} />)
 
     expect(first.view.getByRole('textbox', { name: 'Review @ files' })).toBe(first.textarea)
-    expect(second.view.getByRole('textbox', { name: ru['placeholder.plan'] })).toBe(second.textarea)
+    expect(second.view.getByRole('textbox', { name: zh['placeholder.plan'] })).toBe(second.textarea)
     expect(first.view.container.querySelector('[data-composer-placeholder] kbd')?.textContent).toBe('@')
     writeDraft(first.shell, 'My draft')
     expect(first.view.container.querySelector('[data-composer-placeholder]')).toBeNull()
-    expect(within(first.view.container).getByRole('textbox', { name: ru['placeholder.plan'] })).toBe(first.textarea)
+    expect(within(first.view.container).getByRole('textbox', { name: zh['placeholder.plan'] })).toBe(first.textarea)
     writeDraft(first.shell, '')
     expect(first.view.getByRole('textbox', { name: 'Review @ files' })).toBe(first.textarea)
   })
@@ -502,16 +504,16 @@ describe('composer placeholder visibility', () => {
   it.each([
     {
       state: 'Workspace picker',
-      options: { inert: true, onRequestWorkspace: () => {}, placeholder: ru['placeholder.workspace'] },
-      text: ru['placeholder.workspace'], name: ru['hero.chooseWorkspace'],
+      options: { inert: true, onRequestWorkspace: () => {}, placeholder: zh['placeholder.workspace'] },
+      text: zh['placeholder.workspace'], name: zh['hero.chooseWorkspace'],
     },
     {
       state: 'composer block',
       options: { blocked: { reason: 'Select a model' }, placeholder: 'Select a model' },
       text: 'Select a model',
     },
-    { state: 'unavailable Session', options: { disabled: true }, text: ru['placeholder.unavailable'] },
-    { state: 'queued messages', options: { running: true, queue: [row('pending')] }, text: ru['placeholder.steerQueue'] },
+    { state: 'unavailable Session', options: { disabled: true }, text: zh['placeholder.unavailable'] },
+    { state: 'queued messages', options: { running: true, queue: [row('pending')] }, text: zh['placeholder.steerQueue'] },
   ])('keeps the $state guidance when a plugin supplies a hint', ({ options, text, name }) => {
     const { view, textarea } = bench({ ...options, renderSlotChain: reviewHint })
     expect(view.container.querySelector('[data-composer-placeholder]')?.textContent).toBe(text)
@@ -576,8 +578,6 @@ describe('image draft rail', () => {
     expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(true)
     act(() => { attachmentOwner(slotCalls).onAddFiles([image]) })
     expect(addFiles).toHaveBeenCalledTimes(2)
-    // This fix restores paste/drop independently of the menu's picker policy.
-    expect(shell.canPickFiles()).toBe(false)
   })
 
   it.each([
@@ -1259,6 +1259,21 @@ describe('running and lock semantics', () => {
     expect(view.getAllByRole('button', { name: 'Остановить генерацию' })).toHaveLength(1)
   })
 
+  it('running continuable subagent keeps Stop beside the sending control until the Host accepts', async () => {
+    const { view, textarea, stop, sink } = bench({ running: true, draft: '排队消息', subagent: CONTINUABLE_CHILD })
+    let settle!: (outcome: SubmitOutcome) => void
+    sink.mockImplementationOnce(() => new Promise<SubmitOutcome>((resolve) => { settle = resolve }))
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    const sending = view.getByRole('button', { name: '正在发送消息' }) as HTMLButtonElement
+    expect(sending.disabled).toBe(true)
+    fireEvent.click(view.getByRole('button', { name: '停止生成' }))
+    expect(stop).toHaveBeenCalledTimes(1)
+
+    await act(async () => { settle({ kind: 'success' }) })
+    expect(view.queryByRole('button', { name: '正在发送消息' })).toBeNull()
+    expect(view.getAllByRole('button', { name: '停止生成' })).toHaveLength(1)
+  })
+
   it('running Send follows the busy-state Steer preference and labels the delivery', () => {
     const { button, sink } = bench({ running: true, busyEnter: 'steer', draft: 'Реплика с кнопки' })
     expect(button.getAttribute('aria-label')).toBe('Направить сообщение')
@@ -1461,33 +1476,27 @@ describe('running and lock semantics', () => {
     expect(ctrl.sink).toHaveBeenCalledWith('also queue', [], 'queue', expect.any(AbortSignal), expect.any(Function))
   })
 
-  it('running continuable subagent keeps Send beside an independent Stop', () => {
-    const { button, interruptButton, textarea, sink, stop, view, slotCalls, shell } = bench({
-      running: true,
-      draft: 'Следующее сообщение',
-      subagent: {
-        address: {
-          parentSessionId: 'parent' as SessionId,
-          childSessionId: SID,
-          mode: 'continuable',
-        },
+  it('running continuable subagent uses the ordinary Stop/Send primary seat', async () => {
+    const subagent = {
+      address: {
+        parentSessionId: 'parent' as SessionId,
+        childSessionId: SID,
+        mode: 'continuable' as const,
       },
-    })
-    expect(button.getAttribute('aria-label')).toBe('Добавить сообщение в очередь')
-    expect(interruptButton).not.toBeNull()
+    }
+    const { button, textarea, sink, stop, view, shell } = bench({ running: true, subagent })
     expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
-    expect(view.container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true)
-    expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(true)
-    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
-    onTestFinished(() => { click.mockRestore() })
-    expect(shell.canPickFiles()).toBe(false)
-    expect(shell.pickFiles()).toBe(false)
-    expect(click).not.toHaveBeenCalled()
-    click.mockRestore()
+    expect(button.getAttribute('aria-label')).toBe('停止生成')
+    expect(view.queryByRole('button', { name: '发送消息' })).toBeNull()
     fireEvent.click(button)
-    expect(sink).toHaveBeenCalledWith('Следующее сообщение', [], 'queue', expect.any(AbortSignal), expect.any(Function))
-    fireEvent.click(interruptButton!)
     expect(stop).toHaveBeenCalledTimes(1)
+
+    writeDraft(shell, '后续消息')
+    expect(button.getAttribute('aria-label')).toBe('排队发送')
+    expect(view.queryByRole('button', { name: '停止生成' })).toBeNull()
+    fireEvent.click(button)
+    expect(sink).toHaveBeenCalledWith('后续消息', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+    await vi.waitFor(() => { expect(button.getAttribute('aria-label')).toBe('停止生成') })
   })
 
   it('running continuable subagent Send follows the Steer preference like an ordinary session', () => {
@@ -1503,11 +1512,11 @@ describe('running and lock semantics', () => {
     fireEvent.click(button)
     expect(sink).toHaveBeenCalledWith('Реплика субагенту', [], 'steer', expect.any(AbortSignal), expect.any(Function))
 
-    // No draft: the child has no Stop seat to fall back to, so its disabled
-    // Send keeps the plain label instead of naming a delivery it cannot make.
+    // Empty: the shared primary seat becomes the enabled Stop action.
     const empty = bench({ running: true, busyEnter: 'steer', subagent })
-    expect(empty.button.getAttribute('aria-label')).toBe('Отправить сообщение')
-    expect(empty.button.disabled).toBe(true)
+    expect(empty.button.getAttribute('aria-label')).toBe('停止生成')
+    expect(empty.button.disabled).toBe(false)
+    expect(empty.view.queryByRole('button', { name: '发送消息' })).toBeNull()
   })
 
   it.each([
@@ -1525,6 +1534,19 @@ describe('running and lock semantics', () => {
     expect(shell.pickFiles()).toBe(true)
     expect(click).toHaveBeenCalledOnce()
     click.mockRestore()
+  })
+
+  it('offers a continuable child an image-only File picker', () => {
+    const { view, shell, slotCalls } = bench({ subagent: CONTINUABLE_CHILD, addFiles: () => null })
+    const file = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
+    expect(file.disabled).toBe(false)
+    expect(file.accept).toBe('image/png,image/jpeg,image/webp,image/gif')
+    expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(true)
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
+    onTestFinished(() => { click.mockRestore() })
+    expect(shell.canPickFiles()).toBe(true)
+    expect(shell.pickFiles()).toBe(true)
+    expect(click).toHaveBeenCalledOnce()
   })
 
   it.each([
@@ -1552,17 +1574,20 @@ describe('running and lock semantics', () => {
     expect(shell.pickFiles()).toBe(false)
   })
 
-  it('keeps input and Stop available for a continuable child without parent availability', () => {
-    const { button, interruptButton, textarea, stop } = bench({
-      running: true,
-      draft: 'continue',
-      subagent: CONTINUABLE_CHILD,
-    })
-    expect(textarea.getAttribute('aria-disabled')).not.toBe('true')
-    expect(button.disabled).toBe(false)
-    expect(interruptButton?.disabled).toBe(false)
-    fireEvent.click(interruptButton!)
-    expect(stop).toHaveBeenCalledTimes(1)
+  it('keeps input available for a continuable child without parent availability', () => {
+    const drafted = bench({ running: true, draft: 'continue', subagent: CONTINUABLE_CHILD })
+    expect(drafted.textarea.getAttribute('aria-disabled')).not.toBe('true')
+    expect(drafted.button.getAttribute('aria-label')).toBe('排队发送')
+    expect(drafted.button.disabled).toBe(false)
+    expect(drafted.view.queryByRole('button', { name: '停止生成' })).toBeNull()
+    fireEvent.click(drafted.button)
+    expect(drafted.sink).toHaveBeenCalledWith('continue', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+
+    const empty = bench({ running: true, subagent: CONTINUABLE_CHILD })
+    expect(empty.button.getAttribute('aria-label')).toBe('停止生成')
+    expect(empty.button.disabled).toBe(false)
+    fireEvent.click(empty.button)
+    expect(empty.stop).toHaveBeenCalledTimes(1)
   })
 
   it('running one-shot subagent never exposes Stop', () => {
@@ -1726,7 +1751,8 @@ describe('running and lock semantics', () => {
       })
     }
     vi.resetModules()
-    const detection = await import('@deepseek-ai/dsh-client-ui-primitives/src/focus.ts')
+    const detection = await import('@deepseek-ai/dsh-client-ui-primitives/src/client/focus.ts')
+    // The bar reads the page's useMobile answer; the editor's submission binding still classifies the device itself.
     const device = vi.spyOn(uiPrimitives, 'isMobileDevice').mockImplementation(detection.isMobileDevice)
     onTestFinished(() => { device.mockRestore() })
     const outside = document.createElement('input')
@@ -1734,7 +1760,7 @@ describe('running and lock semantics', () => {
     onTestFinished(() => { outside.remove() })
     outside.focus()
 
-    const { view, textarea, props, shell, button, sink } = bench({ draft: 'draft' })
+    const { view, textarea, props, shell, button, sink } = bench({ draft: 'draft', mobile: detection.isMobileDevice() })
     expect(document.activeElement).toBe(automatic ? textarea : outside)
     act(() => { outside.focus() })
     act(() => { view.rerender(<InputBar {...props} sessionId={'s2' as SessionId} />) })

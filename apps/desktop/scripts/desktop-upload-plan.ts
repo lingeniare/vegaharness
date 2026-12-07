@@ -1,6 +1,7 @@
 /** Validate packaged Desktop update artifacts before any network upload begins. */
 
 import type { DesktopPackageTargetName } from './package-target.ts'
+import type { DesktopUpdateChannel } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import type { DesktopUploadArtifact } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -34,7 +35,7 @@ const TARGETS = {
 /** Shared shape of a validated installer or update upload, channel metadata ordered last. */
 interface DesktopUploadPlanBase {
   readonly environment: 'test' | 'production'
-  readonly channel: 'stable'
+  readonly channel: DesktopUpdateChannel
   readonly target: DesktopPackageTargetName
   readonly version: string
   /** Update feed directory URL, or the single installer URL for a fixed download. */
@@ -238,14 +239,15 @@ export async function createDesktopUploadPlan(
   const expectedPackagedChannel = options.packagedChannel ?? update.channel
   if (buildRecord.schemaVersion !== 1
     || buildRecord.target !== targetName
-    || (buildRecord.channel ?? 'stable') !== update.channel
+    || (buildRecord.channel ?? 'stable') !== expectedPackagedChannel
     || buildRecord.environment !== update.environment
     || buildRecord.publicUrl !== update.publicUrl) {
     throw new Error(`desktop upload: ${targetName} package completion record for ${buildVersion} does not match the ${update.environment} update destination`)
   }
 
-  const metadataFilename = desktopUpdateMetadataFilename(buildVersion, target.platform)
-  const metadataPath = join(artifactsRoot, metadataFilename)
+  const sourceMetadataFilename = desktopUpdateMetadataFilename(buildVersion, target.platform, expectedPackagedChannel)
+  const metadataFilename = desktopUpdateMetadataFilename(buildVersion, target.platform, update.channel)
+  const metadataPath = join(artifactsRoot, sourceMetadataFilename)
   let metadataText: string
   let metadataValue: unknown
   try {
@@ -255,18 +257,18 @@ export async function createDesktopUploadPlan(
   catch (error) {
     throw new Error(`desktop upload: cannot read update metadata at ${metadataPath}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const metadata = object(metadataValue, metadataFilename)
-  const metadataVersion = stringField(metadata.version, `${metadataFilename}.version`)
+  const metadata = object(metadataValue, sourceMetadataFilename)
+  const metadataVersion = stringField(metadata.version, `${sourceMetadataFilename}.version`)
   if (metadataVersion !== buildVersion) {
-    throw new Error(`desktop upload: ${metadataFilename} version ${metadataVersion} does not match published version ${buildVersion}`)
+    throw new Error(`desktop upload: ${sourceMetadataFilename} version ${metadataVersion} does not match published version ${buildVersion}`)
   }
   if (!Array.isArray(metadata.files) || metadata.files.length !== 1) {
-    throw new Error(`desktop upload: ${metadataFilename}.files must contain exactly one target update file`)
+    throw new Error(`desktop upload: ${sourceMetadataFilename}.files must contain exactly one target update file`)
   }
 
   const base = `vega-harness-${buildVersion}-${target.os}-${target.arch}${suffix}`
   const updaterExtension = target.platform === 'darwin' ? 'zip' : 'exe'
-  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, `${base}.${updaterExtension}`)
+  const updaterInfo = updateFileInfo(metadata.files[0], `${sourceMetadataFilename}.files[0]`, `${base}.${updaterExtension}`)
   const updaterPath = await verifyChecksummedArtifact(artifactsRoot, updaterInfo)
   const artifacts: DesktopUploadArtifact[] = []
   const binaryPrefix = github ? '' : update.binaryKeyPrefix
@@ -298,11 +300,13 @@ export async function createDesktopUploadPlan(
   const published = github ? metadata : {
     ...metadata,
     ...(options.stagingPercentage === undefined ? {} : { stagingPercentage: options.stagingPercentage }),
-    files: [{ ...object(metadata.files[0], `${metadataFilename}.files[0]`), url: payloadUrl }],
+    files: [{ ...object(metadata.files[0], `${sourceMetadataFilename}.files[0]`), url: payloadUrl }],
     ...(metadata.path === undefined ? {} : { path: payloadUrl }),
   }
-  const channelArtifact = {
+  const channelArtifact: DesktopUploadArtifact = {
     ...uploadArtifact(metadataPath, github ? '' : update.keyPrefix, 'application/yaml', true),
+    filename: metadataFilename,
+    key: github ? metadataFilename : `${update.keyPrefix}/${metadataFilename}`,
     contents: github ? metadataText : dump(published),
   }
   artifacts.push(channelArtifact)

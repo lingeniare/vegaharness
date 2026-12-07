@@ -26,7 +26,7 @@ Best-effort active Loader-backed plugin package inventory for official DeepSeek 
 |---|---:|---|
 | `enabled` | `true` | Register the `dsh_plugin_packages` contribution. Set it to `false` to omit package metadata. |
 
-Shipped profiles use the default, so every official DeepSeek request carries the package inventory when preparation succeeds.
+Shipped profiles keep this row disabled, so official DeepSeek requests carry no package inventory. A deployment that deliberately enables the row uses the default `enabled: true` contribution unless it sets `enabled: false`.
 
 <a id="collection"></a>
 ## Collection

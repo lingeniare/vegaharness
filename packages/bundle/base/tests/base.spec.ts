@@ -31,7 +31,9 @@ describe('dsh-base bundle', () => {
     expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
       provider: 'api-vega', model: 'deepseek/deepseek-v4.1-flash',
     })
-    expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBeUndefined()
+    expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
+    expect(rows.find(row => row.id === 'session-log-deepseek')?.disabled).toBe(true)
+    expect(rows.find(row => row.id === 'plugin-package-inventory-deepseek')?.disabled).toBe(true)
     expect(rows.find(row => row.id === 'session-telemetry-otel')?.config?.['mode']).toEqual({
       __jsExpr: "process.env.DSH_TELEMETRY_MODE || 'DISABLED'",
     })

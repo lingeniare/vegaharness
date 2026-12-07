@@ -80,7 +80,7 @@ describe('NotificationsRow', () => {
       }),
     })
     for (const name of ['Enable notifications', 'Approvals and questions', 'Turn completion', 'Background jobs']) {
-      expect(screen.getByRole('switch', { name }).disabled).toBe(true)
+      expect(screen.getByRole('switch', { name }).hasAttribute('disabled')).toBe(true)
     }
   })
 

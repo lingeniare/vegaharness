@@ -38,12 +38,27 @@ export function resolveDesktopGithubRepository(env) {
   return { owner, repo }
 }
 
+const UPDATE_CHANNELS = new Set(['stable', 'nightly'])
+
 /**
- * The only supported Desktop update channel; installers always carry stable.
- * @returns {'stable'} Fixed channel.
+ * Validate one Desktop update channel name.
+ * @param {string} channel - Candidate channel.
+ * @returns {'stable' | 'nightly'} Validated channel.
  */
-export function resolveDesktopUpdateChannel() {
-  return 'stable'
+export function validateDesktopUpdateChannel(channel) {
+  if (!UPDATE_CHANNELS.has(channel)) {
+    throw new Error(`desktop auto-update: unsupported update channel ${JSON.stringify(channel)}`)
+  }
+  return channel
+}
+
+/**
+ * Resolve the target Desktop update channel, defaulting omitted settings to stable.
+ * @param {NodeJS.ProcessEnv} [env] - Packaging or upload environment.
+ * @returns {'stable' | 'nightly'} Validated target channel.
+ */
+export function resolveDesktopUpdateChannel(env = {}) {
+  return validateDesktopUpdateChannel(env.DSH_DESKTOP_UPDATE_CHANNEL?.trim() || 'stable')
 }
 
 const UPDATE_ENVIRONMENTS = {
@@ -140,16 +155,17 @@ export function desktopBuildRecordFilename(target) {
  * Return the electron-builder channel metadata filename for an application version.
  * @param {string} version - Desktop semantic version.
  * @param {NodeJS.Platform} platform - Target platform.
+ * @param {'stable' | 'nightly'} [channel] - Target channel metadata name.
  * @returns {string} Channel metadata filename emitted for the target.
  */
-export function desktopUpdateMetadataFilename(version, platform) {
+export function desktopUpdateMetadataFilename(version, platform, channel = 'stable') {
   if (valid(version) === null) {
     throw new Error(`desktop auto-update: invalid Desktop version ${JSON.stringify(version)}`)
   }
   if (platform !== 'darwin' && platform !== 'win32') {
     throw new Error(`desktop auto-update: unsupported metadata platform ${platform}`)
   }
-  return `stable${platform === 'darwin' ? '-mac' : ''}.yml`
+  return `${validateDesktopUpdateChannel(channel)}${platform === 'darwin' ? '-mac' : ''}.yml`
 }
 
 /**
@@ -196,7 +212,7 @@ function httpsOrigin(value, name) {
  * @param {NodeJS.ProcessEnv} env - Packaging or upload environment.
  * @param {NodeJS.Platform} platform - Target Node.js platform.
  * @param {string} arch - Target Node.js architecture.
- * @returns {{ environment: 'test' | 'production', channel: 'stable', target: 'mac-arm64' | 'mac-x64' | 'win-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string }} Resolved updater configuration.
+ * @returns {{ environment: 'test' | 'production', channel: 'stable' | 'nightly', target: 'mac-arm64' | 'mac-x64' | 'win-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string }} Resolved updater configuration.
  * @throws {Error} When the test deployment lacks a valid HTTPS origin or a 32-character lowercase hexadecimal release ID.
  */
 export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
@@ -239,7 +255,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
     target,
     origin,
     keyPrefix,
-    binaryKeyPrefix: `${releasePrefix}/bin/${target}/stable`,
+    binaryKeyPrefix: `${releasePrefix}/bin/${target}/${channel}`,
     publicUrl: `${origin}/${keyPrefix}/`,
   }
 }
@@ -249,7 +265,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
  * @param {NodeJS.ProcessEnv} env - Upload environment.
  * @param {NodeJS.Platform} platform - Target Node.js platform.
  * @param {string} arch - Target Node.js architecture.
- * @returns {{ environment: 'test' | 'production', channel: 'stable', target: 'mac-arm64' | 'mac-x64' | 'win-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string, bucket: string, secretIdEnvName: string, secretKeyEnvName: string }} Resolved upload configuration.
+ * @returns {{ environment: 'test' | 'production', channel: 'stable' | 'nightly', target: 'mac-arm64' | 'mac-x64' | 'win-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string, bucket: string, secretIdEnvName: string, secretKeyEnvName: string }} Resolved upload configuration.
  * @throws {Error} When the selected deployment lacks a bucket or valid updater configuration.
  */
 export function resolveDesktopUploadConfig(env, platform, arch) {

@@ -13,6 +13,9 @@ export type DesktopAutoUpdateEnvironment = 'test' | 'production'
 /** Directory name of one supported Desktop release target. */
 export type DesktopAutoUpdateTarget = 'mac-arm64' | 'mac-x64' | 'win-x64'
 
+/** Supported target update channel. */
+export type DesktopUpdateChannel = 'stable' | 'nightly'
+
 /** Updater backend selected by the packaging environment. */
 export type DesktopUpdateProvider = 'generic' | 'github'
 
@@ -41,7 +44,7 @@ export function desktopGithubInstallerFilename(target: DesktopAutoUpdateTarget):
 export interface DesktopGenericUpdateConfig {
   readonly provider: 'generic'
   readonly environment: DesktopAutoUpdateEnvironment
-  readonly channel: 'stable'
+  readonly channel: DesktopUpdateChannel
   readonly target: DesktopAutoUpdateTarget
   readonly origin: string
   readonly publicUrl: string
@@ -53,7 +56,7 @@ export interface DesktopGenericUpdateConfig {
 export interface DesktopGithubUpdateConfig {
   readonly provider: 'github'
   readonly environment: DesktopAutoUpdateEnvironment
-  readonly channel: 'stable'
+  readonly channel: DesktopUpdateChannel
   readonly target: DesktopAutoUpdateTarget
   readonly owner: string
   readonly repo: string
@@ -131,6 +134,7 @@ export function desktopBuildRecordFilename(target: DesktopAutoUpdateTarget): str
 export function desktopUpdateMetadataFilename(
   version: string,
   platform: NodeJS.Platform,
+  channel?: DesktopUpdateChannel,
 ): string
 
 /**
@@ -162,10 +166,18 @@ export function resolveDesktopUploadConfig(
 ): DesktopUploadConfig
 
 /**
- * The only supported Desktop update channel; installers always carry stable.
- * @returns Fixed channel.
+ * Validate a target update channel.
+ * @param channel Candidate channel.
+ * @returns Validated channel.
  */
-export function resolveDesktopUpdateChannel(): 'stable'
+export function validateDesktopUpdateChannel(channel: string): DesktopUpdateChannel
+
+/**
+ * Resolve the target update channel, defaulting omitted settings to stable.
+ * @param env Packaging or upload settings.
+ * @returns Validated target channel.
+ */
+export function resolveDesktopUpdateChannel(env?: NodeJS.ProcessEnv): DesktopUpdateChannel
 
 /**
  * Read a required nonempty deployment setting.

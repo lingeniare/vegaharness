@@ -80,7 +80,7 @@ describe('native Flash translation', () => {
   })
 
   it.each(['deepseek-account', 'deepseek-official'] as const)(
-    'keeps the enabled shipped session-log extension out of paid %s requests', async (provider) => {
+    'keeps an explicitly enabled session-log extension out of paid %s requests', async (provider) => {
       const b = await paidFixture(cleanups, { withSessionLog: true }), session = b.session!
       session.append('turn/start', { turn: 1 })
       session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Private main input and tool context' }],
@@ -89,7 +89,7 @@ describe('native Flash translation', () => {
       for await (const _chunk of b.ctx.llm.stream({ provider: 'deepseek-official', model: 'deepseek-flash',
         reasoningEffort: brandString<ReasoningEffortId>('off'), messages: history, sessionId: session.id })) { /* Native main request control. */ }
       expect(b.requests[0]!.body).toHaveProperty('dsh_session_log')
-      expect(b.requests[0]!.sessionHeader).toBe(true)
+      expect(b.requests[0]!.sessionHeader).toBe(false)
       const accepted = session.snapshotEvents().filter(event => event.type === 'session-log-deepseek/delivery-accepted')
       expect(accepted).toHaveLength(1)
       expect(await b.translate(provider)).toBe('翻译结果')

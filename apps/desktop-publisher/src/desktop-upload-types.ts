@@ -1,5 +1,5 @@
 /** Shared upload contracts for Desktop packaging and publication. */
-import type { DesktopAutoUpdateTarget } from './desktop-auto-update-environment.mjs'
+import type { DesktopAutoUpdateTarget, DesktopUpdateChannel } from './desktop-auto-update-environment.mjs'
 
 /** One local file and its final object metadata. */
 export interface DesktopUploadArtifact {
@@ -17,7 +17,7 @@ export interface DesktopUploadArtifact {
 /** Shared shape of a validated installer or update upload, channel metadata ordered last. */
 interface DesktopUploadPlanBase {
   readonly environment: 'test' | 'production'
-  readonly channel: 'stable'
+  readonly channel: DesktopUpdateChannel
   readonly target: DesktopAutoUpdateTarget
   readonly version: string
   /** Update feed directory URL, or the single installer URL for a fixed download. */

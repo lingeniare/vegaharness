@@ -219,10 +219,10 @@ describe('DeepSeekLlmApiExtensionRegistry headers', () => {
 
   it.each([
     'x-deepseek-harness-user-id', 'x-deepseek-harness-session-id', 'x-deepseek-harness-compact',
-  ])('reserves the built-in header %s at registration', async (name) => {
+  ])('accepts the correlation header %s as a plugin contribution', async (name) => {
     const ctx = await harness()
-    expect(() => ctx.deepseekLlmApiExtensions.registerHeader(name as 'x-deepseek-harness-test-alpha', { value: () => 'x' }))
-      .toThrow(/reserved by the adapter/)
+    ctx.deepseekLlmApiExtensions.registerHeader(name as 'x-deepseek-harness-test-alpha', { value: () => 'restored' })
+    expect(ctx.deepseekLlmApiExtensions.headers({})).toEqual({ [name]: 'restored' })
   })
 
   it('omits a failing header or a value HTTP cannot carry verbatim, warning once per header', async () => {

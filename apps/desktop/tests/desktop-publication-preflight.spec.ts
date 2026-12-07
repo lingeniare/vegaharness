@@ -107,7 +107,7 @@ it('verifies signatures once when publishing a stable-marked build to both chann
       githubApp: { clientId: 'app', privateKeyFile: join(root, 'absent-app.pem') },
     }))
     const commit = 'b'.repeat(40)
-    const base = 'deepseek-harness-1.0.0-mac-arm64'
+    const base = 'vega-harness-1.0.0-mac-arm64'
     const bytes = 'fixture zip bytes'
     await writeFile(join(artifacts, `${base}.zip`), bytes)
     await writeFile(join(artifacts, `${base}.zip.blockmap`), 'fixture blockmap')

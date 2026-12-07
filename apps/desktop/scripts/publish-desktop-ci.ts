@@ -86,10 +86,20 @@ export async function prepareDesktopPublication(
     ? { DSH_DESKTOP_AUTO_UPDATE_ENV: 'test', DOWNLOAD_TEST_ORIGIN: config.origin,
       DOWNLOAD_TEST_RELEASE_ID: source.testReleaseId ?? '', DOWNLOAD_TEST_COS_BUCKET: config.bucket }
     : { DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DOWNLOAD_PROD_COS_BUCKET: config.bucket }
-  const plan = await createDesktopUploadPlan(source.target, { artifactsRoot: directory,
-    stagingPercentage,
-    packagedProductVersion: source.productVersion, environment })
-  if (plan.version !== source.version || plan.commit !== source.commit || plan.dirty !== false) throw new Error('desktop publish: completion record differs from retained source or has uncommitted changes')
+  const plans = []
+  for (const channel of channels) {
+    const plan = await createDesktopUploadPlan(source.target, {
+      artifactsRoot: directory,
+      stagingPercentage,
+      packagedProductVersion: source.productVersion,
+      packagedChannel: source.channel,
+      environment: { ...environment, DSH_DESKTOP_UPDATE_CHANNEL: channel },
+    })
+    if (plan.version !== source.version || plan.commit !== source.commit || plan.dirty !== false) {
+      throw new Error('desktop publish: completion record differs from retained source or has uncommitted changes')
+    }
+    plans.push({ channel, plan })
+  }
   await verifySignatures(directory, manifest, config)
   const approval = createHash('sha256').update(JSON.stringify({ manifest, plans, uploadWebsite })).digest('hex')
   if (env.DESKTOP_APPROVED_PACKAGE && env.DESKTOP_APPROVED_PACKAGE !== approval) {
@@ -120,6 +130,7 @@ export async function executeDesktopChannelPublications(
   const recordsRoot = join(dirname(root), 'upload-records')
   const directories: string[] = []
   for (const { channel, plan } of plans) {
+    if (plan.provider !== 'generic') throw new Error('desktop publish: this pipeline supports the generic destination only')
     const destination = `${plan.bucket}/${plan.publicUrl}${channel}`
     let phase = `channel lock and publication journal acquisition (${channel})`
     setPhase(phase)
@@ -208,8 +219,8 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
         `app-client-id=${config.githubApp.clientId}\napp-key-file=${config.githubApp.privateKeyFile}\n`)
       process.stdout.write(`desktop publish: verified ${route.target} ${manifest.source.version}; no credentials read or COS requests made\n`)
     } else {
-      if (plan.environment === 'production' && !env.DESKTOP_TAG_TOKEN) throw new Error('desktop publish: GitHub App token is required before production upload')
-      if (plan.provider !== 'generic') throw new Error('desktop publish: this pipeline supports the generic destination only')
+      if (!channelsRequested) throw new Error('desktop publish: no update channel selected for COS feed publication')
+      if (route.preset === 'production' && !env.DESKTOP_TAG_TOKEN) throw new Error('desktop publish: GitHub App token is required before production upload')
       phase = 'upload credential loading'
       const credentials = await readDesktopUploadCredentials(config)
       await executeDesktopChannelPublications(prepared, env, {
