@@ -92,6 +92,11 @@ interface Attempt {
   running: Promise<void>
 }
 
+/** A sign-in that still owns the next credential write. */
+function signInActive(attempt: Attempt | undefined): boolean {
+  return attempt !== undefined && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(attempt.view.phase)
+}
+
 /** The VEGA implementation owns device-flow state and its opaque stored managed key. */
 export class VegaAccount extends DeepSeekAccount {
   static override inject = ['credentials', 'authorization']
@@ -280,8 +285,8 @@ export class VegaAccount extends DeepSeekAccount {
   }
 
   private async expireGrant(token: string, lifetime: AbortController): Promise<void> {
+    if (signInActive(this.signInAttempt)) return
     this.removal ??= (async () => {
-      if (this.signInAttempt !== undefined) await this.cancelSignIn(this.signInAttempt.view.id)
       const record = await this.ctx.credentials.readRecord(KEY)
       if (this.disposed || this.detailsScope !== lifetime || record?.kind !== 'grant') return this.getState()
       const current = grant.parse(record.payload)
@@ -362,7 +367,7 @@ export class VegaAccount extends DeepSeekAccount {
     void loginSource
     if (this.removal !== undefined) await this.removal
     if (this.disposed) throw new VegaAuthError('protocol')
-    if (this.signInAttempt !== undefined && ['initializing', 'waiting-browser', 'exchanging', 'committing'].includes(this.signInAttempt.view.phase)) {
+    if (signInActive(this.signInAttempt)) {
       return this.getState()
     }
     const previous = this.signInAttempt
@@ -541,26 +546,44 @@ export class VegaAccount extends DeepSeekAccount {
    */
   private async runFlow(session: AuthorizationSession, attempt: Attempt): Promise<void> {
     const deadline = new AbortController()
-    let expiresAt = Date.now() + this.signInDeadline
+    const attemptExpiresAt = Date.now() + this.signInDeadline
     const signal = AbortSignal.any([session.signal, deadline.signal])
     const timer = setTimeout(() => { deadline.abort() }, this.signInDeadline)
+    const headers = { ...this.deployHeaders, ...attempt.clientHeaders }
     try {
-      const init = deviceCode.safeParse(await requestDeviceCode(this.apiOrigin, this.clientId, this.scope,
-        AbortSignal.any([signal, AbortSignal.timeout(this.httpTimeout)]), attempt.clientHeaders))
+      const requestCode = () => requestDeviceCode(this.apiOrigin, this.clientId, this.scope,
+        AbortSignal.any([signal, AbortSignal.timeout(this.httpTimeout)]), headers)
+      const init = deviceCode.safeParse(await requestCode().catch(async (error: unknown) => {
+        if (!(error instanceof VegaAuthError) || error.retryAfterMs === undefined) throw error
+        const wait = Math.max(SLOW_DOWN_INCREMENT_MS, error.retryAfterMs)
+        if (wait >= attemptExpiresAt - Date.now()) throw error
+        await delay(wait, undefined, { signal })
+        return requestCode()
+      }))
       if (!init.success) throw new VegaAuthError('protocol')
       const authorizeUrl = browserUrl(init.data.verification_uri_complete ?? init.data.verification_uri)
       const now = Date.now()
-      expiresAt = Math.min(expiresAt, now + init.data.expires_in * 1000)
+      const expiresAt = Math.min(attemptExpiresAt, now + init.data.expires_in * 1000)
       const remaining = expiresAt - now
       if (remaining <= 0) { deadline.abort(); signal.throwIfAborted() }
       this.patchAttempt(attempt, { phase: 'waiting-browser', authorizeUrl, userCode: init.data.user_code, expiresAt })
       let interval = Math.max(MIN_POLL_INTERVAL_MS, init.data.interval * 1000)
       let sessionToken: string | undefined
       while (Date.now() < expiresAt) {
-        await delay(interval, undefined, { signal })
+        await delay(Math.min(interval, Math.max(0, expiresAt - Date.now())), undefined, { signal })
         signal.throwIfAborted()
-        const outcome = await requestDeviceToken(this.apiOrigin, this.clientId, init.data.device_code,
-          AbortSignal.any([signal, AbortSignal.timeout(this.httpTimeout)]), attempt.clientHeaders)
+        const timeLeft = expiresAt - Date.now()
+        if (timeLeft <= 0) break
+        let outcome: unknown
+        try {
+          outcome = await requestDeviceToken(this.apiOrigin, this.clientId, init.data.device_code,
+            AbortSignal.any([signal, AbortSignal.timeout(Math.ceil(Math.min(this.httpTimeout, timeLeft)))]), headers)
+        } catch (error) {
+          signal.throwIfAborted()
+          if (!(error instanceof VegaAuthError) || error.retryAfterMs === undefined) throw error
+          interval = Math.max(interval * 2, error.retryAfterMs)
+          continue
+        }
         const token = deviceToken.safeParse(outcome)
         if (token.success) { sessionToken = token.data.access_token; break }
         const failure = deviceTokenError.safeParse(outcome)
@@ -582,17 +605,17 @@ export class VegaAccount extends DeepSeekAccount {
       this.patchAttempt(attempt, { phase: 'exchanging' })
       await this.ensureDeviceRecord()
       const minted = mintedKey.safeParse(await requestMintKey(this.apiOrigin, this.clientId, sessionToken,
-        AbortSignal.any([signal, AbortSignal.timeout(this.httpTimeout)]), attempt.clientHeaders))
+        AbortSignal.any([signal, AbortSignal.timeout(this.httpTimeout)]), headers))
       if (!minted.success) throw new VegaAuthError('protocol')
-      if (Date.now() >= expiresAt) deadline.abort()
-      signal.throwIfAborted()
-      this.patchAttempt(attempt, { phase: 'committing' })
       try {
+        signal.throwIfAborted()
+        this.patchAttempt(attempt, { phase: 'committing' })
         await session.commit({ kind: 'grant', payload: { version: 1, token: minted.data.key, issuer: this.apiOrigin } })
       } catch (error) {
         // A minted key that never reached the store is a live orphan: revoke it
         // best-effort before the attempt reports the storage failure.
         this.revokeGrant(minted.data.key, attempt.clientHeaders)
+        signal.throwIfAborted()
         throw error instanceof VegaAuthError ? error : new VegaAuthError('storage')
       }
     } catch (error) {

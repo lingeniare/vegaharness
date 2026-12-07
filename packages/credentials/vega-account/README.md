@@ -31,6 +31,8 @@ Mount the service under the `deepseek-account` plugin id so consumers of `ctx.de
 
 Defaults target `https://api.vega.chat` with device-flow `clientId: vegaharness` and `scope: api`. `platformOrigin` and `allowLoopbackHttp` exist for development mocks.
 
+The service retries one temporary failure while requesting a device code and backs off during temporary token-poll failures until the code or the attempt expires. The key-issuance request runs once after approval because repeating it can replace the active key for the wallet. A replacement sign-in keeps running if VEGA rejects the previously stored key during the attempt.
+
 <a id="model-experience"></a>
 ## Model Experience
 

@@ -4,8 +4,11 @@ import type { SignInErrorCode } from '@deepseek-ai/dsh-deepseek-account/types'
 
 /** Protocol errors expose a stable code, never a response body or device secret. */
 export class VegaAuthError extends Error {
-  /** @param code - safe error classification. */
-  constructor(readonly code: SignInErrorCode) { super(`account: ${code}`) }
+  /**
+   * @param code - safe error classification.
+   * @param retryAfterMs - minimum wait before a retryable request can be repeated.
+   */
+  constructor(readonly code: SignInErrorCode, readonly retryAfterMs?: number) { super(`account: ${code}`) }
 }
 
 /** An authenticated VEGA request was rejected with HTTP 401 or 403. */
@@ -20,7 +23,7 @@ export const deviceCode = z.object({
   verification_uri: z.url(),
   verification_uri_complete: z.url().optional(),
   expires_in: z.number().positive(),
-  interval: z.number().positive(),
+  interval: z.number().positive().default(5),
 })
 
 /** Successful device-token exchange; an in-band `{error}` is not a success shape. */
@@ -88,14 +91,23 @@ function callerCancelled(signal: AbortSignal): boolean {
   return signal.aborted && !(reason instanceof Error && reason.name === 'TimeoutError')
 }
 
+/** Delay for temporary gateway failures and rate limits that allow another request. */
+function retryAfter(response: Response): number | undefined {
+  if (![408, 429, 502, 503, 504].includes(response.status)) return undefined
+  const header = response.headers.get('retry-after')?.trim() ?? ''
+  const ms = /^\d+$/u.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now()
+  return Number.isFinite(ms) ? Math.max(0, ms) : 0
+}
+
 /**
  * Read one bounded JSON response; non-cancellation failures emit non-secret diagnostics to stderr.
  * @param url - validated VEGA endpoint.
  * @param init - request method, headers and body; credentials live in headers only.
  * @param signal - attempt cancellation and request timeout.
+ * @param devicePoll - accept the token endpoint's HTTP 400 device-flow errors for decoding.
  * @returns decoded JSON payload, validated by its caller.
  */
-export async function requestJson(url: string, init: RequestInit, signal: AbortSignal): Promise<unknown> {
+export async function requestJson(url: string, init: RequestInit, signal: AbortSignal, devicePoll = false): Promise<unknown> {
   const path = new URL(url).pathname
   const authenticated = new Headers(init.headers).has('authorization')
   let response: Response
@@ -103,17 +115,17 @@ export async function requestJson(url: string, init: RequestInit, signal: AbortS
     response = await fetch(url, { ...init, redirect: 'error', signal })
   } catch {
     if (!callerCancelled(signal)) console.error('[vega-account] request failed', { path, errorCode: 'no-response', aborted: signal.aborted })
-    throw new VegaAuthError('no-response')
+    throw new VegaAuthError('no-response', callerCancelled(signal) ? undefined : 0)
   }
   if ((response.status === 401 || response.status === 403) && authenticated) {
     if (!callerCancelled(signal)) console.error('[vega-account] request failed', { path, status: response.status, errorCode: 'expired' })
     await response.body?.cancel()
     throw new AccountUnauthorizedError()
   }
-  if (!response.ok || response.body === null) {
+  if ((!response.ok && !(devicePoll && response.status === 400)) || response.body === null) {
     if (!callerCancelled(signal)) console.error('[vega-account] request failed', { path, status: response.status, errorCode: 'network' })
     await response.body?.cancel()
-    throw new VegaAuthError('network')
+    throw new VegaAuthError('network', retryAfter(response))
   }
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
@@ -128,11 +140,12 @@ export async function requestJson(url: string, init: RequestInit, signal: AbortS
     }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'))
   } catch (error) {
+    const failure = error instanceof VegaAuthError ? error : error instanceof SyntaxError
+      ? new VegaAuthError('protocol') : new VegaAuthError('no-response', callerCancelled(signal) ? undefined : 0)
     if (!callerCancelled(signal)) console.error('[vega-account] response rejected', {
-      path, status: response.status, errorCode: error instanceof VegaAuthError ? error.code : 'protocol',
+      path, status: response.status, errorCode: failure.code,
     })
-    if (error instanceof VegaAuthError) throw error
-    throw new VegaAuthError('protocol')
+    throw failure
   } finally {
     await reader.cancel().catch(() => undefined)
     reader.releaseLock()
@@ -166,29 +179,15 @@ export function requestDeviceCode(origin: string, clientId: string, scope: strin
  * @param headers - validated deployment headers for this origin.
  * @returns raw payload; the caller distinguishes token from polling error.
  */
-export async function requestDeviceToken(origin: string, clientId: string, code: string,
+export function requestDeviceToken(origin: string, clientId: string, code: string,
   signal: AbortSignal, headers: Record<string, string>): Promise<unknown> {
-  const response = await fetch(`${origin}/api/auth/device/token`, {
+  return requestJson(`${origin}/api/auth/device/token`, {
     method: 'POST',
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code, client_id: clientId,
     }),
-    redirect: 'error', signal,
-  }).catch(() => {
-    if (!callerCancelled(signal)) console.error('[vega-account] request failed', { path: '/api/auth/device/token', errorCode: 'no-response' })
-    throw new VegaAuthError('no-response')
-  })
-  if (!response.ok && response.status !== 400) {
-    if (!callerCancelled(signal)) console.error('[vega-account] request failed', { path: '/api/auth/device/token', status: response.status, errorCode: 'network' })
-    await response.body?.cancel()
-    throw new VegaAuthError('network')
-  }
-  if (response.body === null) throw new VegaAuthError('protocol')
-  const text = await response.text()
-  if (text.length > 65_536) throw new VegaAuthError('protocol')
-  try { return JSON.parse(text) }
-  catch { throw new VegaAuthError('protocol') }
+  }, signal, true)
 }
 
 /**

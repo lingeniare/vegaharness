@@ -34,6 +34,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
   const calls: string[] = []
   const listingCredentials: (string | undefined)[] = []
   let listingAvailable = false
+  let tokenPolls = 0
   const completions: { authorization: string | undefined; body: string }[] = []
   const server = createServer((req, res) => {
     const path = req.url ?? ''
@@ -43,9 +44,11 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
       reply({ device_code: 'private-device', user_code: 'ABCD-EFGH',
         verification_uri: 'https://vega.example.test/device', expires_in: 60, interval: 0.01 })
     } else if (path === '/api/auth/device/token') {
-      void tokenResponse.promise.then(() => { if (!res.destroyed) reply({ access_token: 'private-session' }) })
+      if (++tokenPolls === 1) res.writeHead(503).end()
+      else void tokenResponse.promise.then(() => { if (!res.destroyed) reply({ access_token: 'private-session' }) })
     } else if (path === '/api/v1/keys/vegaharness') {
-      reply({ key: 'sk-apivega-test' })
+      if (req.headers.authorization === 'Bearer private-session') reply({ key: 'sk-apivega-test' })
+      else res.writeHead(401).end()
     } else if (path === '/api/v1/account') {
       reply({ id: 'fixture', name: 'VEGA User', balance: 5 })
     } else if (path === '/api/v1/models') {
@@ -115,7 +118,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
       expect(await accountRpc(scaffold, 'getState', {})).toMatchObject({ status: 'credential-stored' })
     }, { timeout: 10_000 })
     expect(calls).toContain('/api/auth/device/code')
-    expect(calls).toContain('/api/auth/device/token')
+    expect(tokenPolls).toBe(2)
     expect(calls).toContain('/api/v1/keys/vegaharness')
     await expect(scaffold.ctx.sessionController.modelCatalog()).resolves.toMatchObject({
       failures: expect.arrayContaining([{ id: provider, name: 'API VEGA', accountManaged: true,
