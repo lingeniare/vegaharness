@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-notifications",
   "description": "OS-native notifications for Session requests, turn completion, and background-job settlement, with General Settings preferences",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publishConfig": {
     "access": "public"
   },
