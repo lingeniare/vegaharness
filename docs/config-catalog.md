@@ -274,7 +274,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-api-session-controller`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `fileUploads` · `fs` · `llm` · `remoteAccess` · `sessions` · `sessionProjections` · `sessionQuery` · `typert` · `typertGateway` · `workspaceRegistry`
-- `source`: [`packages/api/session-controller/src/index.ts:83`](../packages/api/session-controller/src/index.ts)
+- `source`: [`packages/api/session-controller/src/index.ts:85`](../packages/api/session-controller/src/index.ts)
 
 ```ts config-catalog
 /** Session Controller deployment policy. */
@@ -2741,7 +2741,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-llm-pi-ai`
 
 - `inject`: `llm`
-- `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
+- `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelCost` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/llm/llm-pi-ai/src/config.ts:259`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
@@ -2893,6 +2893,15 @@ export interface PiAiModelProfile {
    * mid-turn.
    */
   input?: PiAiModality[]
+  /**
+   * Price rates in USD per million tokens, when the route's own model listing
+   * discloses them. This is the provider's published billing fact carried
+   * through configuration, not an operator's pricing opinion: it exists so a
+   * gateway route the installed catalog does not describe can still report
+   * what the gateway says its models cost. Absent keeps the installed catalog
+   * entry's rates, then zero — the absence of a fact.
+   */
+  cost?: ModelCost
   /**
    * Selectable reasoning efforts. Absent inherits the installed catalog
    * entry's capability (a hand-declared model has none and does not reason);
@@ -3124,13 +3133,54 @@ export type Config = Readonly<Record<string, never>>
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-retry -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-llm-vega-account -->
+<a id="deepseek-aidsh-llm-vega-account"></a>
+
+## `@deepseek-ai/dsh-llm-vega-account`
+
+- `inject`: `llm`
+- `refs`: [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/llm-vega-account/src/config.ts:8`](../packages/llm/llm-vega-account/src/config.ts)
+
+```ts config-catalog
+/** Deployment options for the account-managed VEGA route. */
+export interface Config {
+  /** VEGA Messages-compatible endpoint; the listing is `<baseURL>/models`. */
+  baseURL: string
+  /**
+   * Send `X-Vega-Anonymize: true` on every request (PII shield opt-in); the
+   * user-facing toggle writes this volatile field through the settings
+   * document.
+   */
+  anonymize: Volatile<boolean>
+  /**
+   * Whether the deployed key name is registered for shielding, which is a
+   * server-side list the client cannot observe. When true the directory entry
+   * badges the route as PII-shielded; the header alone does not shield a key
+   * the server has not enrolled.
+   */
+  piiShield: boolean
+  /** Provider-owned retry policy for this route. */
+  retryPolicy: Volatile<RetryPolicyConfig | undefined>
+  /** Context capacity for models the listing does not size (default 1,000,000). */
+  defaultContextWindow: Volatile<number>
+  /** Default request output limit, bounded by a smaller listed model limit (default 128,000). */
+  defaultMaxTokens: Volatile<number>
+  /** Deadline of one model-listing request and of a first-use wait. */
+  modelsTimeoutMs: Volatile<number>
+  /** Listing refresh interval after first use; zero disables automatic refresh. */
+  modelsMaxAgeMs: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-vega-account -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-lsp-stdio -->
 <a id="deepseek-aidsh-lsp-stdio"></a>
 
 ## `@deepseek-ai/dsh-lsp-stdio`
 
 - `inject`: `fs` · `lsp` · `subprocess`
-- `source`: [`packages/lsp/lsp-stdio/src/index.ts:71`](../packages/lsp/lsp-stdio/src/index.ts)
+- `source`: [`packages/lsp/lsp-stdio/src/index.ts:74`](../packages/lsp/lsp-stdio/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration: provider id → local language-server configuration. */
@@ -3163,6 +3213,8 @@ export interface LspLocalServerConfig {
   shutdownTimeoutMs?: number
   /** Request-cancel and SIGTERM→SIGKILL grace (ms). Default 2000. */
   killGraceMs?: number
+  /** Quiet interval after the latest fresh push-diagnostics publication before settling (ms). Default 200. */
+  diagnosticsSettleMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-lsp-stdio -->
@@ -3990,7 +4042,7 @@ export interface RuntimeProcessEvents {
 ```ts config-catalog
 /** Session-log request contribution configuration. */
 export interface Config {
-  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `true`. */
+  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `false`. */
   enabled: Volatile<boolean>
   /**
    * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
@@ -4156,7 +4208,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 ## `@deepseek-ai/dsh-session-reference`
 
 - `inject`: `sessionQuery` · `sessions` · `sessionProjections`
-- `source`: [`packages/context/session-reference/src/config.ts:11`](../packages/context/session-reference/src/config.ts)
+- `source`: [`packages/context/session-reference/src/config.ts:21`](../packages/context/session-reference/src/config.ts)
 
 ```ts config-catalog
 /** Session-reference service configuration. */
@@ -4169,6 +4221,12 @@ export interface Config {
   maxReferenceBytes?: number
   /** Fraction of the model context window per source, estimated at four bytes per token; between zero and one. */
   referenceContextFraction?: number
+  /** Whether a new same-workspace root session receives one automatic briefing at its first turn. */
+  briefingEnabled?: boolean
+  /** Maximum number of recent same-workspace sessions carried by one automatic briefing. */
+  briefingMaxSessions?: number
+  /** Maximum UTF-8 bytes of one complete rendered automatic briefing, including wrapper and provenance lines. */
+  briefingMaxBytes?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-reference -->
@@ -4307,7 +4365,7 @@ export interface Config extends SessionTitleLlmConfig {
 ```ts config-catalog
 /** Plugin config (all optional — the built-in facts resolve without defaults). */
 export interface Config {
-  /** DeepSeek Harness home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** VEGA Harness home directory exposed as `DSH_HOME`; defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
 }
 ```
@@ -4344,7 +4402,7 @@ export interface Config {
   providerName?: string
   /** Whether project and user roots are included around custom roots. */
   includeDefaultRoots?: boolean
-  /** DeepSeek Harness config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
+  /** VEGA Harness config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
   /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
   agentsHome?: string
@@ -4835,7 +4893,7 @@ export interface Config {
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the fixed VEGA Harness identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
@@ -5428,13 +5486,15 @@ export type CompletionDelivery = 'quiet' | 'wakeup'
 ## `@deepseek-ai/dsh-tool-lsp`
 
 - `inject`: `tools` · `lsp` · `systemPrompt` · `workingDirectory`
-- `source`: [`packages/lsp/tool-lsp/src/index.ts:56`](../packages/lsp/tool-lsp/src/index.ts)
+- `source`: [`packages/lsp/tool-lsp/src/index.ts:60`](../packages/lsp/tool-lsp/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration: result caps and the timeout budget. */
 export interface Config {
   /** Largest number of rendered locations before an omission marker (default 100). */
   maxLocations?: number
+  /** Largest number of rendered diagnostics before an omission marker (default 100). */
+  maxDiagnostics?: number
   /** Largest complete rendered result in characters, including truncation metadata (default 16000). */
   maxResultChars?: number
   /** Tool-call timeout budget in ms (default 60000). */
@@ -5869,8 +5929,8 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-user-approval`
 
-- `inject`: `sessionProjections`
-- `source`: [`packages/interaction/user-approval/src/index.ts:153`](../packages/interaction/user-approval/src/index.ts)
+- `inject`: `sessionProjections` · `storageDomain`
+- `source`: [`packages/interaction/user-approval/src/index.ts:216`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */
@@ -5897,6 +5957,57 @@ export interface Config {
 export type ApprovalPolicy = 'ask' | 'never'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-vega-account -->
+<a id="deepseek-aidsh-vega-account"></a>
+
+## `@deepseek-ai/dsh-vega-account`
+
+- `inject`: `credentials` · `authorization`
+- `source`: [`packages/credentials/vega-account/src/index.ts:27`](../packages/credentials/vega-account/src/index.ts)
+
+```ts config-catalog
+/** Deployment-specific VEGA endpoints, client registration and request deadlines. */
+export interface Config {
+  /** VEGA origin serving device auth, account and inference APIs. */
+  platformOrigin?: string
+  /** Notification API origin; unused while VEGA exposes no notification feed. */
+  harnessOrigin?: string
+  /** Optional frontend deployment selector for embedded Platform pages. */
+  embeddedPageDist?: string
+  /** Exact HTTP(S) origin allowed to receive account tokens for inference and files. */
+  inferenceOrigin?: string
+  /** Map authorization and completion pages to platformOrigin for private development proxies. */
+  rewriteBrowserOrigin?: boolean
+  /** Overrides for account requests; merged over requestHeaders, Cookie pairs merge by name. */
+  accountRequestHeaders?: Record<string, string>
+  /** Registered OAuth client name; also the managed-key route segment. */
+  clientId?: string
+  /** Requested device-authorization scope. */
+  scope?: string
+  /** Native desktop identity for VEGA request headers; null identifies the client as web. */
+  desktopPlatform?: 'darwin' | 'win32' | null
+  /** External billing pages; VEGA exposes no embeddable authorized page. */
+  usageUrl?: string
+  /** External top-up page; defaults to the billing section of the dashboard. */
+  topUpUrl?: string
+  /** Allow HTTP only on loopback for development mocks. */
+  allowLoopbackHttp?: boolean
+  /** Host-only headers sent exclusively to platformOrigin; authorization cannot be overridden. */
+  requestHeaders?: Record<string, string>
+  /** Deadline for each VEGA HTTP request. */
+  requestTimeoutMs?: number
+  /** Deadline for balance queries; timeout returns a failed balance outcome. */
+  balanceTimeoutMs?: number
+  /** Additional revoke attempts after the first request fails, at most five. */
+  logoutMaxRetries?: number
+  /** Delay before the first revoke retry; each later delay doubles. */
+  logoutRetryDelayMs?: number
+  /** Upper bound for the entire local attempt, even if the server advertises a longer TTL. */
+  attemptTimeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-vega-account -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web -->
 <a id="deepseek-aidsh-web"></a>
@@ -6067,6 +6178,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-vega -->
+<a id="deepseek-aidsh-web-vega"></a>
+
+## `@deepseek-ai/dsh-web-vega`
+
+- `inject`: `web`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/web/web-vega/src/index.ts:51`](../packages/web/web-vega/src/index.ts)
+
+```ts config-catalog
+/** Plugin config (all optional — `apply` fills constant defaults). */
+export interface Config {
+  /** VEGA endpoint base; `/chat/completions` is appended. Defaults to `https://api.vega.chat/api/v1`. */
+  baseURL: Volatile<string | undefined>
+  /** Fallback auxiliary model used when the initiating request names none. Must be whitelisted. */
+  model: Volatile<string>
+  /** Upper bound on generated tokens for the auxiliary request. Defaults to 4096. */
+  maxTokens: Volatile<number>
+  /** Page-content token budget for the fetch server tool. Defaults to 10000. */
+  maxFetchContentTokens: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-vega -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-webhook-github -->
 <a id="deepseek-aidsh-webhook-github"></a>
 
@@ -6225,8 +6360,10 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-notifications` | — | [`packages/client/ui-notifications/src/index.ts`](../packages/client/ui-notifications/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-permission-presets` | — | [`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-pii-shield` | — | [`packages/client/ui-pii-shield/src/index.ts`](../packages/client/ui-pii-shield/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-plan` | — | [`packages/client/ui-plan/src/index.ts`](../packages/client/ui-plan/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-plugin-market` | — | [`packages/client/ui-plugin-market/src/index.ts`](../packages/client/ui-plugin-market/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-plugin-recommendations` | — | [`packages/client/ui-plugin-recommendations/src/index.ts`](../packages/client/ui-plugin-recommendations/src/index.ts) |
@@ -6281,7 +6418,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
-| `@deepseek-ai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
+| `@deepseek-ai/dsh-fs-observation-policy` | `sessionProjections` | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@deepseek-ai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |
 | `@deepseek-ai/dsh-goal-round-driver` | `agents` · `goals` · `sessions` | [`packages/goal/goal-round-driver/src/index.ts`](../packages/goal/goal-round-driver/src/index.ts) |
 | `@deepseek-ai/dsh-harness-dev-context` | `systemPrompt` · `sessionProjections` · `webApp` | [`packages/context/harness-dev-context/src/index.ts`](../packages/context/harness-dev-context/src/index.ts) |

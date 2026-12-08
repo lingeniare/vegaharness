@@ -1,7 +1,7 @@
 /** VEGA (api.vega.chat) `GET /models` listing: OpenRouter rows decoded into catalog entries. */
 import { attributionHeaders, LlmError } from '@deepseek-ai/dsh-llm'
 import type { ModelModality } from '@deepseek-ai/dsh-llm'
-import type { ListingEntry, ListingPricing, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
+import type { ListedReasoning, ListingEntry, ListingPricing, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
 
 const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelModality[]
 
@@ -48,6 +48,20 @@ function decodePricing(fields: Fields): ListingPricing | undefined {
   }
 }
 
+/** Decode the row's reasoning metadata, preserving the gateway's effort spellings. */
+function decodeReasoning(value: unknown): ListedReasoning | undefined {
+  const fields = fieldsOf(value)
+  if (fields === undefined) return undefined
+  const efforts = fields.supported_efforts
+  return {
+    ...typeof fields.mandatory === 'boolean' ? { mandatory: fields.mandatory } : {},
+    ...typeof fields.default_enabled === 'boolean' ? { defaultEnabled: fields.default_enabled } : {},
+    ...efforts === null ? { supportedEfforts: null } : Array.isArray(efforts) ? { supportedEfforts: stringList(efforts) } : {},
+    ...typeof fields.default_effort === 'string' ? { defaultEffort: fields.default_effort } : {},
+    ...typeof fields.supports_max_tokens === 'boolean' ? { supportsMaxTokens: fields.supports_max_tokens } : {},
+  }
+}
+
 /**
  * Decode one OpenRouter `/models` row. Rows that cannot serve a text request —
  * no usable id, no text output, no text input — are skipped, not listed.
@@ -66,8 +80,13 @@ export function decodeVegaModel(row: unknown): ListingEntry | undefined {
   const topProvider = fieldsOf(fields.top_provider)
   const name = typeof fields.name === 'string' && fields.name.trim().length > 0 ? fields.name.trim() : undefined
   const contextWindow = capacity(fields.context_length)
-  const maxOutputTokens = capacity(topProvider?.max_completion_tokens)
+  const limits = fieldsOf(fields.per_request_limits)
+  const caps = [capacity(topProvider?.max_completion_tokens), capacity(limits?.completion_tokens)]
+    .filter((value): value is number => value !== undefined)
+  const maxOutputTokens = caps.length === 0 ? undefined : Math.min(...caps)
   const pricing = decodePricing(fields)
+  const reasoning = decodeReasoning(fields.reasoning)
+  const supportedParameters = Array.isArray(fields.supported_parameters) ? stringList(fields.supported_parameters) : undefined
   return {
     id: fields.id,
     ...name === undefined ? {} : { name },
@@ -79,6 +98,8 @@ export function decodeVegaModel(row: unknown): ListingEntry | undefined {
         inputModalities: inputModalities.length > 0 ? inputModalities : ['text'],
         ...contextWindow === undefined ? {} : { contextWindow },
         ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
+        ...reasoning === undefined ? {} : { reasoning },
+        ...supportedParameters === undefined ? {} : { supportedParameters },
       },
     },
   }

@@ -85,8 +85,8 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:turn/start` | event | `aa0957eca50aeb28bcd2e6930b95809926edacb550c8c340ba526ba6b861b3d8` | [`{ type: "turn/start" }`](#persistence-type-sha256-aa0957eca50aeb28bcd2e6930b95809926edacb550c8c340ba526ba6b861b3d8) |
 | `event:user/message` | event | `d60ffd9f3c1c152e718a7ea1008000d99c4205685dbdaeb8e7cf23fdbeea13bd` | [`{ type: "user/message" }`](#persistence-type-sha256-d60ffd9f3c1c152e718a7ea1008000d99c4205685dbdaeb8e7cf23fdbeea13bd) |
 | `event:web/deepseek-search-llm-request` | event | `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52` | [`{ type: "web/deepseek-search-llm-request" }`](#persistence-type-sha256-0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52) |
-| `event:web/vega-fetch-llm-request` | event | `72360a4817d81e78bf128a8674ff57de1e12d53c30c8eaa1ff7debfbbad57090` | [`{ type: "web/vega-fetch-llm-request" }`](#persistence-type-sha256-72360a4817d81e78bf128a8674ff57de1e12d53c30c8eaa1ff7debfbbad57090) |
-| `event:web/vega-search-llm-request` | event | `ba5cc8863f2730e657a8853b0c8654f0a13f94478596ffc8cab93b16e499ece6` | [`{ type: "web/vega-search-llm-request" }`](#persistence-type-sha256-ba5cc8863f2730e657a8853b0c8654f0a13f94478596ffc8cab93b16e499ece6) |
+| `event:web/vega-fetch-llm-request` | event | `f4765d4ca342d555d4ec344aa0c712127f9ca1f25781ed3590f276033cdca8d4` | [`{ type: "web/vega-fetch-llm-request" }`](#persistence-type-sha256-f4765d4ca342d555d4ec344aa0c712127f9ca1f25781ed3590f276033cdca8d4) |
+| `event:web/vega-search-llm-request` | event | `6839688fe3b30bdc6116f732b6ed0803701381454b38714943ab18b73d32dae4` | [`{ type: "web/vega-search-llm-request" }`](#persistence-type-sha256-6839688fe3b30bdc6116f732b6ed0803701381454b38714943ab18b73d32dae4) |
 | `event:working-directory/change` | event | `124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3` | [`{ type: "working-directory/change" }`](#persistence-type-sha256-124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3) |
 | `event:workspace-root/change` | event | `025f11632cd02aaecc23a46c3b5bf43b9009d88293ed9b35ccbc1139d73334dc` | [`{ type: "workspace-root/change" }`](#persistence-type-sha256-025f11632cd02aaecc23a46c3b5bf43b9009d88293ed9b35ccbc1139d73334dc) |
 | `event:workspace/changes` | event | `29d7190dc5e19467d72f9ef069d4962585216fd51709c54e8cd7a647565388ad` | [`{ type: "workspace/changes" }`](#persistence-type-sha256-29d7190dc5e19467d72f9ef069d4962585216fd51709c54e8cd7a647565388ad) |
@@ -509,7 +509,7 @@ Source: [`packages/compaction/compaction/src/types.ts:34`](../packages/compactio
 
 Types: [PresentedFile](subsystems/deliverables.md) · [ToolCallId](subsystems/core.md)
 
-Source: [`packages/deliverables/tool-present/src/types.ts:29`](../packages/deliverables/tool-present/src/types.ts)
+Source: [`packages/deliverables/tool-present/src/types.ts:30`](../packages/deliverables/tool-present/src/types.ts)
 
 ### `developer/*`
 
@@ -1363,7 +1363,7 @@ Source: [`packages/web/web-search-deepseek/src/provider.ts:90`](../packages/web/
 'web/vega-fetch-llm-request': VegaFetchLlmRequest
 ```
 
-Source: [`packages/web/web-vega/src/provider.ts:108`](../packages/web/web-vega/src/provider.ts)
+Source: [`packages/web/web-vega/src/provider.ts:114`](../packages/web/web-vega/src/provider.ts)
 
 <a id="webvega-search-llm-request--log-only"></a>
 
@@ -1374,7 +1374,7 @@ Source: [`packages/web/web-vega/src/provider.ts:108`](../packages/web/web-vega/s
 'web/vega-search-llm-request': VegaSearchLlmRequest
 ```
 
-Source: [`packages/web/web-vega/src/provider.ts:106`](../packages/web/web-vega/src/provider.ts)
+Source: [`packages/web/web-vega/src/provider.ts:112`](../packages/web/web-vega/src/provider.ts)
 
 ### `working-directory/*`
 
@@ -4855,7 +4855,7 @@ Sources: [`packages/boot/plugin-manager/src/plugin-reference.ts:25`](../packages
 
 SHA-256: `81cf5903c0d261942dbb532c8af87efa99946d9c2eb63da7f39cc6d2ba199303`
 
-Sources: [`packages/deliverables/tool-present/src/types.ts:17`](../packages/deliverables/tool-present/src/types.ts)
+Sources: [`packages/deliverables/tool-present/src/types.ts:18`](../packages/deliverables/tool-present/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5876,7 +5876,7 @@ SHA-256: `624e301ff9e7904906f631c638bad3f0487145a32e2e209a6fd8ae3672f64b64`
 
 Array of [`UserMessage`](#persistence-type-sha256-1d56e87015772d83f9780a939710b3eb6625d211f87897855b23bae56e427539).
 
-<a id="persistence-type-sha256-98254c364d357ea71f37c8d8152593e35b54720323586daa4de8d71dfed07b72"></a>
+<a id="persistence-type-sha256-d4b802d9a1afa433b2db291cb8cb430dda984478bd009bac0c678b6c76ad633c"></a>
 
 <a id="persistence-type-packageswebweb-vegasrcprovidertsvegafetchllmrequest"></a>
 
@@ -5884,16 +5884,16 @@ Array of [`UserMessage`](#persistence-type-sha256-1d56e87015772d83f9780a939710b3
 
 ### `VegaFetchLlmRequest`
 
-SHA-256: `98254c364d357ea71f37c8d8152593e35b54720323586daa4de8d71dfed07b72`
+SHA-256: `d4b802d9a1afa433b2db291cb8cb430dda984478bd009bac0c678b6c76ad633c`
 
-Sources: [`packages/web/web-vega/src/provider.ts:86`](../packages/web/web-vega/src/provider.ts)
+Sources: [`packages/web/web-vega/src/provider.ts:90`](../packages/web/web-vega/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
-| `body` | required | [`{ messages, model, stream, tools }`](#persistence-type-sha256-5da67756bea7803554a62aa4bb6265f811cba13ad2cd0519589c1b293189064a) |
+| `body` | required | [`{ max_tokens, messages, model, stream, … }`](#persistence-type-sha256-07838f9f01f1f1cfc81a9fd528b7acbe8cb9a0e3d24b783e9bde4ff52369e840) |
 | `endpoint` | required | `string` |
 
-<a id="persistence-type-sha256-7e62e040daf4889b584204185af77a1da6cd5c6f7418518b460bbf23d8bcac57"></a>
+<a id="persistence-type-sha256-970f82757124cba926c9429d3a93c141777c45e1f09c7807b1393fa0f072cda3"></a>
 
 <a id="persistence-type-packageswebweb-vegasrcprovidertsvegasearchllmrequest"></a>
 
@@ -5901,13 +5901,13 @@ Sources: [`packages/web/web-vega/src/provider.ts:86`](../packages/web/web-vega/s
 
 ### `VegaSearchLlmRequest`
 
-SHA-256: `7e62e040daf4889b584204185af77a1da6cd5c6f7418518b460bbf23d8bcac57`
+SHA-256: `970f82757124cba926c9429d3a93c141777c45e1f09c7807b1393fa0f072cda3`
 
-Sources: [`packages/web/web-vega/src/provider.ts:64`](../packages/web/web-vega/src/provider.ts)
+Sources: [`packages/web/web-vega/src/provider.ts:67`](../packages/web/web-vega/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
-| `body` | required | [`{ messages, model, stream, tools }`](#persistence-type-sha256-ba9a19d081fe6bd66e6a6855f6b06a7d84d461e20e76acd2bb76738924afabb3) |
+| `body` | required | [`{ max_tokens, messages, model, stream, … }`](#persistence-type-sha256-c4e9e13c4601710dd280e57cfaad77b0cebf07ad83836450f188016691198f25) |
 | `endpoint` | required | `string` |
 
 <a id="persistence-type-sha256-c2deb7c9183735d4e0fffddf5c623f4e34daa1c8e96b111982e957dfcbbcf896"></a>
@@ -6244,16 +6244,6 @@ SHA-256: `8f6d609794bf5afc01d7ccf3e03811d32f4b8047f58a2c9a98db0154c2ad7cb9`
 |---|---|---|
 | 0 | required | [`TextBlock`](#persistence-type-sha256-4e887768586528565381dadbddee6cef555874148089f4579e0b4b1ad096fc9c) |
 
-<a id="persistence-type-sha256-a095be3b5e347ca13d99c090807e2d9f20705e7163a4cde191b58077050cd8d7"></a>
-
-### `tuple (1 positions)`
-
-SHA-256: `a095be3b5e347ca13d99c090807e2d9f20705e7163a4cde191b58077050cd8d7`
-
-| Position | Presence | Type |
-|---|---|---|
-| 0 | required | [`{ type: "openrouter:web_fetch" }`](#persistence-type-sha256-f5c0b8bb0fb717d52ac9cb1347c549d8ef2e15fe25c9e1ff1ae4e12f70c878fa) |
-
 <a id="persistence-type-sha256-b993441f8ce7d27b80e619e113e232ae8e62d3d5a8340f6bfe12d8c4c018e62f"></a>
 
 ### `tuple (1 positions)`
@@ -6263,6 +6253,16 @@ SHA-256: `b993441f8ce7d27b80e619e113e232ae8e62d3d5a8340f6bfe12d8c4c018e62f`
 | Position | Presence | Type |
 |---|---|---|
 | 0 | required | [`{ content, role: "user" }`](#persistence-type-sha256-9a2a9029f8d7ede05336980d8342737557f487b913bfd28853d0ab5214600ab5) |
+
+<a id="persistence-type-sha256-c0d4893f460b657471c206ebda8bf560e0e8d69da59c5b78aacbe37dc538e8cd"></a>
+
+### `tuple (1 positions)`
+
+SHA-256: `c0d4893f460b657471c206ebda8bf560e0e8d69da59c5b78aacbe37dc538e8cd`
+
+| Position | Presence | Type |
+|---|---|---|
+| 0 | required | [`{ type: "openrouter:web_fetch" }`](#persistence-type-sha256-1c38b7e159ac87a686709d1446623a18f45017480d07e5729af4478fe1a61780) |
 
 <a id="persistence-type-sha256-1ab2ef1296f157ba96998f179bb5daa9d21a82480da2901127aeab2730797c92"></a>
 
@@ -6543,7 +6543,7 @@ Sources: [`packages/llm/llm/src/types.ts:203`](../packages/llm/llm/src/types.ts)
 
 SHA-256: `04b80ac247e9fe28975cacbefc2ff43fd8dfe06c4e317084209d872c5a86f754`
 
-Sources: [`packages/deliverables/tool-present/src/types.ts:29`](../packages/deliverables/tool-present/src/types.ts)
+Sources: [`packages/deliverables/tool-present/src/types.ts:30`](../packages/deliverables/tool-present/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6844,7 +6844,7 @@ Sources: [`packages/compaction/compaction/src/types.ts:24`](../packages/compacti
 
 SHA-256: `02911b2e77254516699294fc359239d6778ab6acf7fa41ebc8936f8cd69ed37f`
 
-Sources: [`packages/web/web-vega/src/provider.ts:71`](../packages/web/web-vega/src/provider.ts) · [`packages/web/web-vega/src/provider.ts:93`](../packages/web/web-vega/src/provider.ts)
+Sources: [`packages/web/web-vega/src/provider.ts:75`](../packages/web/web-vega/src/provider.ts) · [`packages/web/web-vega/src/provider.ts:98`](../packages/web/web-vega/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8915,17 +8915,61 @@ SHA-256: `f035412b0ca48db97b568fc1d5e051ccf726b7104097b738b7acfcf0ef505aa5`
 
 Array of [`{ label, packageName }`](#persistence-type-sha256-0b9e308d7aefb1a32dc31c3d661b1af1a8c870d6f81a93f811d4900a6ae42f68).
 
+<a id="persistence-type-sha256-0b1f401a1595f1b9a5e30bc52e5ac219bfaf3ca94f5b325974cc229af8f58c32"></a>
+
+### `{ max_content_tokens }`
+
+SHA-256: `0b1f401a1595f1b9a5e30bc52e5ac219bfaf3ca94f5b325974cc229af8f58c32`
+
+Sources: [`packages/web/web-vega/src/provider.ts:104`](../packages/web/web-vega/src/provider.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `max_content_tokens` | required | `number` |
+
 <a id="persistence-type-sha256-d37ea68829ff724fbdd1c041d16862640edb624d72f27f64c7fb890ef167f18b"></a>
 
 ### `{ max_results }`
 
 SHA-256: `d37ea68829ff724fbdd1c041d16862640edb624d72f27f64c7fb890ef167f18b`
 
-Sources: [`packages/web/web-vega/src/provider.ts:77`](../packages/web/web-vega/src/provider.ts)
+Sources: [`packages/web/web-vega/src/provider.ts:81`](../packages/web/web-vega/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
 | `max_results` | required | `number` |
+
+<a id="persistence-type-sha256-07838f9f01f1f1cfc81a9fd528b7acbe8cb9a0e3d24b783e9bde4ff52369e840"></a>
+
+### `{ max_tokens, messages, model, stream, … }`
+
+SHA-256: `07838f9f01f1f1cfc81a9fd528b7acbe8cb9a0e3d24b783e9bde4ff52369e840`
+
+Sources: [`packages/web/web-vega/src/provider.ts:94`](../packages/web/web-vega/src/provider.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `max_tokens` | required | `number` |
+| `messages` | required | [`tuple (1 positions)`](#persistence-type-sha256-3526f0b0d3490509be8caff089826fb73181b725f168d21157ec29c0aeef109d) |
+| `model` | required | `string` |
+| `stream` | required | `false` |
+| `tools` | required | [`tuple (1 positions)`](#persistence-type-sha256-c0d4893f460b657471c206ebda8bf560e0e8d69da59c5b78aacbe37dc538e8cd) |
+
+<a id="persistence-type-sha256-c4e9e13c4601710dd280e57cfaad77b0cebf07ad83836450f188016691198f25"></a>
+
+### `{ max_tokens, messages, model, stream, … }`
+
+SHA-256: `c4e9e13c4601710dd280e57cfaad77b0cebf07ad83836450f188016691198f25`
+
+Sources: [`packages/web/web-vega/src/provider.ts:71`](../packages/web/web-vega/src/provider.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `max_tokens` | required | `number` |
+| `messages` | required | [`tuple (1 positions)`](#persistence-type-sha256-3526f0b0d3490509be8caff089826fb73181b725f168d21157ec29c0aeef109d) |
+| `model` | required | `string` |
+| `stream` | required | `false` |
+| `tools` | required | [`tuple (1 positions)`](#persistence-type-sha256-8425e7dcb522feb2b22795496a08c4bddcb3ab376315c5905ba9ce856d00cea2) |
 
 <a id="persistence-type-sha256-9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee"></a>
 
@@ -8999,36 +9043,6 @@ Sources: [`packages/team/agent-team/src/types.ts:185`](../packages/team/agent-te
 | `targetId` | required | `string` |
 | `teamId` | required | `string` |
 | `version` | required | `2` |
-
-<a id="persistence-type-sha256-5da67756bea7803554a62aa4bb6265f811cba13ad2cd0519589c1b293189064a"></a>
-
-### `{ messages, model, stream, tools }`
-
-SHA-256: `5da67756bea7803554a62aa4bb6265f811cba13ad2cd0519589c1b293189064a`
-
-Sources: [`packages/web/web-vega/src/provider.ts:90`](../packages/web/web-vega/src/provider.ts)
-
-| Property | Presence | Type |
-|---|---|---|
-| `messages` | required | [`tuple (1 positions)`](#persistence-type-sha256-3526f0b0d3490509be8caff089826fb73181b725f168d21157ec29c0aeef109d) |
-| `model` | required | `string` |
-| `stream` | required | `false` |
-| `tools` | required | [`tuple (1 positions)`](#persistence-type-sha256-a095be3b5e347ca13d99c090807e2d9f20705e7163a4cde191b58077050cd8d7) |
-
-<a id="persistence-type-sha256-ba9a19d081fe6bd66e6a6855f6b06a7d84d461e20e76acd2bb76738924afabb3"></a>
-
-### `{ messages, model, stream, tools }`
-
-SHA-256: `ba9a19d081fe6bd66e6a6855f6b06a7d84d461e20e76acd2bb76738924afabb3`
-
-Sources: [`packages/web/web-vega/src/provider.ts:68`](../packages/web/web-vega/src/provider.ts)
-
-| Property | Presence | Type |
-|---|---|---|
-| `messages` | required | [`tuple (1 positions)`](#persistence-type-sha256-3526f0b0d3490509be8caff089826fb73181b725f168d21157ec29c0aeef109d) |
-| `model` | required | `string` |
-| `stream` | required | `false` |
-| `tools` | required | [`tuple (1 positions)`](#persistence-type-sha256-8425e7dcb522feb2b22795496a08c4bddcb3ab376315c5905ba9ce856d00cea2) |
 
 <a id="persistence-type-sha256-9890113e97dd3541787bfe6704f2b223d3a890b5325ca0acae2b0398909b413e"></a>
 
@@ -9759,16 +9773,17 @@ SHA-256: `35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc`
 | `time` | required | `number` |
 | `type` | required | `"model/selection"` |
 
-<a id="persistence-type-sha256-f5c0b8bb0fb717d52ac9cb1347c549d8ef2e15fe25c9e1ff1ae4e12f70c878fa"></a>
+<a id="persistence-type-sha256-1c38b7e159ac87a686709d1446623a18f45017480d07e5729af4478fe1a61780"></a>
 
 ### `{ type: "openrouter:web_fetch" }`
 
-SHA-256: `f5c0b8bb0fb717d52ac9cb1347c549d8ef2e15fe25c9e1ff1ae4e12f70c878fa`
+SHA-256: `1c38b7e159ac87a686709d1446623a18f45017480d07e5729af4478fe1a61780`
 
-Sources: [`packages/web/web-vega/src/provider.ts:97`](../packages/web/web-vega/src/provider.ts)
+Sources: [`packages/web/web-vega/src/provider.ts:102`](../packages/web/web-vega/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
+| `parameters` | required | [`{ max_content_tokens }`](#persistence-type-sha256-0b1f401a1595f1b9a5e30bc52e5ac219bfaf3ca94f5b325974cc229af8f58c32) |
 | `type` | required | `"openrouter:web_fetch"` |
 
 <a id="persistence-type-sha256-59d7f97051c79b534b500893014ab5a9e116e73e8862d7154b8b3abbcb9f87b8"></a>
@@ -9777,7 +9792,7 @@ Sources: [`packages/web/web-vega/src/provider.ts:97`](../packages/web/web-vega/s
 
 SHA-256: `59d7f97051c79b534b500893014ab5a9e116e73e8862d7154b8b3abbcb9f87b8`
 
-Sources: [`packages/web/web-vega/src/provider.ts:75`](../packages/web/web-vega/src/provider.ts)
+Sources: [`packages/web/web-vega/src/provider.ts:79`](../packages/web/web-vega/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -10441,33 +10456,33 @@ SHA-256: `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52`
 | `time` | required | `number` |
 | `type` | required | `"web/deepseek-search-llm-request"` |
 
-<a id="persistence-type-sha256-72360a4817d81e78bf128a8674ff57de1e12d53c30c8eaa1ff7debfbbad57090"></a>
+<a id="persistence-type-sha256-f4765d4ca342d555d4ec344aa0c712127f9ca1f25781ed3590f276033cdca8d4"></a>
 
 <a id="persistence-type-eventwebvega-fetch-llm-request"></a>
 
 ### `{ type: "web/vega-fetch-llm-request" }`
 
-SHA-256: `72360a4817d81e78bf128a8674ff57de1e12d53c30c8eaa1ff7debfbbad57090`
+SHA-256: `f4765d4ca342d555d4ec344aa0c712127f9ca1f25781ed3590f276033cdca8d4`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`VegaFetchLlmRequest`](#persistence-type-sha256-98254c364d357ea71f37c8d8152593e35b54720323586daa4de8d71dfed07b72) |
+| `data` | required | [`VegaFetchLlmRequest`](#persistence-type-sha256-d4b802d9a1afa433b2db291cb8cb430dda984478bd009bac0c678b6c76ad633c) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"web/vega-fetch-llm-request"` |
 
-<a id="persistence-type-sha256-ba5cc8863f2730e657a8853b0c8654f0a13f94478596ffc8cab93b16e499ece6"></a>
+<a id="persistence-type-sha256-6839688fe3b30bdc6116f732b6ed0803701381454b38714943ab18b73d32dae4"></a>
 
 <a id="persistence-type-eventwebvega-search-llm-request"></a>
 
 ### `{ type: "web/vega-search-llm-request" }`
 
-SHA-256: `ba5cc8863f2730e657a8853b0c8654f0a13f94478596ffc8cab93b16e499ece6`
+SHA-256: `6839688fe3b30bdc6116f732b6ed0803701381454b38714943ab18b73d32dae4`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`VegaSearchLlmRequest`](#persistence-type-sha256-7e62e040daf4889b584204185af77a1da6cd5c6f7418518b460bbf23d8bcac57) |
+| `data` | required | [`VegaSearchLlmRequest`](#persistence-type-sha256-970f82757124cba926c9429d3a93c141777c45e1f09c7807b1393fa0f072cda3) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |

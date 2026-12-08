@@ -1,5 +1,66 @@
 # Журнал изменений VEGA Harness
 
+## 0.3.1 — стабильность VEGA и лимиты моделей (08.12.2026)
+
+### Вход и каталог моделей
+
+- Device flow входа в VEGA повторяет временные сетевые ошибки, ответы 429/5xx
+  и истёкшие запросы в пределах общего срока авторизации; deployment-заголовки
+  теперь единообразно передаются во все account-запросы.
+- Ошибка первой загрузки каталога моделей стала видимой и не блокирует повторную
+  попытку: каталог перечитывается после временного сбоя.
+- Модель по умолчанию обновлена до `deepseek/deepseek-v4.1-flash-1017`; явно
+  сохранённые выборы модели и профильные patch-файлы не перезаписываются.
+
+### OpenRouter-совместимый inference
+
+- `api-vega` использует OpenRouter-диалект запросов: лимит вывода передаётся как
+  `max_tokens`, усилие рассуждения — вложенным объектом `reasoning`, а запросы
+  получают заголовок `X-OpenRouter-Title: VEGA`.
+- `/models` теперь поставляет поддерживаемые усилия рассуждения, серверное
+  значение по умолчанию и опубликованный лимит вывода. Если пользователь не
+  выбрал усилие, применяется серверное; лимит вывода по умолчанию ограничен
+  меньшим лимитом модели из каталога.
+- OpenAI и Anthropic-совместимые модели получают соответствующие правила
+  developer-role, cache-control и strict tool schemas из метаданных каталога.
+
+### Вспомогательный веб-поиск и fetch
+
+- Search/fetch-запросы всегда материализуют `max_tokens`; fetch передаёт
+  `max_content_tokens` серверному инструменту `openrouter:web_fetch` и помечает
+  ответ как усечённый при `finish_reason=length`.
+- Новая настройка `maxFetchContentTokens` ограничивает объём возвращаемого
+  содержимого страницы (по умолчанию 10000 токенов).
+- Записи request-событий в Session log включают эти лимиты; изменение additive
+  и не требует миграции хранилища.
+
+Подробности миграции: `docs/upgrade-guide/v0.3.0/vega-default-model-1017/` и
+`docs/upgrade-guide/v0.3.0/vega-default-output-limit/`.
+
+## 0.3.0 — VEGA-аккаунт и синхронизация с upstream (07.12.2026)
+
+Слит актуальный `deepseek-ai/deepseek-harness` master после `0.2.3-alpha.3`:
+1159 upstream-коммитов с React 19, frame forwarding, Computer Use для Windows,
+архивацией SQLite Sessions, side conversations, выбором модели сабагента,
+улучшениями PTC/office и большим набором исправлений платформы.
+
+### Изменения форка VEGA
+
+- Оболочка пересобрана вокруг входа через VEGA account: брендинг, локали,
+  device flow, account route и endpoint `api.vega.chat`.
+- Встроенная DeepSeek session/product telemetry удалена; extension-provided
+  correlation headers сохранены. Восстановлена независимая публикация stable и
+  nightly Desktop-каналов.
+- Добавлены Tier-1 возможности: durable always-allow approval grants,
+  OS-native уведомления, удаление Sessions, переносимые deliverables,
+  surfacing исходов сабагентов, workspace briefing для новых Sessions,
+  стоимость каждого turn, read-before-edit guard и pull-диагностика LSP.
+- `api-vega` научился non-interactive credentials через `VEGA_API_KEY` /
+  `DEEPSEEK_API_KEY`, а цены из `/models` стали попадать в usage cost Sessions.
+- Исправлена совместимость strict Anthropic endpoints: thinking budget всегда
+  ограничен `max_tokens`, а `null` в usage counters читается как отсутствие
+  значения.
+
 ## 0.2.5 — синхронизация с upstream (23.11.2026)
 
 Слит `deepseek-ai/deepseek-harness` master (коммит `4b399c39`) — релизы

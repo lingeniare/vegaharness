@@ -26,6 +26,7 @@ const options = (): ResolvedOptions => ({
   baseURL: redirectOrigin,
   model: 'openai/gpt-4o-mini',
   maxTokens: 64,
+  maxFetchContentTokens: 128,
   anonymize: false,
   resolveAccountCredential: async () => ({ token: TEST_TOKEN, reject: async () => undefined }),
 })

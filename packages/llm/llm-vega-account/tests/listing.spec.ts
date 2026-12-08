@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { requestVegaListing } from '../src/listing.ts'
+import { decodeVegaModel, requestVegaListing } from '../src/listing.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -26,4 +26,36 @@ it('loads the authenticated model whitelist and excludes models that cannot serv
   expect(endpoint).toBe(url)
   expect(request).toMatchObject({ redirect: 'error', signal })
   expect(new Headers(request?.headers).get('authorization')).toBe(headers.authorization)
+})
+
+it('decodes reasoning controls and supported request parameters', () => {
+  expect(decodeVegaModel({
+    id: 'minimax/minimax-m4',
+    reasoning: {
+      mandatory: true,
+      default_enabled: true,
+      supported_efforts: ['max', 'xhigh', 'high', 'medium', 'low'],
+      default_effort: 'max',
+      supports_max_tokens: true,
+    },
+    supported_parameters: ['max_tokens', 'reasoning'],
+  })).toMatchObject({
+    capabilities: {
+      facts: {
+        reasoning: {
+          mandatory: true,
+          defaultEnabled: true,
+          supportedEfforts: ['max', 'xhigh', 'high', 'medium', 'low'],
+          defaultEffort: 'max',
+          supportsMaxTokens: true,
+        },
+        supportedParameters: ['max_tokens', 'reasoning'],
+      },
+    },
+  })
+})
+
+it('uses the smaller published output limit', () => {
+  expect(decodeVegaModel({ id: 'example/model', top_provider: { max_completion_tokens: 300_000 }, per_request_limits: { completion_tokens: 262_144 } }))
+    .toMatchObject({ capabilities: { facts: { maxOutputTokens: 262_144 } } })
 })

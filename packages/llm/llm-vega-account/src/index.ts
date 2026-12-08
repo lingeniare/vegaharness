@@ -16,10 +16,10 @@ import { resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
 import type { LlmConfigurableProvider, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
 import type { Config } from './config.ts'
 import { createModelListingCache, resolveListingTiming } from '@deepseek-ai/dsh-llm-deepseek'
-import type { ListingEntry, ListingSettings, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
+import type { ListedReasoning, ListingEntry, ListingSettings, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
 import { authContextFrom, credentialStoreFrom } from '@deepseek-ai/dsh-llm-pi-ai/src/auth.ts'
 import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/src/config.ts'
-import type { PiAiModelProfile, PiAiProviderProfile, ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
+import type { PiAiModelProfile, PiAiProviderProfile, PiAiReasoningEfforts, ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
 import { VegaAdapter } from './adapter.ts'
@@ -40,17 +40,78 @@ const DISPLAY_NAME = 'API VEGA'
  */
 const neverRevoked = new AbortController().signal
 
+type ReasoningLevel = keyof PiAiReasoningEfforts
+
+const WIRE_REASONING_LEVELS = new Map<string, ReasoningLevel>([
+  ['none', 'off'],
+  ['minimal', 'minimal'],
+  ['low', 'low'],
+  ['medium', 'medium'],
+  ['high', 'high'],
+  ['xhigh', 'xhigh'],
+  ['max', 'max'],
+])
+
+const ALL_WIRE_EFFORTS = ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']
+
+/** Select the server-declared default in harness reasoning-level vocabulary. */
+function defaultReasoningLevel(reasoning: ListedReasoning | undefined): ReasoningLevel | undefined {
+  if (reasoning === undefined) return undefined
+  const explicit = typeof reasoning.defaultEffort === 'string' ? WIRE_REASONING_LEVELS.get(reasoning.defaultEffort) : undefined
+  if (explicit !== undefined) return explicit
+  return reasoning.defaultEnabled === false ? 'off' : undefined
+}
+
+/** Project OpenRouter reasoning metadata into pi-ai's offered-level map. */
+function reasoningEffortsOf(reasoning: ListedReasoning | undefined): PiAiReasoningEfforts | false {
+  if (reasoning === undefined) return false
+  const declared = reasoning.supportedEfforts === null ? ALL_WIRE_EFFORTS : reasoning.supportedEfforts ?? []
+  const efforts: PiAiReasoningEfforts = {}
+  for (const wire of declared) {
+    const level = WIRE_REASONING_LEVELS.get(wire)
+    if (level === undefined) continue
+    efforts[level] = level === 'off' ? 'none' : wire
+  }
+  const defaultLevel = defaultReasoningLevel(reasoning)
+  if (defaultLevel !== undefined && defaultLevel !== 'off' && efforts[defaultLevel] === undefined && typeof reasoning.defaultEffort === 'string') {
+    efforts[defaultLevel] = reasoning.defaultEffort
+  }
+  if (reasoning.mandatory !== true && efforts.off === undefined) {
+    if (defaultLevel === 'off' && reasoning.defaultEffort === 'none') efforts.off = 'none'
+    else if (reasoning.defaultEnabled === false) efforts.off = null
+  }
+  if (reasoning.mandatory === true) delete efforts.off
+  if (!(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const).some(level => typeof efforts[level] === 'string')) return false
+  return efforts
+}
+
+/** Model-specific wire facts the listing publishes; the route-level OpenRouter shape supplies the rest. */
+function compatOf(entry: ListingEntry): PiAiModelProfile['compat'] | undefined {
+  if (!entry.capabilities.usable) return undefined
+  const parameters = entry.capabilities.facts.supportedParameters
+  const compat: NonNullable<PiAiModelProfile['compat']> = {}
+  if (entry.id.startsWith('anthropic/') || entry.id.startsWith('openai/')) compat.supportsDeveloperRole = true
+  if (entry.id.startsWith('anthropic/')) compat.cacheControlFormat = 'anthropic'
+  if (parameters?.includes('strict_tool_schemas') === true) compat.supportsStrictMode = true
+  if (parameters?.includes('max_tokens') === false && parameters.includes('max_completion_tokens')) compat.maxTokensField = 'max_completion_tokens'
+  return Object.keys(compat).length === 0 ? undefined : compat
+}
+
 /** Project one listing entry into a hand-declared pi-ai model profile. */
-function toPiModel(entry: ListingEntry): PiAiModelProfile {
+function toPiModel(entry: ListingEntry, defaultMaxTokens: number): PiAiModelProfile {
   const facts = entry.capabilities.usable ? entry.capabilities.facts : undefined
   const input = facts?.inputModalities === undefined ? undefined : [...facts.inputModalities]
   const pricing = entry.pricing
+  const reasoningEfforts = reasoningEffortsOf(facts?.reasoning)
+  const compat = compatOf(entry)
   return {
     id: entry.id,
     ...entry.name === undefined ? {} : { name: entry.name },
     ...facts?.contextWindow === undefined ? {} : { contextWindow: facts.contextWindow },
-    ...facts?.maxOutputTokens === undefined ? {} : { maxTokens: facts.maxOutputTokens },
+    maxTokens: Math.min(defaultMaxTokens, facts?.maxOutputTokens ?? defaultMaxTokens),
     ...input === undefined || input.length === 0 ? {} : { input },
+    ...reasoningEfforts === false ? {} : { reasoningEfforts },
+    ...compat === undefined ? {} : { compat },
     // The listing publishes USD per token; pi-ai rates are USD per million.
     // Undisclosed cache rates bill at the input rate, the gateway's own floor.
     ...pricing === undefined ? {} : {
@@ -103,13 +164,18 @@ export function apply(ctx: Context, config: Config): void {
   // The profile's static half, re-materialized when deployment config changes;
   // the listing supplies `models` per read so the catalog never goes stale
   // inside a captured snapshot.
-  const profileSpec = (): Omit<PiAiProviderProfile, 'models'> => {
+  const profileSpec = (): Omit<PiAiProviderProfile, 'models'> & { defaultMaxTokens: number } => {
     const retryPolicy = structuredClone(resolved.retryPolicy.get()) as RetryPolicyConfig | undefined
     return {
       api: 'openai-completions',
       baseURL,
       displayName: DISPLAY_NAME,
       defaultInput: ['text'],
+      compat: {
+        supportsDeveloperRole: false,
+        thinkingFormat: 'openrouter',
+        maxTokensField: 'max_tokens',
+      },
       defaultContextWindow: resolved.defaultContextWindow.get(),
       defaultMaxTokens: resolved.defaultMaxTokens.get(),
       ...retryPolicy === undefined ? {} : { retryPolicy },
@@ -122,7 +188,7 @@ export function apply(ctx: Context, config: Config): void {
     const facts = profileSpec()
     const view = cache.current()
     if (memoized !== undefined && memoListing === view.listing && deepEqualJson(facts, memoFacts)) return memoized
-    const models = (view.listing?.entries ?? []).map(toPiModel)
+    const models = (view.listing?.entries ?? []).map(entry => toPiModel(entry, facts.defaultMaxTokens))
     const next = resolveProfiles({ [PROVIDER]: { ...facts, models } }, 'deferred')
     memoized = next
     memoListing = view.listing
@@ -136,6 +202,10 @@ export function apply(ctx: Context, config: Config): void {
     baseURL,
     anonymize: () => resolved.anonymize.get(),
     catalogView: signal => cache.view(settings(), signal, 'required').then(() => undefined),
+    defaultReasoning: (model) => {
+      const entry = cache.current().listing?.entries.find(listed => listed.id === model)
+      return defaultReasoningLevel(entry?.capabilities.usable === true ? entry.capabilities.facts.reasoning : undefined)
+    },
     auth: { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) },
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(

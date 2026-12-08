@@ -55,6 +55,7 @@ const options = (overrides: Partial<VegaProviderOptions> = {}) => (): VegaProvid
   baseURL: origin,
   model: 'configured/model',
   maxTokens: 64,
+  maxFetchContentTokens: 128,
   anonymize: false,
   resolveAccountCredential: async () => ({ token: 'sk-apivega-test', reject: async () => undefined }),
   ...overrides,
@@ -72,6 +73,8 @@ describe('VegaSearchProvider', () => {
     expect(result.content).toBe('result text')
     const sent = received.at(-1)
     expect(sent?.headers.authorization).toBe('Bearer sk-apivega-test')
+    expect(sent?.headers['x-openrouter-title']).toBe('VEGA')
+    expect((sent?.body as { max_tokens: number }).max_tokens).toBe(64)
     expect((sent?.body.tools as [{ type: string; parameters?: { max_results: number } }])[0])
       .toEqual({ type: 'openrouter:web_search', parameters: { max_results: 3 } })
     expect((sent?.body as { model: string }).model).toBe('request/model')
@@ -136,6 +139,8 @@ describe('VegaFetchProvider', () => {
     const result = await provider.fetch({ url: 'https://a.test/page' })
     expect(result.body).toMatchObject({ kind: 'text', content: 'result text' })
     const sent = received.at(-1)
-    expect((sent?.body.tools as [{ type: string }])[0]).toEqual({ type: 'openrouter:web_fetch' })
+    expect((sent?.body.tools as [{ type: string; parameters: { max_content_tokens: number } }])[0])
+      .toEqual({ type: 'openrouter:web_fetch', parameters: { max_content_tokens: 128 } })
+    expect((sent?.body as { max_tokens: number }).max_tokens).toBe(64)
   })
 })

@@ -29,7 +29,7 @@ describe('dsh-base bundle', () => {
     expect(rows.length).toBeGreaterThan(50)
     expect(rows.some(row => row.id === 'agent-loop')).toBe(true)
     expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
-      provider: 'api-vega', model: 'deepseek/deepseek-v4.1-flash',
+      provider: 'api-vega', model: 'deepseek/deepseek-v4.1-flash-1017',
     })
     expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
     expect(rows.find(row => row.id === 'session-log-deepseek')?.disabled).toBe(true)

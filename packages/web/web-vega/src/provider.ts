@@ -29,10 +29,13 @@ export const VEGA_PROVIDER_ID = 'api-vega'
 export const VEGA_DEFAULT_BASE_URL = 'https://api.vega.chat/api/v1'
 
 /** Default auxiliary model; deployments override with a whitelisted id. */
-export const VEGA_DEFAULT_MODEL = 'openai/gpt-4o-mini'
+export const VEGA_DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017'
 
 /** Default upper bound on generated tokens for the auxiliary request. */
 export const VEGA_DEFAULT_MAX_TOKENS = 4096
+
+/** Default page-content token budget for the fetch server tool. */
+export const VEGA_DEFAULT_MAX_FETCH_CONTENT_TOKENS = 10000
 
 /** One citeable URL from a completion `annotations` entry. */
 interface UrlCitation {
@@ -68,6 +71,7 @@ export interface VegaSearchLlmRequest {
   readonly body: {
     readonly model: string
     readonly stream: false
+    readonly max_tokens: number
     readonly messages: readonly [{
       readonly role: 'user'
       readonly content: string
@@ -90,12 +94,14 @@ export interface VegaFetchLlmRequest {
   readonly body: {
     readonly model: string
     readonly stream: false
+    readonly max_tokens: number
     readonly messages: readonly [{
       readonly role: 'user'
       readonly content: string
     }]
     readonly tools: readonly [{
       readonly type: 'openrouter:web_fetch'
+      readonly parameters: { readonly max_content_tokens: number }
     }]
   }
 }
@@ -132,6 +138,8 @@ export interface VegaProviderOptions {
   readonly model: string
   /** Upper bound on generated tokens for the auxiliary request. */
   readonly maxTokens: number
+  /** Page-content token budget for the fetch server tool. */
+  readonly maxFetchContentTokens: number
   /** Send `X-Vega-Anonymize: true` (PII shield opt-in) on every request. */
   readonly anonymize: boolean
   /**
@@ -182,6 +190,7 @@ async function chatCompletion(
     'content-type': 'application/json',
     accept: 'application/json',
     ...attributionHeaders(),
+    'x-openrouter-title': 'VEGA',
   }
   if (options.anonymize) headers['x-vega-anonymize'] = 'true'
   const session = options.resolveSession?.()
@@ -277,6 +286,7 @@ export class VegaSearchProvider implements WebSearchProvider {
     const body: VegaSearchLlmRequest['body'] = {
       model: options.resolveModel?.() ?? options.model,
       stream: false,
+      max_tokens: options.maxTokens,
       messages: [{
         role: 'user',
         content: `Perform a web search for the query: ${request.query}`,
@@ -326,11 +336,12 @@ export class VegaFetchProvider implements WebFetchProvider {
     const body: VegaFetchLlmRequest['body'] = {
       model: options.resolveModel?.() ?? options.model,
       stream: false,
+      max_tokens: options.maxTokens,
       messages: [{
         role: 'user',
         content: `Fetch this URL and return its full text content verbatim, without commentary: ${request.url}`,
       }],
-      tools: [{ type: 'openrouter:web_fetch' }],
+      tools: [{ type: 'openrouter:web_fetch', parameters: { max_content_tokens: options.maxFetchContentTokens } }],
     }
     this.recordRequest?.({ endpoint, body })
     const payload = await chatCompletion(options, body, signal)
@@ -341,7 +352,12 @@ export class VegaFetchProvider implements WebFetchProvider {
     if (text.length === 0) {
       throw new WebError(`VEGA returned no page content for ${request.url}`, 'WEB_PROVIDER_ERROR')
     }
-    return { url: request.url, statusCode: 200, body: { kind: 'text', content: text }, truncated: false }
+    return {
+      url: request.url,
+      statusCode: 200,
+      body: { kind: 'text', content: text },
+      truncated: payload.choices?.[0]?.finish_reason === 'length',
+    }
   }
 }
 

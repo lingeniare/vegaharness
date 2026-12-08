@@ -32,7 +32,7 @@ Mount the provider next to the web service and pin the selection, alongside the 
 - name: '@deepseek-ai/dsh-web-vega'
 ```
 
-Auxiliary requests follow the `llm-vega-account` route's volatile `anonymize` field — the same flag the composer PII-shield control writes — so the `X-Vega-Anonymize` header matches the chat path; `model`/`maxTokens` bound the auxiliary turn.
+Auxiliary requests follow the `llm-vega-account` route's volatile `anonymize` field — the same flag the composer PII-shield control writes — so the `X-Vega-Anonymize` header matches the chat path; `model`/`maxTokens` bound the auxiliary turn; `maxFetchContentTokens` bounds the page content the fetch server tool returns.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -45,7 +45,7 @@ Each search or fetch costs one non-streamed auxiliary model turn whose input nev
 
 #### Token effect
 
-The auxiliary turn's tokens are billed by VEGA but do not accumulate in Session context; `model`/`maxTokens` bound each call, and the conversation sees only the compact extracted answer.
+The auxiliary turn's tokens are billed by VEGA but do not accumulate in Session context; `model`/`maxTokens` bound each call, `maxFetchContentTokens` bounds fetched page content, and the conversation sees only the compact extracted answer.
 
 #### KV Cache effect
 

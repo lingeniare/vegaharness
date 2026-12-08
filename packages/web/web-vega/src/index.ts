@@ -17,6 +17,7 @@ import {
   VegaFetchProvider,
   VegaSearchProvider,
   VEGA_DEFAULT_BASE_URL,
+  VEGA_DEFAULT_MAX_FETCH_CONTENT_TOKENS,
   VEGA_DEFAULT_MAX_TOKENS,
   VEGA_DEFAULT_MODEL,
   VEGA_PROVIDER_ID,
@@ -27,6 +28,7 @@ export {
   VegaFetchProvider,
   VegaSearchProvider,
   VEGA_DEFAULT_BASE_URL,
+  VEGA_DEFAULT_MAX_FETCH_CONTENT_TOKENS,
   VEGA_DEFAULT_MAX_TOKENS,
   VEGA_DEFAULT_MODEL,
   VEGA_PROVIDER_ID,
@@ -53,12 +55,15 @@ export interface Config {
   model: Volatile<string>
   /** Upper bound on generated tokens for the auxiliary request. Defaults to 4096. */
   maxTokens: Volatile<number>
+  /** Page-content token budget for the fetch server tool. Defaults to 10000. */
+  maxFetchContentTokens: Volatile<number>
 }
 
 export const Config = z.object({
   baseURL: z.string().volatile(),
   model: z.string().default(VEGA_DEFAULT_MODEL).volatile(),
   maxTokens: z.number().step(1).min(1).default(VEGA_DEFAULT_MAX_TOKENS).volatile(),
+  maxFetchContentTokens: z.number().step(1).min(1).default(VEGA_DEFAULT_MAX_FETCH_CONTENT_TOKENS).volatile(),
 })
 
 /**
@@ -77,6 +82,7 @@ function resolveOptions(
     baseURL: config.baseURL ?? VEGA_DEFAULT_BASE_URL,
     model: config.model,
     maxTokens: config.maxTokens,
+    maxFetchContentTokens: config.maxFetchContentTokens,
     anonymize: resolveVegaAnonymize(ctx),
     resolveModel: () => {
       const session = ctx.get('agents')?.currentInitiator()?.session
@@ -130,7 +136,10 @@ async function vegaReady(
  */
 export function apply(ctx: Context, config: Config): void {
   const options = () => resolveOptions(ctx, {
-    baseURL: config.baseURL.get(), model: config.model.get(), maxTokens: config.maxTokens.get(),
+    baseURL: config.baseURL.get(),
+    model: config.model.get(),
+    maxTokens: config.maxTokens.get(),
+    maxFetchContentTokens: config.maxFetchContentTokens.get(),
   })
   const search = new VegaSearchProvider(
     options,

@@ -183,7 +183,7 @@ client = OpenAI(base_url="https://api.vega.chat/guard/v1", api_key="<обычн�
 странице каталога. Пример реального списка officevega (боевой .env):
 
 ```bash
-OFFICEVEGA_ALLOWED_MODELS="deepseek/deepseek-v4.1-flash,z-ai/glm-5.3-flash,...,openai/gpt-image-2.5-sunburst"
+OFFICEVEGA_ALLOWED_MODELS="deepseek/deepseek-v4.1-flash-1017,z-ai/glm-5.3-flash,...,openai/gpt-image-2.5-sunburst"
 ```
 
 Блок для семи приложений — **уже вписан в `.env`**. У `vegacli` сейчас

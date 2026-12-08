@@ -1,5 +1,5 @@
 ---
-description: "The account-managed api-vega model route: pi-ai transport against api.vega.chat, live /models discovery, X-Vega-Session attribution, PII-shield and error translation."
+description: "The account-managed api-vega model route: OpenRouter-compatible pi-ai transport against api.vega.chat, live /models discovery, reasoning metadata, VEGA headers, PII-shield and error translation."
 kind: "package-reference"
 ---
 
@@ -22,7 +22,9 @@ kind: "package-reference"
 
 Mount the provider alongside the VEGA account service; the route activates as soon as sign-in commits a managed key.
 
-When the server omits model capacities, the route defaults to a 1,000,000-token context window and 128,000 output tokens.
+When the server omits model context capacity, the route defaults to a 1,000,000-token context window. The default output limit is 128,000 tokens, or a smaller limit the listing advertises for the model — the lesser published `top_provider.max_completion_tokens` and `per_request_limits.completion_tokens`; `defaultMaxTokens` changes this request default. An explicit request cap remains the caller's responsibility. Listing metadata may overstate the limit enforced by an upstream provider, so raise the default only after verifying that provider's limit.
+
+The route uses the OpenRouter request dialect: output limits are sent as `max_tokens`, reasoning effort as the nested `reasoning` object, and OpenAI/Anthropic models keep their developer-role and cache-control conventions. `/models` reasoning metadata determines the offered efforts; the server-declared default effort is materialized when the caller does not choose one.
 
 ### Minimal configuration
 
@@ -40,7 +42,7 @@ When the server omits model capacities, the route defaults to a 1,000,000-token 
 
 #### What the model sees
 
-Requests are ordinary OpenAI-completions turns: the harness system prompt, message history, tool schemas, and call config arrive unchanged. The provider adds `X-Vega-Session` attribution and optional `X-Vega-Anonymize` headers only — no adapter-authored prompt prose.
+Requests are ordinary OpenAI-completions turns: the harness system prompt, message history, tool schemas, and call config arrive unchanged. The provider adds `X-Vega-Session`, `X-OpenRouter-Title: VEGA`, and optional `X-Vega-Anonymize` headers only — no adapter-authored prompt prose.
 
 #### Token effect
 

@@ -31,6 +31,20 @@ export type ClientRequirement =
   | { readonly kind: 'min-version'; readonly version: string }
   | { readonly kind: 'invalid' }
 
+/** Reasoning controls a listing entry declares, in the provider's wire spellings. */
+export interface ListedReasoning {
+  /** Whether reasoning cannot be disabled. */
+  readonly mandatory?: boolean
+  /** Whether the provider enables reasoning when the request does not choose. */
+  readonly defaultEnabled?: boolean
+  /** Accepted effort spellings in descending order; `null` means every gateway effort is accepted. */
+  readonly supportedEfforts?: readonly string[] | null
+  /** Effort the provider uses when reasoning is enabled without an explicit choice. */
+  readonly defaultEffort?: string
+  /** Whether the provider accepts a reasoning token budget. */
+  readonly supportsMaxTokens?: boolean
+}
+
 /** Capabilities a usable listing entry declares, in catalog vocabulary. */
 export interface ListedFacts {
   /** Accepted request modalities this build sends. */
@@ -43,6 +57,10 @@ export interface ListedFacts {
   readonly systemPromptUpdate?: 'in-history' | 'leading-only'
   /** Messages tool update mode, when declared; any value other than `in-history` or `addition-only` reads as `leading-only`. */
   readonly toolUpdate?: 'in-history' | 'addition-only' | 'leading-only'
+  /** Provider-declared reasoning controls. */
+  readonly reasoning?: ListedReasoning
+  /** Request parameter names the provider declares for the model. */
+  readonly supportedParameters?: readonly string[]
 }
 
 /** A badge one listing entry declares, or why this build cannot display it. */

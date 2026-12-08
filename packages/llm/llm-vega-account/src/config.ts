@@ -25,7 +25,7 @@ export interface Config {
   retryPolicy: Volatile<RetryPolicyConfig | undefined>
   /** Context capacity for models the listing does not size (default 1,000,000). */
   defaultContextWindow: Volatile<number>
-  /** Output capability for models the listing does not size (default 128,000). */
+  /** Default request output limit, bounded by a smaller listed model limit (default 128,000). */
   defaultMaxTokens: Volatile<number>
   /** Deadline of one model-listing request and of a first-use wait. */
   modelsTimeoutMs: Volatile<number>

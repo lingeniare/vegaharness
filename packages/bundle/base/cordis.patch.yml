@@ -98,7 +98,7 @@
       name: '@deepseek-ai/dsh-agent-default-model'
       config:
         provider: api-vega
-        model: deepseek/deepseek-v4.1-flash
+        model: deepseek/deepseek-v4.1-flash-1017
 
     - id: jobs
       name: '@deepseek-ai/dsh-jobs-local'

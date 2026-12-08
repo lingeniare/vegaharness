@@ -1,8 +1,8 @@
 /** VEGA account-route adapter: pi-ai transport plus listing readiness, VEGA headers, and account error translation. */
-import { ACCOUNT_QUOTA_EXCEEDED_CODE, APP_IDENTITY, isQuotaExceededError, LlmError, type BuiltinLlmFailureCode } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, LlmModelInfo, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
+import { ACCOUNT_QUOTA_EXCEEDED_CODE, isQuotaExceededError, LlmError, type BuiltinLlmFailureCode } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
-import type { PiAiAdapterOptions, PiAiRequestHeaderContext } from '@deepseek-ai/dsh-llm-pi-ai'
+import type { PiAiAdapterOptions, PiAiReasoningEfforts, PiAiRequestHeaderContext } from '@deepseek-ai/dsh-llm-pi-ai'
 
 /** The account credential released for one request destination. */
 export interface VegaAccountCredential {
@@ -28,6 +28,8 @@ export interface VegaAdapterOptions extends Omit<PiAiAdapterOptions, 'resolveApi
   readonly anonymize: () => boolean
   /** Wait for the listing's first load so first-use requests see the live catalog. */
   readonly catalogView: (signal?: AbortSignal) => Promise<void>
+  /** Server-declared reasoning effort a model uses when the caller does not choose. */
+  readonly defaultReasoning: (model: string) => keyof PiAiReasoningEfforts | undefined
   /** Account credential source and rejection sink. */
   readonly account: VegaAccountBinding
 }
@@ -93,7 +95,7 @@ export class VegaAdapter extends PiAiAdapter {
   private vegaHeaders(request: PiAiRequestHeaderContext, headers: Headers): Headers {
     if (this.vega.anonymize()) headers.set('x-vega-anonymize', 'true')
     if (request.sessionId !== undefined) headers.set('x-vega-session', String(request.sessionId).slice(0, 200))
-    headers.set('x-title', APP_IDENTITY.product)
+    headers.set('x-openrouter-title', 'VEGA')
     return headers
   }
 
@@ -107,6 +109,11 @@ export class VegaAdapter extends PiAiAdapter {
     return super.listModels(provider)
   }
 
+  override async resolveModel(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo> {
+    await this.vega.catalogView(signal)
+    return this.withDefaultReasoning(await super.resolveModel(provider, model, signal), model)
+  }
+
   override stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     return this.translated(this.withCatalog(options))
   }
@@ -114,7 +121,19 @@ export class VegaAdapter extends PiAiAdapter {
   override async prepareCall(provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall> {
     await this.vega.catalogView(signal)
     const prepared = await super.prepareCall(provider, model, signal)
-    return { model: prepared.model, stream: options => this.translated(prepared.stream(options)) }
+    return {
+      model: this.withDefaultReasoning(prepared.model, model),
+      stream: options => this.translated(prepared.stream(options)),
+    }
+  }
+
+  /** Materialize the server-declared reasoning default without changing the caller's selected effort. */
+  private withDefaultReasoning(info: LlmResolvedModelInfo, model: string): LlmResolvedModelInfo {
+    const level = this.vega.defaultReasoning(model)
+    if (level === undefined || info.reasoning === undefined) return info
+    const effort = info.reasoning.efforts.find(candidate => String(candidate.id) === level)
+    if (effort === undefined || info.reasoning.defaultEffort === effort.id) return info
+    return { ...info, reasoning: { ...info.reasoning, defaultEffort: effort.id } }
   }
 
   private async *withCatalog(options: GenerateOptions): AsyncIterable<StreamChunk> {

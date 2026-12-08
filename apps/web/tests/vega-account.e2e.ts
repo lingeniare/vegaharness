@@ -53,7 +53,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
       reply({ id: 'fixture', name: 'VEGA User', balance: 5 })
     } else if (path === '/api/v1/models') {
       listingCredentials.push(req.headers.authorization)
-      if (listingAvailable) reply({ data: [{ id: 'deepseek/deepseek-v4.1-flash', name: 'VEGA Flash' }] })
+      if (listingAvailable) reply({ data: [{ id: 'deepseek/deepseek-v4.1-flash-1017', name: 'VEGA Flash' }] })
       else res.writeHead(503).end()
     } else if (path === '/api/v1/chat/completions') {
       let body = ''
@@ -99,7 +99,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
   await expect.poll(() => page.locator('body').innerText(), { timeout: 10_000 }).toMatch(/\bVEGA\b/)
   expect(await page.getByText('Reply with exactly: ok').count()).toBe(0)
   const provider = 'api-vega'
-  const model = 'deepseek/deepseek-v4.1-flash'
+  const model = 'deepseek/deepseek-v4.1-flash-1017'
   expect(scaffold.ctx.agentDefaultModel.currentSelection()).toMatchObject({ provider, model })
 
   try {
