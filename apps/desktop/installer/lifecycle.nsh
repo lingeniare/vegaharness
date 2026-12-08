@@ -83,9 +83,9 @@ FunctionEnd
 Function InstallerProgressLeave
     IfAbort failed
     ${If} $InstallerPhase == "installing"
-        System::Call '$PLUGINSDIR\window-frame.dll::InstallerFinishProgress(p $InstallerProgressWindow, w "$(INSTALLER_FINISH)", w "$(INSTALLER_LAUNCH)") i.r0 ?c'
+        System::Call '$PLUGINSDIR\window-frame.dll::InstallerFinishProgress(p $InstallerProgressWindow, w "$InstallerTextFinish", w "$InstallerTextLaunch") i.r0 ?c'
         ${If} $0 == 0
-            MessageBox MB_OK|MB_ICONSTOP "$(INSTALLER_UI_ERROR)"
+            MessageBox MB_OK|MB_ICONSTOP "$InstallerTextUiError"
             SetErrorLevel 2
             Quit
         ${EndIf}

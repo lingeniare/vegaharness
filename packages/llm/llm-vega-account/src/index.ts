@@ -17,8 +17,7 @@ import type { LlmConfigurableProvider, RetryPolicyConfig } from '@deepseek-ai/ds
 import type { Config } from './config.ts'
 import { createModelListingCache, resolveListingTiming } from '@deepseek-ai/dsh-llm-deepseek'
 import type { ListedReasoning, ListingEntry, ListingSettings, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
-import { authContextFrom, credentialStoreFrom } from '@deepseek-ai/dsh-llm-pi-ai/src/auth.ts'
-import { resolveProfiles } from '@deepseek-ai/dsh-llm-pi-ai/src/config.ts'
+import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { PiAiModelProfile, PiAiProviderProfile, PiAiReasoningEfforts, ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
@@ -189,7 +188,7 @@ export function apply(ctx: Context, config: Config): void {
     const view = cache.current()
     if (memoized !== undefined && memoListing === view.listing && deepEqualJson(facts, memoFacts)) return memoized
     const models = (view.listing?.entries ?? []).map(entry => toPiModel(entry, facts.defaultMaxTokens))
-    const next = resolveProfiles({ [PROVIDER]: { ...facts, models } }, 'deferred')
+    const next = PiAiAdapter.resolveProfiles({ [PROVIDER]: { ...facts, models } }, 'deferred')
     memoized = next
     memoListing = view.listing
     memoFacts = facts
@@ -206,7 +205,7 @@ export function apply(ctx: Context, config: Config): void {
       const entry = cache.current().listing?.entries.find(listed => listed.id === model)
       return defaultReasoningLevel(entry?.capabilities.usable === true ? entry.capabilities.facts.reasoning : undefined)
     },
-    auth: { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) },
+    auth: PiAiAdapter.authFrom(ctx),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(
       attachments,

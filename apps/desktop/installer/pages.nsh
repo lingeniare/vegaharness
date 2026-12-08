@@ -474,7 +474,7 @@ Function InstallerWelcomeLeave
 FunctionEnd
 
 Function InstallerFinishLeave
-    ${NSD_GetState} $InstallerLaunch $0
+    ; InstallerTakeFinishChoice supplies the state of the native finish checkbox in $0.
     HideWindow
     ${If} $0 == ${BST_CHECKED}
         StrCpy $0 ""

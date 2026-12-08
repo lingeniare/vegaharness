@@ -57,7 +57,10 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { Context } from '@deepseek-ai/cordis'
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
+import { authContextFrom, credentialStoreFrom } from './auth.ts'
+import { resolveProfiles } from './config.ts'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { requestImageTarget, toPiContext } from './context.ts'
 import { resolveImageRequestBudget } from './image-policy.ts'
@@ -281,6 +284,18 @@ function requestHeaders(
  * restart; model descriptors come from the collection those profiles built.
  */
 export class PiAiAdapter extends LlmAdapter {
+  /** Resolve configured routes into the profiles consumed by this adapter. */
+  static readonly resolveProfiles = resolveProfiles
+
+  /**
+   * Bind pi-ai authentication to the current Harness credential and environment services.
+   * @param ctx - Host context that owns the services used by the adapter.
+   * @returns Authentication hooks for the adapter's model collections.
+   */
+  static authFrom(ctx: Context): PiAiAuthInjection {
+    return { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) }
+  }
+
   private snapshot: PiAiSnapshot | undefined
 
   constructor(private readonly config: PiAiAdapterOptions) {

@@ -135,6 +135,9 @@ function checkHtml() {
 try {
   const builtin = requireRuntime('node-addon-require-builtin')
   assert.equal(typeof builtin.requireBuiltin('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
+  console.error('runtime payload: VEGA model provider')
+  const vega = await import(pathToFileURL(requireRuntime.resolve('@deepseek-ai/dsh-llm-vega-account')).href)
+  assert.equal(typeof vega.apply, 'function')
   console.error('runtime payload: pnpm')
   await checkPnpm(resourcesRuntime)
   console.error('runtime payload: koffi')
