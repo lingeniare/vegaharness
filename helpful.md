@@ -6,6 +6,24 @@
 pnpm install    # требуется node ^24.22.3 || >=26.13.1
 ```
 
+### Если pnpm не найден (Windows)
+
+Node.js поставляется с corepack, который сам скачает и подставит нужную версию pnpm —
+в проекте она закреплена в `package.json` (`packageManager: pnpm@11.28.5`).
+
+```sh
+# Вариант 1: префикс `corepack` перед каждой командой — прав администратора не нужно
+corepack pnpm install
+corepack pnpm run dev:desktop
+
+# Вариант 2: один раз включить shim-ы — дальше работает обычный pnpm.
+# Нужен терминал с правами администратора, т.к. node установлен в Program Files:
+corepack enable
+```
+
+При первом запуске corepack может спросить подтверждение скачивания — ответьте `y`
+или задайте `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`.
+
 ## Запуск приложений
 
 ```sh
