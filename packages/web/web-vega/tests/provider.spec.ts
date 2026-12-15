@@ -82,6 +82,31 @@ describe('VegaSearchProvider', () => {
     expect(JSON.stringify(recorded)).not.toContain('sk-apivega-test')
   })
 
+  it('maps a requested search depth to openrouter server-tool parameters and records them', async () => {
+    const recorded: VegaSearchLlmRequest[] = []
+    const provider = new VegaSearchProvider(
+      options({
+        searchParameters: { allowedDomains: ['docs.example'] },
+        searchProfiles: { deep: { maxResults: 12 } },
+      }),
+      request => recorded.push(request),
+    )
+    await provider.search({ query: 'dsh', maxResults: 8, depth: 'deep' })
+    const sent = received.at(-1)
+    expect((sent?.body.tools as [{ type: string; parameters?: unknown }])[0]).toEqual({
+      type: 'openrouter:web_search',
+      parameters: {
+        engine: 'exa',
+        mode: 'deep',
+        max_results: 8,
+        max_uses: 1,
+        search_context_size: 'high',
+        allowed_domains: ['docs.example'],
+      },
+    })
+    expect(recorded[0]?.body).toEqual(sent?.body)
+  })
+
   it('maps a missing account token to a credential-missing error', async () => {
     const provider = new VegaSearchProvider(() => ({ ...options()(), resolveAccountCredential: async () => undefined }))
     await expect(provider.search({ query: 'dsh' })).rejects.toMatchObject({ code: 'WEB_PROVIDER_CREDENTIAL_MISSING' })

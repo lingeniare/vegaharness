@@ -32,6 +32,7 @@ export type {
   WebFetchResult,
   WebProviderInfo,
   WebProviderList,
+  WebSearchDepth,
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,

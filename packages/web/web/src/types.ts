@@ -22,6 +22,9 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/** Relative retrieval effort a search consumer requests. */
+export type WebSearchDepth = 'fast' | 'balanced' | 'deep'
+
 /**
  * What one search-capable backend is asked to search. Each request carries one
  * query; a consumer may issue several requests. `maxResults` is a
@@ -38,6 +41,14 @@ export interface WebSearchRequest {
    * bound regardless.
    */
   readonly maxResults?: number
+  /**
+   * Relative retrieval effort requested by the consumer. Providers map it to
+   * backend-specific cost, latency, breadth, and context controls when those
+   * exist; a provider without an equivalent control may ignore it. Omitted =
+   * no explicit effort. `dsh-tool-web` resolves its model-facing default before
+   * calling the seam.
+   */
+  readonly depth?: WebSearchDepth
   /**
    * Provider route id of the model request this search serves. While no search
    * provider is configured, the seam selects with it, as `searchReady()` selects

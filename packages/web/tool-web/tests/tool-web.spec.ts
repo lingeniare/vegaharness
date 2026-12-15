@@ -837,7 +837,7 @@ describe('tool-web execution through the real registry', () => {
     const out = await call('web_search', { queries: ['one', 'two'] })
     expect(out.isError).toBe(false)
     expect(out.value).toMatchObject({ content: `### one\n\n${expected}\n\n### two\n\n${expected}` })
-    expect(requests).toEqual(['one', 'two'].map(query => ({ query, maxResults: 10, ...route === undefined ? {} : { llmProvider: route } })))
+    expect(requests).toEqual(['one', 'two'].map(query => ({ query, maxResults: 10, depth: 'balanced', ...route === undefined ? {} : { llmProvider: route } })))
     await fiber.dispose()
   })
 
@@ -950,6 +950,63 @@ describe('tool-web execution through the real registry', () => {
     controller.abort(new Error('caller cancelled'))
     await pending
     expect(signals.every(signal => signal?.aborted === true)).toBe(true)
+    await fiber.dispose()
+  })
+})
+
+describe('web_search depth', () => {
+  it('exposes fast, balanced, and deep with the configured default in the model-facing schema', async () => {
+    const { fiber, ctx } = await mountTools({ config: { searchDefaultDepth: 'fast' } })
+    const schema = ctx.tools.getAll().find(item => item.name === 'web_search')
+    expect(JSON.stringify(schema?.parameters)).toContain('"enum":["fast","balanced","deep"]')
+    expect(JSON.stringify(schema?.parameters)).toContain('Defaults to fast.')
+    await fiber.dispose()
+  })
+
+  it.each([
+    ['explicit deep', { depth: 'deep' }, 'deep'],
+    ['an omitted depth', {}, 'balanced'],
+  ])('forwards %s to every seam search', async (_label, args, expected) => {
+    const seen: unknown[] = []
+    const provider: WebSearchProvider = {
+      id: 'stub-search',
+      available: () => available,
+      search: (request) => {
+        seen.push(request)
+        return Promise.resolve({ sources: [], truncated: false })
+      },
+    }
+    const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: provider })
+    await call('web_search', { queries: ['one', 'two'], ...args })
+    expect(seen).toEqual(['one', 'two'].map(query => ({ query, maxResults: 10, depth: expected })))
+    await fiber.dispose()
+  })
+
+  it('uses the configured default depth', async () => {
+    const seen: unknown[] = []
+    const provider: WebSearchProvider = {
+      id: 'stub-search',
+      available: () => available,
+      search: (request) => {
+        seen.push(request)
+        return Promise.resolve({ sources: [], truncated: false })
+      },
+    }
+    const { fiber, call } = await mountTools({
+      config: { searchDefaultDepth: 'fast' },
+      webConfig: { searchProvider: 'stub-search' },
+      search: provider,
+    })
+    await call('web_search', { queries: ['q'] })
+    expect(seen).toEqual([{ query: 'q', maxResults: 10, depth: 'fast' }])
+    await fiber.dispose()
+  })
+
+  it('rejects an unknown depth with a structured INVALID_ARGS error', async () => {
+    const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: searchProvider({ sources: [], truncated: false }) })
+    const out = await call('web_search', { queries: ['q'], depth: 'exhaustive' })
+    expect(out.isError).toBe(true)
+    expect(out.error?.info?.code).toBe('INVALID_ARGS')
     await fiber.dispose()
   })
 })

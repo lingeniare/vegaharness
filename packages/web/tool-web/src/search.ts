@@ -11,7 +11,7 @@ import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepsee
 import type { GenericCallView, ToolResult, WebSearchResultView, WebSource } from '@deepseek-ai/dsh-tools'
 import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
+import type { WebSearchDepth, WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
 import { EXTERNAL_WEB_CONTENT_NOTICE } from './trust.ts'
 import { addWhenRouteReady } from './readiness.ts'
 
@@ -32,12 +32,19 @@ export const WEB_SEARCH_MAX_QUERIES = 10
  */
 export const WEB_SEARCH_SUMMARY_MAX_CHARS = 800
 
+/** Retrieval-effort choices exposed to the model. */
+export const WEB_SEARCH_DEPTHS = ['fast', 'balanced', 'deep'] as const
+
+/** Default retrieval effort used when the model omits `depth`. */
+export const WEB_SEARCH_DEFAULT_DEPTH: WebSearchDepth = 'balanced'
+
 /** Marker appended to a summary the cap shortened. */
 const SUMMARY_ELLIPSIS = '…'
 
 /** Model-facing `web_search` arguments. */
 interface WebSearchArgs {
   queries: string[]
+  depth?: WebSearchDepth
 }
 
 /**
@@ -260,6 +267,7 @@ export function presentSearchResult(args: WebSearchArgs, result: ToolResult): We
  * @param ctx - context whose `web` service performs the searches.
  * @param queries - validated non-empty queries.
  * @param maxResults - the deployment's source cap for the combined result.
+ * @param depth - the retrieval effort every seam request carries.
  * @param llmProvider - provider route of the model request that called the tool, when known.
  * @param signal - cancellation signal forwarded to every search.
  * @returns the combined search result.
@@ -268,12 +276,13 @@ async function runSearchQueries(
   ctx: Context,
   queries: string[],
   maxResults: number,
+  depth: WebSearchDepth,
   llmProvider: string | undefined,
   signal: AbortSignal,
 ): Promise<WebSearchResult> {
   const route = llmProvider === undefined ? {} : { llmProvider }
   if (queries.length === 1) {
-    return ctx.web.search({ query: queries[0] as string, maxResults, ...route }, signal)
+    return ctx.web.search({ query: queries[0] as string, maxResults, depth, ...route }, signal)
   }
   const controller = new AbortController()
   const batchSignal = AbortSignal.any([signal, controller.signal])
@@ -281,7 +290,7 @@ async function runSearchQueries(
   const results: WebSearchResult[] = []
   const searches = queries.map(async (query, index) => {
     try {
-      results[index] = await ctx.web.search({ query, maxResults, ...route }, batchSignal)
+      results[index] = await ctx.web.search({ query, maxResults, depth, ...route }, batchSignal)
     } catch (error) {
       if (firstFailure === undefined) firstFailure = { error }
       controller.abort(error)
@@ -340,6 +349,7 @@ function mergeSearchResults(
  * @param maxResults - the deployment's source cap, sent as every seam
  *   request's `maxResults`.
  * @param maxQueries - the deployment's query cap enforced before provider calls.
+ * @param defaultDepth - the retrieval effort used when the model omits `depth`.
  * @param summaryMaxChars - the deployment's per-source summary cap in the output value.
  * @param timeoutMs - the cooperative tool-call budget (ms) attached as the tool's
  *   `ToolDefinition.timeoutMs` for `@deepseek-ai/dsh-tool-call-timeout-policy` to enforce.
@@ -350,6 +360,7 @@ export function applyWebSearchTool(
   ctx: Context,
   maxResults: number,
   maxQueries: number,
+  defaultDepth: WebSearchDepth,
   summaryMaxChars: number,
   timeoutMs: number,
   fetchOffered: (scope: AssembleContext['scope']) => boolean,
@@ -363,6 +374,11 @@ export function applyWebSearchTool(
         required: true,
         items: { type: 'string' },
         description: `1–${maxQueries} search queries; their results are merged.`,
+      },
+      depth: {
+        type: 'string',
+        enum: WEB_SEARCH_DEPTHS,
+        description: `Search effort: fast for a quick fact or one check, balanced for ordinary current information, deep for broad multi-source research. Defaults to ${defaultDepth}.`,
       },
     },
     output: {
@@ -401,7 +417,7 @@ export function applyWebSearchTool(
       const queries = parseSearchArgs(args, maxQueries)
       // The latest request context names the route that served the model request which called this tool.
       const llmProvider = exec.agent.session.requestContext()?.provider
-      const result = await runSearchQueries(ctx, queries, maxResults, llmProvider, exec.signal)
+      const result = await runSearchQueries(ctx, queries, maxResults, args.depth ?? defaultDepth, llmProvider, exec.signal)
       return {
         ...result.content !== undefined ? { content: result.content } : {},
         sources: result.sources.map(source => modelSource(source, summaryMaxChars)),

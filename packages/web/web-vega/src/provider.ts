@@ -21,6 +21,8 @@ import type {
 } from '@deepseek-ai/dsh-web'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-session'
+import { resolveVegaSearchToolParameters } from './search-parameters.ts'
+import type { VegaSearchParametersConfig, VegaSearchProfilesConfig, VegaSearchWireParameters } from './search-parameters.ts'
 
 /** Stable provider ids this package registers under. */
 export const VEGA_PROVIDER_ID = 'api-vega'
@@ -78,7 +80,7 @@ export interface VegaSearchLlmRequest {
     }]
     readonly tools: readonly [{
       readonly type: 'openrouter:web_search'
-      readonly parameters?: { readonly max_results: number }
+      readonly parameters?: VegaSearchWireParameters
     }]
   }
 }
@@ -140,6 +142,10 @@ export interface VegaProviderOptions {
   readonly maxTokens: number
   /** Page-content token budget for the fetch server tool. */
   readonly maxFetchContentTokens: number
+  /** Global search server-tool parameters applied before per-depth overrides. */
+  readonly searchParameters?: VegaSearchParametersConfig
+  /** Optional per-depth search server-tool parameter overrides. */
+  readonly searchProfiles?: VegaSearchProfilesConfig
   /** Send `X-Vega-Anonymize: true` (PII shield opt-in) on every request. */
   readonly anonymize: boolean
   /**
@@ -283,6 +289,12 @@ export class VegaSearchProvider implements WebSearchProvider {
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
     const options = this.resolveOptions()
     const endpoint = `${options.baseURL}/chat/completions`
+    const parameters = resolveVegaSearchToolParameters({
+      ...request.depth === undefined ? {} : { depth: request.depth },
+      ...request.maxResults === undefined ? {} : { maxResults: request.maxResults },
+      ...options.searchParameters === undefined ? {} : { shared: options.searchParameters },
+      ...options.searchProfiles === undefined ? {} : { profiles: options.searchProfiles },
+    })
     const body: VegaSearchLlmRequest['body'] = {
       model: options.resolveModel?.() ?? options.model,
       stream: false,
@@ -293,7 +305,7 @@ export class VegaSearchProvider implements WebSearchProvider {
       }],
       tools: [{
         type: 'openrouter:web_search',
-        ...request.maxResults === undefined ? {} : { parameters: { max_results: request.maxResults } },
+        ...parameters === undefined ? {} : { parameters },
       }],
     }
     this.recordRequest?.({ endpoint, body })

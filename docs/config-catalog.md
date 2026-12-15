@@ -5813,6 +5813,7 @@ export interface ReminderConfig {
 ## `@deepseek-ai/dsh-tool-web`
 
 - `inject`: `tools` · `web` · `systemPrompt` · `agents`
+- `refs`: [`WebSearchDepth`](../packages/web/web/src/index.ts)
 - `source`: [`packages/web/tool-web/src/index.ts:41`](../packages/web/tool-web/src/index.ts)
 
 ```ts config-catalog
@@ -5826,6 +5827,8 @@ export interface Config {
   searchMaxResults?: number
   /** Upper bound on queries accepted by one `web_search` call. Defaults to 10. */
   searchMaxQueries?: number
+  /** Retrieval effort used when the model omits `depth`. Defaults to `balanced`. */
+  searchDefaultDepth?: WebSearchDepth
   /** Cap on each source summary in `web_search` output, in characters. Defaults to 800. */
   searchSummaryMaxChars?: number
   /** Cooperative timeout budget (ms) for `web_fetch`. Defaults to 30000. */
@@ -6015,7 +6018,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-web`
 
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/web/web/src/index.ts:77`](../packages/web/web/src/index.ts)
+- `source`: [`packages/web/web/src/index.ts:78`](../packages/web/web/src/index.ts)
 
 ```ts config-catalog
 /**
@@ -6184,8 +6187,8 @@ export interface Config {
 ## `@deepseek-ai/dsh-web-vega`
 
 - `inject`: `web`
-- `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/web/web-vega/src/index.ts:51`](../packages/web/web-vega/src/index.ts)
+- `refs`: `Volatile` (`@deepseek-ai/cordis`) · [`WebSearchDepth`](../packages/web/web/src/index.ts)
+- `source`: [`packages/web/web-vega/src/index.ts:68`](../packages/web/web-vega/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config (all optional — `apply` fills constant defaults). */
@@ -6198,6 +6201,75 @@ export interface Config {
   maxTokens: Volatile<number>
   /** Page-content token budget for the fetch server tool. Defaults to 10000. */
   maxFetchContentTokens: Volatile<number>
+  /** Global `openrouter:web_search` parameters applied before per-depth overrides. */
+  searchParameters: Volatile<VegaSearchParametersConfig | undefined>
+  /** Optional per-depth `openrouter:web_search` parameter overrides. */
+  searchProfiles: Volatile<VegaSearchProfilesConfig>
+}
+
+/** CamelCase configuration mirror of the documented `openrouter:web_search` parameters. */
+export interface VegaSearchParametersConfig {
+  /** Search engine used by the server tool. */
+  readonly engine?: VegaSearchEngine
+  /** Engine-specific search mode. */
+  readonly mode?: VegaSearchMode
+  /** Maximum results returned by one server-side search call. */
+  readonly maxResults?: number
+  /** Maximum number of server-side searches the auxiliary model may perform in one request. */
+  readonly maxUses?: number
+  /** Cumulative result cap across all server-side searches in one request. */
+  readonly maxTotalResults?: number
+  /** Approximate per-result context budget. */
+  readonly searchContextSize?: 'low' | 'medium' | 'high'
+  /** Exact per-result character cap; takes precedence over searchContextSize where supported. */
+  readonly maxCharacters?: number
+  /** Approximate user location for providers that use location. */
+  readonly userLocation?: VegaSearchUserLocationConfig
+  /** Domains the search may include. */
+  readonly allowedDomains?: readonly string[]
+  /** Domains the search must exclude. */
+  readonly excludedDomains?: readonly string[]
+  /** X search options for native xAI search. */
+  readonly xSearch?: VegaSearchXSearchConfig
+}
+
+/** Optional per-depth overrides. */
+export type VegaSearchProfilesConfig = Partial<Record<WebSearchDepth, VegaSearchParametersConfig>>
+
+/** One search engine documented for `openrouter:web_search`. */
+export type VegaSearchEngine = typeof VEGA_SEARCH_ENGINES[number]
+
+/** One engine-specific mode documented for `openrouter:web_search`. */
+export type VegaSearchMode = typeof VEGA_SEARCH_MODES[number]
+
+/** Approximate user location configuration; every field is optional in the server tool. */
+export interface VegaSearchUserLocationConfig {
+  /** Location kind; only approximate location is documented. */
+  readonly type?: 'approximate'
+  /** City name used for approximate location. */
+  readonly city?: string
+  /** Region or state used for approximate location. */
+  readonly region?: string
+  /** Country code or name used for approximate location. */
+  readonly country?: string
+  /** IANA timezone used for approximate location. */
+  readonly timezone?: string
+}
+
+/** X search configuration for native search on xAI models. */
+export interface VegaSearchXSearchConfig {
+  /** X handles whose posts may be searched; mutually exclusive with excludedXHandles. */
+  readonly allowedXHandles?: readonly string[]
+  /** X handles whose posts are excluded; mutually exclusive with allowedXHandles. */
+  readonly excludedXHandles?: readonly string[]
+  /** Earliest post date in ISO format. */
+  readonly fromDate?: string
+  /** Latest post date in ISO format. */
+  readonly toDate?: string
+  /** Whether image understanding is enabled for X search. */
+  readonly enableImageUnderstanding?: boolean
+  /** Whether video understanding is enabled for X search. */
+  readonly enableVideoUnderstanding?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-vega -->

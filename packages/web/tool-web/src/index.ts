@@ -12,11 +12,11 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import z from '@deepseek-ai/schemastery'
-import type {} from '@deepseek-ai/dsh-web'
-import { applyWebSearchTool, WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, WEB_SEARCH_SUMMARY_MAX_CHARS } from './search.ts'
+import type { WebSearchDepth } from '@deepseek-ai/dsh-web'
+import { applyWebSearchTool, WEB_SEARCH_DEFAULT_DEPTH, WEB_SEARCH_DEPTHS, WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, WEB_SEARCH_SUMMARY_MAX_CHARS } from './search.ts'
 import { applyWebFetchTool } from './fetch.ts'
 
-export { WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, applyWebSearchTool, formatSearchOutput, presentSearchCall, presentSearchResult, searchMetaFromValue, searchMetaFromResult } from './search.ts'
+export { WEB_SEARCH_DEFAULT_DEPTH, WEB_SEARCH_DEPTHS, WEB_SEARCH_MAX_QUERIES, WEB_SEARCH_MAX_RESULTS, applyWebSearchTool, formatSearchOutput, presentSearchCall, presentSearchResult, searchMetaFromValue, searchMetaFromResult } from './search.ts'
 export type { WebSearchMeta } from './search.ts'
 export { applyWebFetchTool, formatFetchOutput, parseFetchArgs, presentFetchCall, presentFetchResult, fetchMetaFromValue, fetchMetaFromResult } from './fetch.ts'
 export type { WebFetchMeta } from './fetch.ts'
@@ -47,6 +47,8 @@ export interface Config {
   searchMaxResults?: number
   /** Upper bound on queries accepted by one `web_search` call. Defaults to 10. */
   searchMaxQueries?: number
+  /** Retrieval effort used when the model omits `depth`. Defaults to `balanced`. */
+  searchDefaultDepth?: WebSearchDepth
   /** Cap on each source summary in `web_search` output, in characters. Defaults to 800. */
   searchSummaryMaxChars?: number
   /** Cooperative timeout budget (ms) for `web_fetch`. Defaults to 30000. */
@@ -62,6 +64,7 @@ export const Config: z<Config> = z.object({
   fetch: z.boolean().default(true),
   searchMaxResults: z.number().default(WEB_SEARCH_MAX_RESULTS),
   searchMaxQueries: z.number().default(WEB_SEARCH_MAX_QUERIES),
+  searchDefaultDepth: z.union(WEB_SEARCH_DEPTHS).default(WEB_SEARCH_DEFAULT_DEPTH),
   searchSummaryMaxChars: z.number().default(WEB_SEARCH_SUMMARY_MAX_CHARS),
   fetchTimeoutMs: z.number().default(DEFAULT_WEB_TOOL_TIMEOUT_MS),
   searchTimeoutMs: z.number().default(DEFAULT_WEB_TOOL_TIMEOUT_MS),
@@ -100,7 +103,8 @@ export function apply(ctx: Context, config: Config): void {
   let fetchTools: AgentToolRegistry | undefined
   if (resolved.search) {
     applyWebSearchTool(
-      ctx, resolved.searchMaxResults, resolved.searchMaxQueries, resolved.searchSummaryMaxChars, resolved.searchTimeoutMs,
+      ctx, resolved.searchMaxResults, resolved.searchMaxQueries, resolved.searchDefaultDepth,
+      resolved.searchSummaryMaxChars, resolved.searchTimeoutMs,
       scope => fetchTools?.get('web_fetch', scope) !== undefined,
     )
   }

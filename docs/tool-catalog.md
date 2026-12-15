@@ -2034,7 +2034,7 @@ A preset or Agent scope mounts this package and decides which agents receive its
 
 ### `lsp`
 
-Query a language server for precise code navigation. operation is one of goToDefinition, findReferences, goToImplementation, hover. line and character are one-based UTF-16 cursor coordinates. findReferences includes the declaration.
+Query a language server for precise code navigation or file diagnostics. operation is one of goToDefinition, findReferences, goToImplementation, hover, diagnostics. line and character are one-based UTF-16 cursor coordinates required for cursor-position operations and omitted for diagnostics. findReferences includes the declaration.
 
 ```json
 {
@@ -2042,12 +2042,13 @@ Query a language server for precise code navigation. operation is one of goToDef
   "properties": {
     "operation": {
       "type": "string",
-      "description": "goToDefinition, findReferences, goToImplementation, or hover.",
+      "description": "goToDefinition, findReferences, goToImplementation, hover, or diagnostics.",
       "enum": [
         "goToDefinition",
         "findReferences",
         "goToImplementation",
-        "hover"
+        "hover",
+        "diagnostics"
       ]
     },
     "file_path": {
@@ -2056,18 +2057,16 @@ Query a language server for precise code navigation. operation is one of goToDef
     },
     "line": {
       "type": "number",
-      "description": "One-based line of the cursor."
+      "description": "One-based line of the cursor; required except for diagnostics."
     },
     "character": {
       "type": "number",
-      "description": "One-based UTF-16 column of the cursor."
+      "description": "One-based UTF-16 column of the cursor; required except for diagnostics."
     }
   },
   "required": [
     "operation",
-    "file_path",
-    "line",
-    "character"
+    "file_path"
   ]
 }
 ```
@@ -3104,6 +3103,15 @@ Search the web for current information. Returns an optional summary answer and a
       "items": {
         "type": "string"
       }
+    },
+    "depth": {
+      "type": "string",
+      "description": "Search effort: fast for a quick fact or one check, balanced for ordinary current information, deep for broad multi-source research. Defaults to balanced.",
+      "enum": [
+        "fast",
+        "balanced",
+        "deep"
+      ]
     }
   },
   "required": [

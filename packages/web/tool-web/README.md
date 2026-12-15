@@ -46,6 +46,7 @@ Load the web service, at least one backend, and this package; both tools registe
 | `fetch` | `true` | Register `web_fetch` |
 | `searchMaxResults` | `10` | Upper bound on sources returned by one `web_search` call |
 | `searchMaxQueries` | `10` | Upper bound on queries accepted by one `web_search` call; the value appears in prompt guidance and schema descriptions |
+| `searchDefaultDepth` | `balanced` | Search effort used when the model omits `depth` |
 | `searchSummaryMaxChars` | `800` | Cap on each source summary in `web_search` output, in characters, including the `…` that marks a cut |
 | `fetchTimeoutMs` | `30000` | Cooperative tool-call timeout budget (ms) for `web_fetch` |
 | `searchTimeoutMs` | `30000` | Cooperative tool-call timeout budget (ms) for `web_search` |
@@ -55,7 +56,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 ### Using web_search
 
-Call `web_search` with a `queries` array of one to `searchMaxQueries` non-empty strings. Exact duplicate queries run once; multiple queries run concurrently and their sources merge round-robin before the combined `searchMaxResults` cap applies. The result is an optional provider answer followed by `Sources:` with one line per source — `- [<title-or-url>](<url>)`, optionally with the source summary, else its snippet, and date — and a standing instruction to cite the URLs. A summary has its whitespace collapsed to single spaces and is capped at `searchSummaryMaxChars`; the search card keeps showing the snippet.
+Call `web_search` with a `queries` array of one to `searchMaxQueries` non-empty strings. The optional `depth` argument chooses `fast` for a quick fact or one check, `balanced` for ordinary current information, or `deep` for broad multi-source research; omission uses `searchDefaultDepth`. Exact duplicate queries run once; multiple queries run concurrently and their sources merge round-robin before the combined `searchMaxResults` cap applies. The result is an optional provider answer followed by `Sources:` with one line per source — `- [<title-or-url>](<url>)`, optionally with the source summary, else its snippet, and date — and a standing instruction to cite the URLs. A summary has its whitespace collapsed to single spaces and is capped at `searchSummaryMaxChars`; the search card keeps showing the snippet.
 
 ```text
 web_search({ queries: ['deepseek harness documentation'] })
@@ -185,7 +186,7 @@ Prefix-stable while the offered tools, scope, and guidance text are unchanged. C
 
 #### What the model sees
 
-The model sees the generated [`web_search` and `web_fetch` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-web). Result-count and timeout budgets are deployment settings, not model arguments.
+The model sees the generated [`web_search` and `web_fetch` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-web). Result-count and timeout budgets are deployment settings, not model arguments; `depth` is a relative effort choice whose backend meaning belongs to the selected provider.
 
 #### Token effect
 

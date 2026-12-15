@@ -34,6 +34,18 @@ Mount the provider next to the web service and pin the selection, alongside the 
 
 Auxiliary requests follow the `llm-vega-account` route's volatile `anonymize` field — the same flag the composer PII-shield control writes — so the `X-Vega-Anonymize` header matches the chat path; `model`/`maxTokens` bound the auxiliary turn; `maxFetchContentTokens` bounds the page content the fetch server tool returns.
 
+### Search depth
+
+`ctx.web` may carry `depth: fast | balanced | deep`; `dsh-tool-web` resolves an omitted model argument to its configured default before calling the provider. This package maps the depth to `openrouter:web_search` parameters and clamps `max_results` to the seam's `maxResults` bound:
+
+| depth | Default server-tool parameters |
+|---|---|
+| `fast` | `engine: exa`, `mode: instant`, `max_results: 3`, `max_uses: 1`, `search_context_size: low` |
+| `balanced` | `engine: exa`, `mode: auto`, `max_results: 5`, `max_uses: 1` |
+| `deep` | `engine: exa`, `mode: deep`, `max_results: 10`, `max_uses: 1`, `search_context_size: high` |
+
+`searchParameters` configures parameters shared by every depth, and `searchProfiles.fast`/`balanced`/`deep` override the shared and built-in values for one depth. The configuration accepts the documented `engine`, `mode`, result/use/total-result caps, context size or exact character cap, user location, domain filters, and X-search object in camelCase; the provider converts them to the server tool's snake_case wire fields. A direct seam search without `depth` applies only `searchParameters` and the caller's `maxResults`, preserving provider-agnostic callers that do not express effort. The recorded session event body is exactly the secret-free body sent to VEGA.
+
 <a id="model-experience"></a>
 ## Model Experience
 

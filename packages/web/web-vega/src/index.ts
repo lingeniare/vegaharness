@@ -23,6 +23,8 @@ import {
   VEGA_PROVIDER_ID,
 } from './provider.ts'
 import type { VegaAccountCredential, VegaProviderOptions } from './provider.ts'
+import { vegaSearchParametersSchema } from './search-parameters.ts'
+import type { VegaSearchParametersConfig, VegaSearchProfilesConfig } from './search-parameters.ts'
 
 export {
   VegaFetchProvider,
@@ -40,6 +42,21 @@ export type {
   VegaProviderOptions,
   VegaSearchLlmRequest,
 } from './provider.ts'
+export {
+  VEGA_DEFAULT_SEARCH_PROFILES,
+  VEGA_SEARCH_ENGINES,
+  VEGA_SEARCH_MODES,
+  resolveVegaSearchToolParameters,
+} from './search-parameters.ts'
+export type {
+  VegaSearchEngine,
+  VegaSearchMode,
+  VegaSearchParametersConfig,
+  VegaSearchProfilesConfig,
+  VegaSearchUserLocationConfig,
+  VegaSearchWireParameters,
+  VegaSearchXSearchConfig,
+} from './search-parameters.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'web-vega'
@@ -57,6 +74,10 @@ export interface Config {
   maxTokens: Volatile<number>
   /** Page-content token budget for the fetch server tool. Defaults to 10000. */
   maxFetchContentTokens: Volatile<number>
+  /** Global `openrouter:web_search` parameters applied before per-depth overrides. */
+  searchParameters: Volatile<VegaSearchParametersConfig | undefined>
+  /** Optional per-depth `openrouter:web_search` parameter overrides. */
+  searchProfiles: Volatile<VegaSearchProfilesConfig>
 }
 
 export const Config = z.object({
@@ -64,6 +85,12 @@ export const Config = z.object({
   model: z.string().default(VEGA_DEFAULT_MODEL).volatile(),
   maxTokens: z.number().step(1).min(1).default(VEGA_DEFAULT_MAX_TOKENS).volatile(),
   maxFetchContentTokens: z.number().step(1).min(1).default(VEGA_DEFAULT_MAX_FETCH_CONTENT_TOKENS).volatile(),
+  searchParameters: vegaSearchParametersSchema().volatile(),
+  searchProfiles: z.object({
+    fast: vegaSearchParametersSchema(),
+    balanced: vegaSearchParametersSchema(),
+    deep: vegaSearchParametersSchema(),
+  }).default({}).volatile(),
 })
 
 /**
@@ -83,6 +110,8 @@ function resolveOptions(
     model: config.model,
     maxTokens: config.maxTokens,
     maxFetchContentTokens: config.maxFetchContentTokens,
+    ...config.searchParameters === undefined ? {} : { searchParameters: config.searchParameters },
+    searchProfiles: config.searchProfiles,
     anonymize: resolveVegaAnonymize(ctx),
     resolveModel: () => {
       const session = ctx.get('agents')?.currentInitiator()?.session
@@ -140,6 +169,8 @@ export function apply(ctx: Context, config: Config): void {
     model: config.model.get(),
     maxTokens: config.maxTokens.get(),
     maxFetchContentTokens: config.maxFetchContentTokens.get(),
+    searchParameters: config.searchParameters.get(),
+    searchProfiles: config.searchProfiles.get(),
   })
   const search = new VegaSearchProvider(
     options,

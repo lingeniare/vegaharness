@@ -454,6 +454,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "depth": {
+            "type": "string",
+            "description": "Search effort: fast for a quick fact or one check, balanced for ordinary current information, deep for broad multi-source research. Defaults to balanced.",
+            "enum": [
+              "fast",
+              "balanced",
+              "deep"
+            ]
           }
         },
         "required": [
@@ -1133,6 +1142,15 @@
               "items": {
                 "type": "string"
               }
+            },
+            "depth": {
+              "type": "string",
+              "description": "Search effort: fast for a quick fact or one check, balanced for ordinary current information, deep for broad multi-source research. Defaults to balanced.",
+              "enum": [
+                "fast",
+                "balanced",
+                "deep"
+              ]
             }
           },
           "required": [
