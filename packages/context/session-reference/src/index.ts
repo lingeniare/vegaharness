@@ -207,6 +207,30 @@ export class SessionReferenceResolver extends TypertRemoteService {
   }
 
   /**
+   * Assemble a briefing snapshot from a detached session's checkpoint rows.
+   * @param cache - projection cache service, when composed.
+   * @param header - member header whose lifecycle identity binds the cache row.
+   * @returns snapshot with briefing keys, or undefined when no checkpoint exists.
+   */
+  private cachedBriefingSnapshot(
+    cache: ReturnType<Context['get']>,
+    header: SessionHeader,
+  ): ProjectionSnapshot | undefined {
+    if (cache === undefined || !('checkpointRowsForHeader' in cache)) return undefined
+    const rows = cache.checkpointRowsForHeader(header)
+    if (rows === undefined) return undefined
+    const values: ProjectionSnapshot['values'] = {}
+    let asOfSeq = -1 as ProjectionSnapshot['asOfSeq']
+    for (const key of BRIEFING_KEYS) {
+      const row = rows[key]
+      if (row === undefined) continue
+      values[key] = row.val as never
+      if (row.seq > asOfSeq) asOfSeq = row.seq
+    }
+    return { asOfSeq, values, meta: {} }
+  }
+
+  /**
    * Read the newest useful turn previews and retained memory facts for one workspace member.
    * @param header - member header whose lifecycle identity binds a cold cache row.
    * @param snapshot - live or cached projection values selected with {@link BRIEFING_KEYS}.
@@ -288,7 +312,6 @@ export class SessionReferenceResolver extends TypertRemoteService {
     const projections = this.ctx.sessionProjections
     const attached = new Map(this.ctx.sessions.list().map(session => [session.id, session]))
     const cache = this.ctx.get('sessionProjectionCache')
-    const cachedSnapshot = cache?.cachedSnapshot.bind(cache)
     const entries: WorkspaceBriefingEntry[] = []
     let unavailableSessions = 0
     const members = [...workspace.getSessionHeaders()].sort((left, right) =>
@@ -301,7 +324,7 @@ export class SessionReferenceResolver extends TypertRemoteService {
         const session = attached.get(header.id)
         snapshot = session !== undefined
           ? projections.snapshot(session, BRIEFING_KEYS)
-          : cachedSnapshot?.(header, BRIEFING_KEYS)
+          : this.cachedBriefingSnapshot(cache, header)
       } catch (error) {
         this.ctx.logger.warn('workspace briefing omitted session %s: projected facts could not be read: %s', header.id, error)
         unavailableSessions += 1

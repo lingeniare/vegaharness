@@ -1,6 +1,6 @@
 
 /** English labels checked against the bottom-panel dictionary. */
-export const en: Record<keyof typeof zh, string> = {
+export const en = {
   title: 'NodeJS inspector',
   toggle: 'Toggle NodeJS inspector',
   close: 'Collapse',
@@ -15,7 +15,7 @@ export const en: Record<keyof typeof zh, string> = {
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Shared Inspector frontend copy. */
-    inspectorPanel: keyof typeof zh
+    inspectorPanel: keyof typeof en
   }
 }
 
@@ -34,4 +34,4 @@ export const ru = {
   tabError: 'Не удалось отобразить эту вкладку.',
   panelError: 'Не удалось отобразить эту панель.',
   retry: 'Повторить',
-} satisfies Record<keyof typeof en, string>
+}

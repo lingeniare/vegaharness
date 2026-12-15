@@ -19,7 +19,7 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, ZH_BROWSER_LOCALE, saveFailureShot } from './support.ts'
+import { openSettings, RU_BROWSER_LOCALE, saveFailureShot } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/settings-chrome', import.meta.url))
@@ -52,7 +52,7 @@ describe('web e2e: settings modal and General preferences', () => {
     browser = await chromium.launch()
     // Chinese browser: the shared page asserts the localized settings surface
     // the client derives from it (the English default has its own spec below).
-    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
@@ -142,19 +142,19 @@ describe('web e2e: settings modal and General preferences', () => {
     await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
     expect(await trigger.getAttribute('aria-expanded')).toBe('false')
     // Close path 2: the header close button.
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭' }).click()
     await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
   it('opens Plugins from the sidebar without a Plugin management row in Settings', async () => {
-    const pluginsPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    const pluginsPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     onTestFinished(() => pluginsPage.close())
     onTestFailed(() => saveSettingsFailureShot(pluginsPage, 'settings-plugins-navigation'))
     const pluginsConsole = watchConsole(pluginsPage)
     await pluginsPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(pluginsPage, 'zh')
+    await openSettings(pluginsPage, 'ru')
     const dialog = pluginsPage.getByRole('dialog', { name: '设置', exact: true })
     const navigation = dialog.getByRole('navigation')
     await navigation.getByRole('button', { name: 'Agent 预设', exact: true }).waitFor()
@@ -172,12 +172,12 @@ describe('web e2e: settings modal and General preferences', () => {
   })
 
   it('scrolls overflowing section navigation independently of the title and settings content', async () => {
-    const overflowPage = await browser.newPage({ viewport: { width: 1280, height: 768 }, locale: ZH_BROWSER_LOCALE })
+    const overflowPage = await browser.newPage({ viewport: { width: 1280, height: 768 }, locale: RU_BROWSER_LOCALE })
     onTestFinished(() => overflowPage.close())
     onTestFailed(() => saveFailureShot(overflowPage, 'web-e2e-settings-navigation'))
     const console = watchConsole(overflowPage)
     await overflowPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(overflowPage, 'zh')
+    await openSettings(overflowPage, 'ru')
     const dialog = overflowPage.getByRole('dialog', { name: '设置', exact: true })
     const navigation = dialog.getByRole('navigation')
     const list = navigation.locator('[class*="_navList"]')
@@ -216,12 +216,12 @@ describe('web e2e: settings modal and General preferences', () => {
   })
 
   it('fills a phone viewport and turns the rail into the horizontal section strip', async () => {
-    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: ZH_BROWSER_LOCALE })
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: RU_BROWSER_LOCALE })
     onTestFinished(() => phone.close())
     onTestFailed(() => saveSettingsFailureShot(phone, 'web-e2e-settings-phone'))
     const console = watchConsole(phone)
     await phone.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(phone, 'zh')
+    await openSettings(phone, 'ru')
     const dialog = phone.getByRole('dialog', { name: '设置', exact: true })
     await dialog.waitFor({ timeout: 10_000 })
     await dialog.getByRole('button', { name: '通用设置', exact: true }).waitFor({ timeout: 10_000 })
@@ -286,7 +286,7 @@ describe('web e2e: settings modal and General preferences', () => {
     await expect.poll(() => last.getAttribute('aria-current')).toBe('true')
     await phone.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    await openSettings(phone, 'zh')
+    await openSettings(phone, 'ru')
     const active = dialog.locator('[aria-current="true"]')
     expect(await active.textContent()).toBe('通用设置')
     expect(await active.evaluate(el => el === document.activeElement)).toBe(true)
@@ -318,7 +318,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(existing.snapshotEvents().find(event => event.type === 'permission/preset')?.data)
       .toEqual({ preset: 'workspace-write' })
 
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     const selector = dialog.getByRole('button', { name: '工作区内修改' })
@@ -385,7 +385,7 @@ describe('web e2e: settings modal and General preferences', () => {
   it('uses the persisted dark preference while plugins are still loading', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-boot-theme'))
     await page.emulateMedia({ colorScheme: 'light' })
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const initialDialog = page.getByRole('dialog', { name: '设置' })
     const darkCube = initialDialog.getByRole('button', { name: '深色' })
     await selectTheme(darkCube, 'dark')
@@ -431,7 +431,7 @@ describe('web e2e: settings modal and General preferences', () => {
 
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const restoredDialog = page.getByRole('dialog', { name: '设置' })
     const systemCube = restoredDialog.getByRole('button', { name: '跟随系统' })
     // The boot palette precedes the settings mirror's saved preference.
@@ -485,7 +485,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(light.faviconPaths).toEqual(['/favicon.svg'])
     expectThemeColorSynchronized(light)
 
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     const darkCube = dialog.getByRole('button', { name: '深色' })
@@ -520,7 +520,7 @@ describe('web e2e: settings modal and General preferences', () => {
     // user-settings home. Its fresh origin has no theme localStorage and still
     // converges to dark before the settings dialog opens.
     const second = await launchWebScaffold({ developerTools: false, harnessHome: scaffold.harnessHome })
-    const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     const secondTripwire = watchConsole(secondPage)
     try {
       expect(second.baseUrl).not.toBe(scaffold.baseUrl)
@@ -539,7 +539,7 @@ describe('web e2e: settings modal and General preferences', () => {
     }
 
     // `system` follows the emulated OS scheme (dark stays dark, light clears).
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const systemCube = page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '跟随系统' })
     await selectTheme(systemCube, 'system')
     await expect.poll(() => systemCube.getAttribute('aria-pressed'), { timeout: 5_000 }).toBe('true')
@@ -601,7 +601,7 @@ describe('web e2e: settings modal and General preferences', () => {
     }
     expect(await readFontSize()).toBe('14px')
     expect(await readSecondaryFontSize()).toBe('13px')
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     // The stepper reveals its arrows on hover; the up arrow steps 14 → 15 → 16.
@@ -626,7 +626,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await readSecondaryFontSize()).toBe('14px')
 
     // Restore the default for the specs that follow (and the dialog golden).
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const restored = page.getByRole('dialog', { name: '设置' })
     await restored.waitFor({ timeout: 10_000 })
     await restored.getByText('16', { exact: true }).hover()
@@ -679,7 +679,7 @@ describe('web e2e: settings modal and General preferences', () => {
       await toggle.click()
       await dialog.getByRole('textbox', { name: '代码字体', exact: true }).waitFor()
     }
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     await expandFonts()
     await commit('代码字体', 'Courier New, monospace')
     await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).toContain('codeFontFamily')
@@ -712,7 +712,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await readCodeSize()).toBe('12px')
 
     // Clearing each field restores the built-in stacks for the specs that follow.
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const reloaded = page.getByRole('dialog', { name: '设置' })
     await expandFonts()
     expect(await reloaded.getByRole('textbox', { name: '代码字体', exact: true }).inputValue()).toBe('"Courier New", monospace')
@@ -731,7 +731,7 @@ describe('web e2e: settings modal and General preferences', () => {
     ['compact', '简洁'], ['standard', '标准'], ['verbose', '完全展开'],
   ] as const)('persists the %s work-details mode across reload', async (mode, label) => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-transcript-view'))
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     await dialog.getByText('工作步骤展示', { exact: true }).waitFor({ timeout: 10_000 })
@@ -747,7 +747,7 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const reloaded = page.getByRole('dialog', { name: '设置' })
     const restoredDetails = reloaded.getByText('工作步骤展示', { exact: true }).locator('../..')
     await restoredDetails.getByRole('button', { name: label, exact: true }).waitFor({ timeout: 10_000 })
@@ -763,7 +763,7 @@ describe('web e2e: settings modal and General preferences', () => {
 
   it('persists the busy-state Enter behavior across reload and a distinct port', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-enter-behavior'))
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     await dialog.getByRole('button', { name: '排队发送' }).click()
@@ -778,18 +778,18 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const reloaded = page.getByRole('dialog', { name: '设置' })
     await reloaded.getByRole('button', { name: '插话发送' }).waitFor({ timeout: 10_000 })
 
     const second = await launchWebScaffold({ developerTools: false, harnessHome: scaffold.harnessHome })
-    const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     const secondTripwire = watchConsole(secondPage)
     try {
       expect(second.baseUrl).not.toBe(scaffold.baseUrl)
       await secondPage.goto(second.authenticatedUrl, { waitUntil: 'load' })
       await secondPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-      await openSettings(secondPage, 'zh')
+      await openSettings(secondPage, 'ru')
       await secondPage.getByRole('dialog', { name: '设置' })
         .getByRole('button', { name: '插话发送' }).waitFor({ timeout: 10_000 })
       expect(await secondPage.evaluate(() => localStorage.getItem('dsh.conversation.busyEnter'))).toBeNull()
@@ -812,7 +812,7 @@ describe('web e2e: settings modal and General preferences', () => {
 
   it('persists the settings language across reload and a distinct port', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-language'))
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const zhDialog = page.getByRole('dialog', { name: '设置' })
     await zhDialog.waitFor({ timeout: 10_000 })
     // The document language follows the active locale in the assembled app, not
@@ -850,7 +850,7 @@ describe('web e2e: settings modal and General preferences', () => {
     // A Chinese browser on another port still receives the explicit English
     // preference from the shared Host settings document.
     const second = await launchWebScaffold({ developerTools: false, harnessHome: scaffold.harnessHome })
-    const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    const secondPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     const secondTripwire = watchConsole(secondPage)
     try {
       expect(second.baseUrl).not.toBe(scaffold.baseUrl)
@@ -996,7 +996,7 @@ describe('web e2e: Host-backed collapse timing preference', () => {
 
   it.each([
     {
-      locale: 'zh', browserLocale: ZH_BROWSER_LOCALE, theme: 'dark',
+      locale: 'ru', browserLocale: RU_BROWSER_LOCALE, theme: 'dark',
       settings: '设置', close: '关闭', details: '工作步骤展示', compact: '简洁', detailed: '详细',
       title: '工作步骤收起时机', completion: '回答结束后', nextInput: '下次有新消息时',
       description: '选择何时自动收起工作步骤',

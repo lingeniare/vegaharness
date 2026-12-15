@@ -5,7 +5,7 @@ export const NS = 'job'
 
 
 /** English dictionary, key-identical to the Chinese source of truth. */
-export const en: Record<JobKey, string> = {
+export const en = {
   'list.aria': 'Background jobs',
   'hover.title.bash': 'Bash job',
   'hover.title.pwsh': 'PowerShell job',
@@ -59,7 +59,7 @@ export const en: Record<JobKey, string> = {
 }
 
 /** Key domain of the `job` namespace (zh is the source of truth). */
-export type JobKey = keyof typeof zh
+export type JobKey = keyof typeof en
 
 
 

@@ -9,7 +9,7 @@ import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold,
   watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
+import { openSettings, saveFailureShot, RU_BROWSER_LOCALE } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/models-settings-recovery/stored-error.expected.md', import.meta.url))
 const FAILURE = 'llm-pi-ai: provider "openrouter" cannot serve model "111"; the installed catalog does not list it, '
@@ -35,10 +35,10 @@ describe('web e2e: repairs a stored provider after catalog drift', () => {
     ].join('\n'))
     scaffold = await launchWebScaffold({ harnessHome: home })
     browser = await chromium.launch()
-    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.getByRole('button', { name: '模型', exact: true }).click()
     await dialog.getByText(FAILURE, { exact: true }).waitFor()

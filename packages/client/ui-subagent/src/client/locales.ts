@@ -5,7 +5,7 @@ export const NS = 'subagent'
 
 
 /** English dictionary, key-identical to the Chinese source of truth. */
-export const en: Record<SubagentKey, string> = {
+export const en = {
   'section.title': 'Subagents',
   'duration.seconds': '{seconds}s',
   'duration.minutes': '{minutes}m {seconds}s',
@@ -78,7 +78,7 @@ export const en: Record<SubagentKey, string> = {
 }
 
 /** Key domain of the `subagent` namespace (zh is the source of truth). */
-export type SubagentKey = keyof typeof zh
+export type SubagentKey = keyof typeof en
 
 
 

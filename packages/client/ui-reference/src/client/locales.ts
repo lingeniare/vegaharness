@@ -7,7 +7,7 @@ export const NS = 'reference'
 
 
 /** The reference namespace key union. */
-export type ReferenceKey = keyof typeof zh
+export type ReferenceKey = keyof typeof en
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -37,12 +37,7 @@ export const en = {
   'time.days': '{n}d',
   'time.months': '{n}mo',
   'time.years': '{n}y',
-} satisfies Record<ReferenceKey, string>
-
-
-
-
-
+}
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'menu.addToChat': 'Добавить в чат',

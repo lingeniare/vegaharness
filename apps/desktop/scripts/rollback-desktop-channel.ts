@@ -29,6 +29,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.fi
       .parse(JSON.parse(process.env.DESKTOP_PUBLISH_ROUTE || '{}'))
     const { plan, config, root } = await prepareDesktopPublication(process.env, undefined, { rollbackChannel: route.channel })
     if (plan === undefined) throw new Error('desktop rollback: rollback requires a channel upload plan')
+    if (plan.provider !== 'generic') throw new Error('desktop rollback: rollback requires a generic upload plan')
     const destination = `${plan.bucket}/${plan.publicUrl}${route.channel}`
     if (operation.runId !== route.runId || operation.attempt !== route.attempt
       || operation.repository !== process.env.GITHUB_REPOSITORY || operation.destination !== destination) {

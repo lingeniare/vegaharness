@@ -19,19 +19,19 @@ const DIR = fileURLToPath(new URL('./expected/subagent-result-notice/', import.m
 const MODE = webSnapshotMode()
 const OUTPUT = '## Research result\nThe original child reply stays available.'
 const OUTCOMES = [
-  { reason: 'completed', en: 'Subagent run completed', zh: '子智能体已完成任务' },
-  { reason: 'aborted', en: 'Subagent run stopped', zh: '子智能体任务已停止' },
-  { reason: 'error', en: 'Subagent run failed', zh: '子智能体执行失败' },
-  { reason: 'max-tokens', en: 'Subagent reached the token limit', zh: '子智能体已达 token 上限' },
-  { reason: 'refusal', en: 'Subagent declined the task', zh: '子智能体拒绝执行' },
-] as const satisfies readonly { reason: SubagentStopReason; en: string; zh: string }[]
+  { reason: 'completed', en: 'Subagent run completed', ru: 'Подзадача завершена' },
+  { reason: 'aborted', en: 'Subagent run stopped', ru: 'Подзадача остановлена' },
+  { reason: 'error', en: 'Subagent run failed', ru: 'Подзадача завершилась с ошибкой' },
+  { reason: 'max-tokens', en: 'Subagent reached the token limit', ru: 'Подзадача достигла лимита токенов' },
+  { reason: 'refusal', en: 'Subagent declined the task', ru: 'Подзадача отклонена' },
+] as const satisfies readonly { reason: SubagentStopReason; en: string; ru: string }[]
 
 describe.skipIf(MODE === 'record')('web e2e: subagent result notices', () => {
   let browser: Browser
   beforeAll(async () => { browser = await chromium.launch() })
   afterAll(async () => { await browser?.close() })
 
-  it.each(['en', 'zh'] as const)('shows recorded outcomes and preserves notice bodies in %s', async (locale) => {
+  it.each(['en', 'ru'] as const)('shows recorded outcomes and preserves notice bodies in %s', async (locale) => {
     const scaffold = await launchWebScaffold()
     let context: BrowserContext | undefined
     try {
@@ -73,7 +73,7 @@ describe.skipIf(MODE === 'record')('web e2e: subagent result notices', () => {
         message: createSettlementMessage(childId, 'agent-1', { stopReason: 'completed', output: [] }),
       })
       notices.push({
-        title: locale === 'en' ? 'Subtask status updated' : '子任务状态更新',
+        title: locale === 'en' ? 'Subtask status updated' : 'Статус подзадачи обновлён',
         message: createUserMessage({
           source: { kind: 'subagent-settled', form: 'notice', senderSessionId: childId, summary: 'Background subagent finished.' },
           content: [{ type: 'text', text: 'Background subagent finished.' }],

@@ -10,7 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-user-approval/types'
 import type {} from '@deepseek-ai/dsh-user-questions/types'
 import {
-  HoverCard, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
+  IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconClockOutlineRegular, IconCloseCircleFillRegular, IconRefreshOutlineRegular, IconShieldOutlineRegular,
   IconStopFillRegular, IconWarningOutlineRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -504,16 +504,14 @@ function CatalogRows({
                   <span className={css.secondaryLabel}>{secondaryLabel}</span>
                 )}
               </span>
-              {dense
-                ? durationMetric !== undefined && <span className={css.duration}>{durationMetric.compact}</span>
-                : metrics !== '' && (
-                  <span className={css.metrics}>
-                    {tokenMetric !== undefined && <span className={css.metricToken}>{tokenMetric}</span>}
-                    {durationMetric !== undefined && (
-                      <span className={css.metricDuration}>{durationMetric.compact}</span>
-                    )}
-                  </span>
-                )}
+              {metrics !== '' && (
+                <span className={css.metrics}>
+                  {tokenMetric !== undefined && <span className={css.metricToken}>{tokenMetric}</span>}
+                  {durationMetric !== undefined && (
+                    <span className={css.metricDuration}>{durationMetric.compact}</span>
+                  )}
+                </span>
+              )}
               {pending !== undefined && !external && (
                 <button
                   type="button"
@@ -583,7 +581,7 @@ function CatalogRows({
         )
         return (
           <div key={entry.id} className={css.node}>
-            {dense ? <HoverCard grouped anchor={row} content={details} /> : row}
+            {row}
             {resultExpanded && outcome?.excerpt !== undefined && (
               <div id={resultId} className={css.resultPreview}>{outcome.excerpt}</div>
             )}
@@ -630,6 +628,10 @@ function CatalogRows({
  * @param id - Session the catalog entry names.
  * @returns whether that Session runs.
  */
+function lastTurnCompleted(summary: SessionSummary | undefined): boolean {
+  return summary?.projectionValues?.subagentTiming?.lastTurnCompleted === true
+}
+
 function isRunning(summaries: SessionListState['byId'], statuses: SessionStatusSnapshot, id: SessionId): boolean {
   return (statuses.get(id)?.running ?? summaries[id]?.running) === true
 }

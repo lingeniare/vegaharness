@@ -27,7 +27,7 @@ const onboardingPages = {
  * @returns the active first-run page.
  */
 export function DesktopOnboarding({
-  state, account, openPlatformPage, update, complete, retry, t, locale, track, exiting = false, reducedMotion,
+  state, account, openPlatformPage, update, complete, retry, t, locale, colorScheme, track, exiting = false, reducedMotion,
 }: DesktopOnboardingProps) {
   const [dialog, setDialog] = useState<OnboardingConfirmationKind | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -76,7 +76,10 @@ export function DesktopOnboarding({
   // Handlers are memoized above the early returns their hooks must precede, so each one
   // re-checks the state an early return would have narrowed.
   const go = useCallback((next: 'welcome' | 'credit' | 'purpose' | 'process'): void => { void update({ step: next }) }, [update])
-  const canRecharge = openPlatformPage !== undefined
+  // Providers without embeddable authorized pages recharge through the account
+  // link in an external browser instead of the shared native host.
+  const externalTopUp = account.view?.embeddedPages === false ? account.view.links.topUpUrl : undefined
+  const canRecharge = openPlatformPage !== undefined || externalTopUp !== undefined
   const recharge = useCallback((): void => {
     setDialog(null)
     releaseRecharge.current?.()
@@ -86,7 +89,7 @@ export function DesktopOnboarding({
     }
     // Every control that reaches this is disabled without the callback.
     releaseRecharge.current = openPlatformPage?.('top-up', () => { releaseRecharge.current = undefined })
-  }, [openPlatformPage])
+  }, [externalTopUp, openPlatformPage])
   const popupClick = useCallback((button_name: ProductEventMap['onboarding_popup_click']['button_name']) => {
     track?.('onboarding_popup_click', { popup_name: dialog === 'skip' ? 'skip_setting' : 'skip_charge', button_name })
   }, [dialog, track])

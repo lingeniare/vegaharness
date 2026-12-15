@@ -31,7 +31,7 @@ function derivedDocumentStore(remote: object) {
   const ctx = { remote } as never
   return new SettingsDocumentStore(ctx, new SettingsDescribeMirror(ctx))
 }
-import { en, zh } from '../src/client/locales.ts'
+import { en, ru } from '../src/client/locales.ts'
 import { CurrentVersionRow } from '../src/client/CurrentVersionRow.tsx'
 import { DesktopUpdateBadge } from '../src/client/DesktopUpdateIndicator.tsx'
 import { HostReleasePrompt, type HostReleasePromptProps } from '../src/client/HostReleasePrompt.tsx'
@@ -313,7 +313,7 @@ describe('current version', () => {
 
   it.each([
     ['Current version: 1.2.3-rc.4', en],
-    ['当前版本：1.2.3-rc.4', zh],
+    ['当前版本：1.2.3-rc.4', ru],
   ])('renders the localized release label %s', (expected, dictionary) => {
     vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
     const translate: TriggerContentProps['t'] = (key, params) => {
@@ -426,9 +426,9 @@ describe('Host release change confirmation', () => {
     })
     expect(screen.getByRole('dialog').textContent).toContain('Serviceaaaaaaabbbbbbb' + 'Page0.2.00.2.1')
     cleanup()
-    prompt({ page: { version: '0.2.1' }, previous: { version: '0.2.1' }, host: { version: '0.2.1', commit: 'bbbbbbb' } }, zh)
-    expect(screen.getByRole('dialog', { name: '服务版本变化' }).textContent)
-      .toContain('服务未解析bbbbbbb页面未解析bbbbbbb')
+    prompt({ page: { version: '0.2.1' }, previous: { version: '0.2.1' }, host: { version: '0.2.1', commit: 'bbbbbbb' } }, ru)
+    expect(screen.getByRole('dialog', { name: 'Изменилась версия сервиса' }).textContent)
+      .toContain('СервисНе определеноbbbbbbbСтраницаНе определеноbbbbbbb')
     cleanup()
     prompt({ page: undefined, previous: undefined, host: { version: '0.2.1' } })
     expect(screen.getByRole('dialog').textContent).toContain('ServiceUnknown0.2.1PageUnknown0.2.1')
@@ -544,15 +544,15 @@ it('keeps the settings-file notification for ten seconds with a details action',
 })
 
 it('uses the concise Chinese configuration error for the settings notification', () => {
-  expect(zh['desktop.channel.result.configuration']).toBe('配置文件异常，更新已暂停')
+  expect(ru['desktop.channel.result.configuration']).toBe('配置文件异常，更新已暂停')
 })
 
 it('labels uncertain settings saves without claiming they were not written', () => {
-  expect(zh['desktop.channel.result.uncertain']).toBe('设置保存异常')
+  expect(ru['desktop.channel.result.uncertain']).toBe('设置保存异常')
 })
 
 it('does not describe a saved selection that failed to apply as unsaved', () => {
-  expect(zh['desktop.channel.result.apply']).toBe('设置保存异常')
+  expect(ru['desktop.channel.result.apply']).toBe('设置保存异常')
   expect(en['desktop.channel.result.apply']).toBe('Settings save error')
 })
 

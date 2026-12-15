@@ -2,7 +2,7 @@
 
 
 /** Approval dictionary key union. */
-export type ApprovalKey = keyof typeof zh
+export type ApprovalKey = keyof typeof en
 
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
@@ -29,12 +29,7 @@ export const en = {
   grantWorkspace: 'Workspace',
   grantWorkdir: 'Working directory',
   grantSandbox: 'Sandbox',
-} satisfies Record<ApprovalKey, string>
-
-
-
-
-
+}
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   waiting: 'Ожидание одобрения',

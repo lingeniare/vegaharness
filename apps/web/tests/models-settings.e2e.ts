@@ -27,7 +27,7 @@ import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, ZH_BROWSER_LOCALE, saveFailureShot } from './support.ts'
+import { openSettings, RU_BROWSER_LOCALE, saveFailureShot } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/models-settings', import.meta.url))
 const EMPTY_EXPECTED = join(SNAPSHOT_DIR, 'empty.expected.md')
@@ -51,7 +51,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     scaffold = await launchWebScaffold({})
     browser = await chromium.launch()
     // The scenario asserts the shipped Chinese copy, so the browser asks for it.
-    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     await page.addInitScript(() => {
       const events = { received: 0, handled: 0 }
       Reflect.set(window, '__DSH_MODELS_ADAPTER_EVENTS__', events)
@@ -103,7 +103,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
 
   it('opens the add card over the dormant directory vocabulary', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-empty'))
-    await openSettings(page, 'zh')
+    await openSettings(page, 'ru')
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     await dialog.getByRole('button', { name: '模型', exact: true }).click()
@@ -725,11 +725,11 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
           },
         }])
         mobileBrowser = await engine.launch()
-        const mobilePage = await mobileBrowser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+        const mobilePage = await mobileBrowser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
         const errors = watchConsole(mobilePage)
         onTestFailed(() => saveFailureShot(mobilePage, `web-e2e-models-mobile-${engineName.toLowerCase()}`))
         await mobilePage.goto(scaffold.authenticatedUrl)
-        await openSettings(mobilePage, 'zh')
+        await openSettings(mobilePage, 'ru')
         const dialog = mobilePage.getByRole('dialog', { name: '设置' })
         await dialog.getByRole('button', { name: '模型', exact: true }).click()
         const edit = dialog.getByRole('button', { name: `编辑 ${provider}`, exact: true })
@@ -780,11 +780,11 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
         expect(errors.pageErrors).toEqual([])
 
         const touchPage = await mobileBrowser.newPage({
-          viewport: { width: 390, height: 844 }, locale: ZH_BROWSER_LOCALE, isMobile: true, hasTouch: true,
+          viewport: { width: 390, height: 844 }, locale: RU_BROWSER_LOCALE, isMobile: true, hasTouch: true,
         })
         const touchErrors = watchConsole(touchPage)
         await touchPage.goto(scaffold.authenticatedUrl)
-        await openSettings(touchPage, 'zh')
+        await openSettings(touchPage, 'ru')
         const touchDialog = touchPage.getByRole('dialog', { name: '设置' })
         await touchDialog.getByRole('button', { name: '模型', exact: true }).tap()
         await touchDialog.getByRole('button', { name: `编辑 ${provider}`, exact: true }).tap()

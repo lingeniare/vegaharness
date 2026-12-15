@@ -6,7 +6,7 @@
 
 
 /** The workspace namespace key union. */
-export type WorkspaceKey = keyof typeof zh
+export type WorkspaceKey = keyof typeof en
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
@@ -154,12 +154,7 @@ export const en = {
   'delete.session.confirmLabel': 'Type {title} to confirm',
   'delete.session.action': 'Delete session',
   'delete.session.pending': 'Deleting session…',
-} satisfies Record<WorkspaceKey, string>
-
-
-
-
-
+}
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'defaultWorkspace.failed': 'Невозможно создать рабочую область по умолчанию. Используйте «Выбрать рабочее пространство», чтобы выбрать папку.',

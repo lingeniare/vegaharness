@@ -15,7 +15,7 @@ import {
   CatalogTree, deriveCatalogs, levelPreparer, subagentActivities,
 } from '../src/client/SubagentCatalog.tsx'
 import { SubagentReadOnlyComposer } from '../src/client/SubagentReadOnlyComposer.tsx'
-import { en, zh } from '../src/client/locales.ts'
+import { en, ru } from '../src/client/locales.ts'
 
 /** The renderer's portal into this test document, as a mounted Slot receives it. */
 const Portal = createDocumentPortal(document)
@@ -31,7 +31,7 @@ afterEach(() => {
 const PARENT = 'parent' as SessionId
 const CHILD = 'child' as SessionId
 const GRANDCHILD = 'grandchild' as SessionId
-const t: SubagentHeaderLineageProps['t'] = makeTranslate(zh)
+const t: SubagentHeaderLineageProps['t'] = makeTranslate(ru)
 
 type HeaderCatalogProps = SubagentHeaderLineageProps & { dismissOverlay?: () => void }
 
@@ -699,8 +699,8 @@ describe('SubagentHeaderLineage', () => {
       projectionsBySession: { [PARENT]: { state, error: null, values: {} } },
     })} />)
     hoverCatalog(screen.getByRole('button', { name: '切换子智能体：worker' }))
-    expect(screen.getByText(state === 'idle' ? zh['load.idle'] : zh['loading.label'])).toBeTruthy()
-    expect(screen.queryByText(state === 'idle' ? zh['loading.label'] : zh['load.idle'])).toBeNull()
+    expect(screen.getByText(state === 'idle' ? ru['load.idle'] : ru['loading.label'])).toBeTruthy()
+    expect(screen.queryByText(state === 'idle' ? ru['loading.label'] : ru['load.idle'])).toBeNull()
     expect(input.prepareCatalog).not.toHaveBeenCalled()
   })
 
@@ -765,7 +765,7 @@ describe('CatalogTree', () => {
     const input = props(catalog({ entries: [{ id: CHILD, mode: 'continuable', label: 'worker', activity: 'inactive' }] }))
     const initial = input.useSessions(state => state)
     const statuses: SessionStatusSnapshot = new Map([[CHILD, {
-      running: true, completionUnread: false, completionFailed: false, pendingInteraction: undefined,
+      running: true, completionUnread: false, completionFailed: false, pendingInteraction: undefined, completedTurn: 0,
     }]])
     render(<HeaderCatalog {...input}
       useSessions={select => select({ ...initial, ids: [] })}

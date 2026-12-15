@@ -2,7 +2,7 @@
 
 
 /** The feedback namespace key union. */
-export type MessageFeedbackKey = keyof typeof zh
+export type MessageFeedbackKey = keyof typeof en
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -33,12 +33,7 @@ export const en = {
   'error.generic': 'Could not save feedback',
   'error.noteTooLarge': 'The description is too long; shorten it and submit again',
   'error.load': 'Could not load feedback',
-} satisfies Record<MessageFeedbackKey, string>
-
-
-
-
-
+}
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'action.like': 'Хороший ответ',

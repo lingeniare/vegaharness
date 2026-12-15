@@ -13,7 +13,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { startHttpMcpFixture } from '../../../packages/mcp/mcp-client/tests/http-fixture.ts'
 import { launchWebScaffold } from './scaffold.ts'
-import { connectFreshWorkspaceZh, ZH_BROWSER_LOCALE } from './support.ts'
+import { connectFreshWorkspaceRu, RU_BROWSER_LOCALE } from './support.ts'
 
 const BUNDLE = '@deepseek-ai/dsh-client-ui-connectors'
 const SERVER_ROW = '@deepseek-ai/dsh-mcp-manager/server'
@@ -69,9 +69,9 @@ it('lists the servers of the Codex and Claude Code files by name, one tool at a 
     .flatMap(entry => entry.insert?.filter(row => row.name === SERVER_ROW) ?? (entry.name === SERVER_ROW ? [entry] : []))
   const browser = await chromium.launch()
   onTestFinished(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: ZH_BROWSER_LOCALE, reducedMotion: 'reduce' })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: RU_BROWSER_LOCALE, reducedMotion: 'reduce' })
   await page.goto(scaffold.authenticatedUrl)
-  await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+  await connectFreshWorkspaceRu(page, scaffold.workspaceCwd)
   await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
   const panel = page.locator('[data-plugin-panel]')
   await panel.getByRole('tab', { name: '连接器', exact: true }).click()

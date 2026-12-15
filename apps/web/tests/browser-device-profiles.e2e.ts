@@ -11,7 +11,7 @@ import { chromium, devices, type Page, type WebSocket } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import { launchRemoteConnectionFixture } from './remote-connection-fixture.ts'
 import { fixtureUserPrompts, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { connectFreshWorkspace, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
+import { connectFreshWorkspace, openSettings, RU_BROWSER_LOCALE } from './support.ts'
 
 it.skipIf(webSnapshotMode() === 'record').each(['Token', 'QR'] as const)('acknowledges a pending event after another tab renews the %s cookie', async (method) => {
   const fixture = fileURLToPath(new URL('../../../snapshots/web/approval-composer/session.v3.jsonl', import.meta.url))
@@ -351,14 +351,14 @@ async function remoteBrowsers(secure = false, locale = 'en-US') {
 
 async function openRemoteSettings(page: Page) {
   await page.locator('[data-composer-input]').first().waitFor({ state: 'attached' })
-  await openSettings(page, 'zh')
+  await openSettings(page, 'ru')
   const settings = page.getByRole('dialog', { name: '设置', exact: true })
   await settings.getByRole('button', { name: '远程连接', exact: true }).click()
   return settings
 }
 
 it.each(['QR', 'Token'])('keeps one device row while a browser reconnects with its existing %s cookie', async (issuer) => {
-  const { owner, phone, browser, fixture } = await remoteBrowsers(false, ZH_BROWSER_LOCALE)
+  const { owner, phone, browser, fixture } = await remoteBrowsers(false, RU_BROWSER_LOCALE)
   const url = issuer === 'QR' ? (await webRpc<{ url: string }>(owner, 'remoteConnection/create')).url : fixture.authenticatedUrl
   const profile = await loginProfile(await phone.newPage(), url)
   const signedIn = await phones(owner)
@@ -460,7 +460,7 @@ it('centers the QR sign-in status while the phone exchanges its invitation', asy
 })
 
 it('registers browser-provided device details for Token, QR and pairing over HTTPS', async () => {
-  const { owner, browser, fixture } = await remoteBrowsers(true, ZH_BROWSER_LOCALE)
+  const { owner, browser, fixture } = await remoteBrowsers(true, RU_BROWSER_LOCALE)
   const android = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
   const reported = {
     kind: 'phone', platformVersion: '15.0.0', browser: { name: 'Chrome', version: '130.0.6723.58' },
@@ -533,7 +533,7 @@ it('registers browser-provided device details for Token, QR and pairing over HTT
 })
 
 it('updates the device directory in a second browser after a desktop-mode iPad reports details', async () => {
-  const { owner, browser, fixture } = await remoteBrowsers(false, ZH_BROWSER_LOCALE)
+  const { owner, browser, fixture } = await remoteBrowsers(false, RU_BROWSER_LOCALE)
   const settings = await openRemoteSettings(owner)
   const directory = settings.getByRole('region', { name: '设备管理', exact: true })
   const desktopRow = directory.getByRole('listitem', { name: 'macOS 上的 Safari', exact: true })
@@ -667,7 +667,7 @@ it('revokes a QR login while its phone is offline and refuses the returning brow
 })
 
 it('withdraws the login link from an idle settings panel when another browser signs its device out', async () => {
-  const { owner, phone, fixture } = await remoteBrowsers(false, ZH_BROWSER_LOCALE)
+  const { owner, phone, fixture } = await remoteBrowsers(false, RU_BROWSER_LOCALE)
   const target = await phone.newPage()
   const ticket = await webRpc<{ url: string }>(owner, 'remoteConnection/create')
   const socket = await openGateway(target, ticket.url)
@@ -721,7 +721,7 @@ it('withdraws the login link from an idle settings panel when another browser si
 })
 
 it('manages a second browser from Remote connection settings on wide and narrow screens', async () => {
-  const { owner, ownerSocket, phone, fixture } = await remoteBrowsers(false, ZH_BROWSER_LOCALE)
+  const { owner, ownerSocket, phone, fixture } = await remoteBrowsers(false, RU_BROWSER_LOCALE)
   const target = await phone.newPage()
   await openGateway(target, fixture.authenticatedUrl)
   const [targetDevice] = await phones(owner)

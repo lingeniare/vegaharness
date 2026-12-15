@@ -92,7 +92,7 @@ describe('FileNavigator beside a preview', () => {
     const h = mountNavigator('/outside/notes.log')
     h.placement.params = { path: `${ROOT}/src` }
     h.rerender()
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    act(() => { fireEvent.click(h.view.getByRole('button', { name: ru['navigator.show'] })) })
     await act(() => h.script.watches.ready(ROOT))
     await act(() => h.script.settle({ ok: true, value: ROOT_LEVEL }))
     // A file outside the tree has no row; the page's folder is not this tab's location.
@@ -103,7 +103,7 @@ describe('FileNavigator beside a preview', () => {
     const h = mountNavigator(A)
     h.placement.params = { path: `${ROOT}/.agents` }
     h.rerender()
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    act(() => { fireEvent.click(h.view.getByRole('button', { name: ru['navigator.show'] })) })
     await act(() => h.script.watches.ready(ROOT))
     await act(() => h.script.settle({ ok: true, value: { entries: [...ROOT_LEVEL.entries, { name: '.agents', type: 'directory' }], truncated: false } }))
     await act(() => h.script.watches.ready(`${ROOT}/src`))
@@ -115,7 +115,7 @@ describe('FileNavigator beside a preview', () => {
   it('neither marks nor expands a directory its address names, which the Host refused as a file', async () => {
     // A link through a symlink to a folder is listed as a directory and read as no regular file.
     const h = mountNavigator(sessionFileAddress(SESSION, `${ROOT}/src`))
-    act(() => { fireEvent.click(h.view.getByRole('button', { name: zh['navigator.show'] })) })
+    act(() => { fireEvent.click(h.view.getByRole('button', { name: ru['navigator.show'] })) })
     await act(() => h.script.watches.ready(ROOT))
     await act(() => h.script.settle({ ok: true, value: ROOT_LEVEL }))
     const src = h.view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!

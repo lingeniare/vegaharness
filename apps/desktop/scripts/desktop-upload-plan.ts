@@ -1,7 +1,6 @@
 /** Validate packaged Desktop update artifacts before any network upload begins. */
 
 import type { DesktopPackageTargetName } from './package-target.ts'
-import type { DesktopUpdateChannel } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 import { desktopUpdatePayloadFilename } from '@deepseek-ai/dsh-desktop-publisher/desktop-publish-targets.ts'
 import { createHash } from 'node:crypto'
@@ -19,7 +18,7 @@ import {
 import { desktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { validateDesktopBuildVersion } from './desktop-build-version.mjs'
 
-export type { DesktopUploadArtifact } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
+export type { DesktopGenericUploadPlan, DesktopGithubUploadPlan, DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
@@ -32,40 +31,6 @@ const TARGETS = {
   readonly platform: NodeJS.Platform
   readonly arch: string
 }>
-
-/** Shared shape of a validated installer or update upload, channel metadata ordered last. */
-interface DesktopUploadPlanBase {
-  readonly environment: 'test' | 'production'
-  readonly channel: DesktopUpdateChannel
-  readonly target: DesktopPackageTargetName
-  readonly version: string
-  /** Update feed directory URL, or the single installer URL for a fixed download. */
-  readonly publicUrl: string
-  readonly artifacts: readonly DesktopUploadArtifact[]
-  /** Commit the artifacts were packaged from, absent for a package built before builds recorded it. */
-  readonly commit?: string
-  /** Whether that checkout carried uncommitted changes. */
-  readonly dirty?: boolean
-}
-
-/** A validated upload bound for the generic object-storage destination. */
-export interface DesktopGenericUploadPlan extends DesktopUploadPlanBase {
-  readonly provider: 'generic'
-  readonly bucket: string
-  readonly secretIdEnvName: string
-  readonly secretKeyEnvName: string
-}
-
-/** A validated upload bound for a GitHub Releases destination. */
-export interface DesktopGithubUploadPlan extends DesktopUploadPlanBase {
-  readonly provider: 'github'
-  readonly owner: string
-  readonly repo: string
-  readonly tokenEnvName: string
-}
-
-/** A validated installer or update upload, with any channel metadata ordered last. */
-export type DesktopUploadPlan = DesktopGenericUploadPlan | DesktopGithubUploadPlan
 
 /** Filesystem and environment inputs used to validate one upload. */
 export interface DesktopUploadPlanOptions {
@@ -206,7 +171,10 @@ export async function createDesktopUploadPlan(
   }
   const update = resolveDesktopUploadConfig(options.environment ?? process.env, target.platform, target.arch)
   const release = await validateDesktopUploadFiles(targetName, options)
-  return { ...release, bucket: update.bucket, secretIdEnvName: update.secretIdEnvName, secretKeyEnvName: update.secretKeyEnvName }
+  if (update.provider === 'github') {
+    return { ...release, provider: 'github', owner: update.owner, repo: update.repo, tokenEnvName: update.tokenEnvName }
+  }
+  return { ...release, provider: 'generic', bucket: update.bucket, secretIdEnvName: update.secretIdEnvName, secretKeyEnvName: update.secretKeyEnvName }
 }
 
 /**
@@ -291,7 +259,7 @@ export async function validateDesktopUploadFiles(targetName: DesktopPackageTarge
     throw new Error(`desktop upload: ${sourceMetadataFilename}.files must contain exactly one target update file`)
   }
 
-  const base = `vega-harness-${buildVersion}-${target.os}-${target.arch}${suffix}`
+  const base = `vega-harness-${buildVersion}-${target.platform}-${target.arch}${suffix}`
   const updaterInfo = updateFileInfo(metadata.files[0], `${sourceMetadataFilename}.files[0]`, desktopUpdatePayloadFilename(buildVersion, targetName))
   if (target.platform === 'linux' && (object(metadata.files[0], 'files[0]').url !== updaterInfo.filename
     || (metadata.path !== undefined && metadata.path !== updaterInfo.filename)

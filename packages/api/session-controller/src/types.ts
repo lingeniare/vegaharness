@@ -12,6 +12,7 @@ import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionPro
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { LlmModelBadge } from '@deepseek-ai/dsh-llm/types'
 
 export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 

@@ -6,7 +6,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { launchRemoteConnectionFixture, type RemoteConnectionFixture } from './remote-connection-fixture.ts'
-import { credentialOnboardingStarted, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
+import { credentialOnboardingStarted, openSettings, RU_BROWSER_LOCALE } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/remote-connection', import.meta.url))
 const MODE = webSnapshotMode()
@@ -45,7 +45,7 @@ async function remoteSettings(page: Page): Promise<Locator> {
  * @returns the Remote connection section.
  */
 async function openRemoteSettings(page: Page): Promise<Locator> {
-  await openSettings(page, 'zh')
+  await openSettings(page, 'ru')
   await page.getByRole('dialog', { name: '设置', exact: true })
     .getByRole('button', { name: '远程连接', exact: true }).click()
   const section = page.getByRole('region', { name: '远程连接', exact: true })
@@ -209,7 +209,7 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('shows the Remote-owned anonymous page, rejects an invalid Token in place, and signs in with the independent Token URL', async () => {
     const phone = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light', hasTouch: true,
+      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light', hasTouch: true,
     })
     try {
       const page = await phone.newPage()
@@ -370,7 +370,7 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it.each([
-    { language: 'zh', locale: ZH_BROWSER_LOCALE, limited: '请求过于频繁，稍后自动重试…', creating: '正在申请配对…', again: '重新申请' },
+    { language: 'ru', locale: RU_BROWSER_LOCALE, limited: 'Слишком много запросов. Скоро повторим…', creating: 'Запрос одобрения…', again: 'Запросить снова' },
     { language: 'en', locale: 'en-US', limited: 'Too many requests. Retrying shortly…', creating: 'Requesting approval…', again: 'Request again' },
   ])('keeps the pairing action readable during rate-limit recovery in $language', async ({ language, locale, limited, creating, again }) => {
     const fixture = await launchRemoteConnectionFixture(true)
@@ -483,7 +483,7 @@ describe('web e2e: one-use QR browser login', () => {
       [MOBILE, 'dark', 'mobile-dark'],
     ] as const) {
       const context = await localBrowser.newContext({
-        locale: ZH_BROWSER_LOCALE, viewport, colorScheme, permissions: ['clipboard-read', 'clipboard-write'],
+        locale: RU_BROWSER_LOCALE, viewport, colorScheme, permissions: ['clipboard-read', 'clipboard-write'],
       })
       try {
         const page = await context.newPage()
@@ -492,7 +492,7 @@ describe('web e2e: one-use QR browser login', () => {
         const onboarding = credentialOnboardingStarted(page)
         await page.goto(scaffold.authenticatedUrl)
         await onboarding
-        await openSettings(page, 'zh')
+        await openSettings(page, 'ru')
         await page.getByRole('dialog', { name: '设置', exact: true })
           .getByRole('button', { name: '远程连接', exact: true }).click()
         const section = page.getByRole('region', { name: '远程连接', exact: true })
@@ -541,7 +541,7 @@ describe('web e2e: one-use QR browser login', () => {
           await page.screenshot({ path: join(screenshots, `${name}-${suffix}.png`), mask: loopback ? [address.locator('code')] : [] })
         }
         if (loopback && suffix === 'desktop') {
-          const guest = await localBrowser.newPage({ locale: ZH_BROWSER_LOCALE })
+          const guest = await localBrowser.newPage({ locale: RU_BROWSER_LOCALE })
           try {
             await guest.goto(copiedAddress)
             await guest.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
@@ -555,7 +555,7 @@ describe('web e2e: one-use QR browser login', () => {
           const reloadedOnboarding = credentialOnboardingStarted(page)
           await page.reload()
           await reloadedOnboarding
-          await openSettings(page, 'zh')
+          await openSettings(page, 'ru')
           await page.getByRole('dialog', { name: '设置', exact: true })
             .getByRole('button', { name: '远程连接', exact: true }).click()
           const failure = address.getByRole('alert')
@@ -589,13 +589,13 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('matches Models heading typography across Remote connection and Agent presets', async () => {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
     try {
       const page = await context.newPage()
       const console = watchConsole(page)
       await page.goto(secure.authenticatedUrl)
       await startupSession(page)
-      await openSettings(page, 'zh')
+      await openSettings(page, 'ru')
       const dialog = page.getByRole('dialog', { name: '设置', exact: true })
       for (const [viewport, colorScheme, suffix] of [
         [{ width: 1200, height: 1000 }, 'light', 'desktop-light'],
@@ -637,10 +637,10 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('copies the plain address after a failed read and restores the credential link on reload', async () => {
     const desktop = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 },
+      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 },
       permissions: ['clipboard-read', 'clipboard-write'], colorScheme: 'light',
     })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const page = await desktop.newPage()
       const console = watchConsole(page)
@@ -777,7 +777,7 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('enables copying after the current settings visit receives its login link', async () => {
     const context = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, permissions: ['clipboard-read', 'clipboard-write'],
+      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, permissions: ['clipboard-read', 'clipboard-write'],
     })
     onTestFinished(() => context.close())
     const page = await context.newPage()
@@ -791,7 +791,7 @@ describe('web e2e: one-use QR browser login', () => {
     try {
       await page.goto(secure.authenticatedUrl)
       await startupSession(page)
-      await openSettings(page, 'zh')
+      await openSettings(page, 'ru')
       await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '远程连接', exact: true }).click()
       await started.promise
       const address = page.getByRole('region', { name: '访问地址', exact: true })
@@ -828,7 +828,7 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('withdraws the cached login link when an open settings page receives HTTP 401', async () => {
     const context = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, permissions: ['clipboard-read', 'clipboard-write'],
+      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, permissions: ['clipboard-read', 'clipboard-write'],
     })
     onTestFinished(() => context.close())
     const page = await context.newPage()
@@ -874,7 +874,7 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('keeps the address and copy label after both clipboard methods reject the write', async () => {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
     try {
       const page = await context.newPage()
       const console = watchConsole(page)
@@ -916,7 +916,7 @@ describe('web e2e: one-use QR browser login', () => {
     const fixture = tls ? secure : await launchRemoteConnectionFixture(false)
     if (!tls) onTestFinished(() => fixture.close())
     const desktop = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 800 },
+      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 800 },
       permissions: ['clipboard-read', 'clipboard-write'], colorScheme: 'light',
     })
     try {
@@ -970,9 +970,9 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('signs in a separate phone browser once, preserves its login, and reports use without desktop approval', async () => {
-    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light' })
-    const stranger = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light' })
+    const stranger = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const desktopPage = await desktop.newPage()
       await desktopPage.goto(secure.authenticatedUrl)
@@ -1075,7 +1075,7 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('keeps ordinary login choices after rejected QR exchanges and signs in through the Token form', async () => {
     const invalidMessage = '此二维码无效、已过期或已使用，请在已登录的设备上生成新的二维码，或使用其他登录方式'
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
     try {
       const page = await phone.newPage()
       const invalid = new URL(secure.url)
@@ -1119,8 +1119,8 @@ describe('web e2e: one-use QR browser login', () => {
 
     const expired = await launchRemoteConnectionFixture(false, 5000)
     onTestFinished(() => expired.close())
-    const desktop = await browser.newContext({ locale: ZH_BROWSER_LOCALE })
-    const applicant = await browser.newContext({ locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ locale: RU_BROWSER_LOCALE })
+    const applicant = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const owner = await desktop.newPage()
       await owner.goto(expired.authenticatedUrl)
@@ -1151,8 +1151,8 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('redeems a QR invitation at the root when the phone already has a Token login', async () => {
-    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const owner = await desktop.newPage()
       await owner.goto(secure.authenticatedUrl)
@@ -1178,7 +1178,7 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('keeps both cards in place while regenerating a QR with a local spinner', async () => {
     for (const viewport of [{ width: 1200, height: 1000 }, MOBILE]) {
-      const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport })
+      const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport })
       try {
         const page = await desktop.newPage()
         await page.goto(secure.authenticatedUrl)
@@ -1236,7 +1236,7 @@ describe('web e2e: one-use QR browser login', () => {
     const fixture = await launchRemoteConnectionFixture(false, 5000)
     onTestFinished(() => fixture.close())
     const desktop = await browser.newContext({
-      locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 }, colorScheme: 'light',
+      locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 }, colorScheme: 'light',
     })
     try {
       const page = await desktop.newPage()
@@ -1290,8 +1290,8 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('cancels an unused code without logging out an existing browser', async () => {
-    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
     try {
       const page = await desktop.newPage()
       await page.goto(secure.authenticatedUrl)
@@ -1331,7 +1331,7 @@ describe('web e2e: one-use QR browser login', () => {
     })
     onTestFinished(() => scaffold.close())
     const desktop = await browser.newContext({
-      locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 1200 }, colorScheme: 'light',
+      locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 1200 }, colorScheme: 'light',
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
     })
     try {
@@ -1495,9 +1495,9 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('signs in over HTTP and preserves the phone login after the desktop closes without allowing code reuse', async () => {
     const fixture = await launchRemoteConnectionFixture(false)
-    const desktop = await browser.newContext({ locale: ZH_BROWSER_LOCALE })
-    const phone = await browser.newContext({ locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
-    const stranger = await browser.newContext({ locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ locale: RU_BROWSER_LOCALE })
+    const phone = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: MOBILE })
+    const stranger = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const desktopPage = await desktop.newPage()
       await desktopPage.goto(fixture.authenticatedUrl)

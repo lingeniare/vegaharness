@@ -164,7 +164,7 @@ describe('FilesBody', () => {
     await act(() => h.script.watches.ready(`${ROOT}/src`))
     await act(() => h.script.settle({ ok: true, value: SRC_LEVEL }))
     // The reader searches first; the results own the drawing until the field is cleared.
-    const toggle = h.view.getByRole('button', { name: zh['search.placeholder'] })
+    const toggle = h.view.getByRole('button', { name: ru['search.placeholder'] })
     await act(async () => { fireEvent.click(toggle) })
     const input = h.view.container.querySelector<HTMLInputElement>('[data-files-search]')!
     h.searches.answerWith(answer(['src/a.ts']))
@@ -226,7 +226,7 @@ describe('FilesBody', () => {
     await act(() => h.script.watches.ready(`${ROOT}/src`))
     await act(() => h.script.settle({ ok: true, value: SRC_LEVEL }))
     // A search takes the drawing over until the link ends it, which also rebinds the body.
-    await act(async () => { fireEvent.click(h.view.getByRole('button', { name: zh['search.placeholder'] })) })
+    await act(async () => { fireEvent.click(h.view.getByRole('button', { name: ru['search.placeholder'] })) })
     const input = h.view.container.querySelector<HTMLInputElement>('[data-files-search]')!
     h.searches.answerWith(answer(['src/a.ts']))
     await act(async () => {

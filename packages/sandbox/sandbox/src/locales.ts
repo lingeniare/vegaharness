@@ -31,9 +31,9 @@ export const ru = {
  */
 export function escalationDisplayReason(
   mode: string, justification: string, host?: EscalationHost,
-): Record<'en' | 'zh' | 'ja' | 'es' | 'fr' | 'de' | 'ru' | 'pt', string> {
+): Record<'en' | 'ru', string> {
   const text = (locale: typeof en): string => host === undefined
     ? locale.escalation(mode, justification)
     : locale.escalationIn(mode, host.name, host.directory, justification)
-  return { en: text(en), zh: text(zh), ja: text(ja), es: text(es), fr: text(fr), de: text(de), ru: text(ru), pt: text(pt) }
+  return { en: text(en), ru: text(ru) }
 }

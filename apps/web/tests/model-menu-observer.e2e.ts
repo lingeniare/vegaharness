@@ -4,7 +4,7 @@ import type { Browser, Locator, Page } from 'playwright'
 import { chromium, webkit } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { ZH_BROWSER_LOCALE, connectFreshWorkspaceZh, saveFailureShot } from './support.ts'
+import { RU_BROWSER_LOCALE, connectFreshWorkspaceRu, saveFailureShot } from './support.ts'
 
 declare global {
   interface Window {
@@ -116,7 +116,7 @@ describe.skipIf(webSnapshotMode() === 'record').each([
       }])),
     })
     browser = await engine.launch()
-    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     await page.addInitScript(() => {
       window.__modelMenuRectReads = 0
       // oxlint-disable-next-line typescript/unbound-method -- The wrapper supplies the original Element receiver below.
@@ -132,7 +132,7 @@ describe.skipIf(webSnapshotMode() === 'record').each([
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-    await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+    await connectFreshWorkspaceRu(page, scaffold.workspaceCwd)
   })
 
   afterAll(async () => {

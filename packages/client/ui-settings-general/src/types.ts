@@ -2,6 +2,7 @@
 
 /** Classified failure copy selected by the Web locale without exposing raw updater diagnostics. */
 export type DesktopUpdateFailureKind =
+  | 'configuration'
   | 'check'
   | 'check-network'
   | 'download'
@@ -11,7 +12,6 @@ export type DesktopUpdateFailureKind =
   | 'download-busy'
   | 'install'
   | 'install-network'
-  | 'configuration'
   | 'stop-failed'
   | 'tasks-changed'
   | 'tasks-unavailable'
@@ -23,11 +23,12 @@ export interface DesktopUpdatePresentation {
   readonly version?: string
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
-  readonly configurationError?: 'read' | 'format' | 'channel' | 'cleanup'
+  readonly configurationError?: DesktopChannelState['error']
 }
 
 /** Optional carrier API; it cannot select artifacts or authorize installation. */
 export interface DesktopUpdateBridge {
+  readonly channels?: DesktopChannelBridge
   status(): Promise<DesktopUpdatePresentation>
   open(): Promise<void>
   subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void

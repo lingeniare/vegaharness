@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { expect, it } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { connectFreshWorkspaceZh, ZH_BROWSER_LOCALE } from './support.ts'
+import { connectFreshWorkspaceRu, RU_BROWSER_LOCALE } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { stepToolNames } from '@deepseek-ai/dsh-tool-testkit'
@@ -55,9 +55,9 @@ it.skipIf(process.platform !== 'darwin').each([
     await scaffold.ctx.settings.update('ui-settings', { enabled: codingTools })
     const settingsPath = join(harnessHome, 'profiles/scaffold/cordis.patch.yml')
     browser = await chromium.launch()
-    const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
+    const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+    await connectFreshWorkspaceRu(page, scaffold.workspaceCwd)
     await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
     const plugins = page.locator('[data-plugin-panel]')
     const card = plugins.locator('[data-plugin-group="basic"] [data-plugin-item="ui-cua"]')

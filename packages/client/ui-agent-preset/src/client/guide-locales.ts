@@ -23,6 +23,21 @@ export const guideEn = {
     '> Read the Markdown notes in this project. Summarize the agreed decisions and open questions, with links to the source files.',
     'Expected output: a summary with references that you can check against the original notes.',
   ].join('\n\n'),
+  guideChatIntro: 'Choose Chat mode when starting a new task that is a conversation: ask a question, talk through an idea, or have it look something up on the web.',
+  guideChatExplanation: [
+    '### What is included',
+    'A one-sentence system prompt, web search, and link reading. With each message the model is told the date, weekday, and language. Older history is compacted automatically under context pressure; use /compact while the agent is idle to compact it manually. The built-in preset does not load Skills, planning, file tools, or a terminal.',
+    '### When to choose it',
+    'Use it for conversation and for answers that need current information from the web. It cannot read or change files in the workspace or run commands; choose Standard mode for that work.',
+  ].join('\n\n'),
+  guideChatUsage: [
+    '### Ask about something current',
+    '> What changed in the latest stable Node.js release? List the main changes and link to the sources.',
+    'Expected output: a short answer with links to the pages it used.',
+    '### Talk through an idea',
+    '> I am preparing a ten-minute talk on prompt caching for an engineering team. Suggest an outline and one example worth showing.',
+    'Expected output: an outline in the conversation. No files are created.',
+  ].join('\n\n'),
   guidePtcIntro: 'Choose PTC mode when starting a new task. Specify the input files, processing rules, and output format. The agent writes the code.',
   guidePtcExplanation: [
     '### How tools are called',
@@ -102,6 +117,21 @@ export const guideRu = {
     '> Прочитай заметки в формате Markdown в этом проекте. Обобщи согласованные решения и открытые вопросы, добавив ссылки на исходные файлы.',
     'Ожидаемый результат: сводка со ссылками на источники, по которым можно свериться с оригинальными заметками.',
   ].join('\n\n\n\n'),
+  guideChatIntro: 'Выберите режим чата, если новая задача представляет собой разговор: задайте вопрос, обсудите идею или попросите найти что-нибудь в интернете.',
+  guideChatExplanation: [
+    '### Что включено',
+    'Системный промпт из одного предложения, веб-поиск и чтение ссылок. С каждым сообщением модели сообщаются дата, день недели и язык. Более старая история автоматически сжимается при нехватке контекста; используйте /compact, пока агент простаивает, чтобы сжать ее вручную. Встроенный пресет не загружает Skills, планирование, файловые инструменты и терминал.',
+    '### Когда его выбирать',
+    'Используйте его для разговора и для ответов, которым нужна актуальная информация из интернета. Он не может читать или изменять файлы рабочей области и выполнять команды; для такой работы выберите стандартный режим.',
+  ].join('\n\n\n\n'),
+  guideChatUsage: [
+    '### 询问最近的事',
+    '> Node.js 最新的稳定版有哪些主要变化？列出要点并附上来源链接。',
+    '预期产出：一段简短的回答，附带所用网页的链接。',
+    '### 讨论一个想法',
+    '> 我要给工程团队做十分钟的分享，主题是提示词缓存。帮我列一个提纲，并建议一个值得展示的例子。',
+    '预期产出：对话中的一份提纲，不会创建文件。',
+  ].join('\n\n'),
   guidePtcIntro: 'Выберите Режим PTC, когда начинаете новую задачу. Укажите входные файлы, правила обработки и формат результата. Код напишет агент.',
   guidePtcExplanation: [
     '### Как вызываются инструменты',

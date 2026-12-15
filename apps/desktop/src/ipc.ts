@@ -1,6 +1,8 @@
 import type { DesktopFileActions } from '@deepseek-ai/dsh-client-ui-file-actions/types'
 /** Typed preload operations exposed only by the Electron shell. */
 
+export type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopChannelBridge, DesktopChannelState } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
@@ -39,7 +41,6 @@ export const DESKTOP_IPC = {
   updatesChannelChanged: 'dsh-desktop:updates-channel-changed',
   updatesStatus: 'dsh-desktop:updates-status',
   updatesOpen: 'dsh-desktop:updates-open',
-  notificationShow: 'dsh-desktop:notification-show',
   updatesPresentation: 'dsh-desktop:updates-presentation',
   nativeThemeSet: 'dsh-desktop:native-theme-set',
   windowFullscreen: 'dsh-desktop:window-fullscreen',
@@ -90,25 +91,7 @@ export interface DesktopUpdatePresentation {
   readonly version?: string
   readonly percent?: number
   readonly failure?: DesktopUpdateFailureKind
-  readonly configurationError?: 'read' | 'format' | 'channel' | 'cleanup'
-}
-
-/** One renderer-requested native notification. */
-export interface DesktopNotificationRequest {
-  /** Short event title. */
-  readonly title: string
-  /** Session or job detail. */
-  readonly body: string
-  /** Client-side deduplication identity, retained for protocol symmetry with Web notifications. */
-  readonly tag: string
-}
-
-/** Whether one IPC value carries a well-formed native-notification request. */
-export function isDesktopNotificationRequest(value: unknown): value is DesktopNotificationRequest {
-  if (typeof value !== 'object' || value === null) return false
-  return typeof Reflect.get(value, 'title') === 'string'
-    && typeof Reflect.get(value, 'body') === 'string'
-    && typeof Reflect.get(value, 'tag') === 'string'
+  readonly configurationError?: DesktopChannelState['error']
 }
 
 /** Product documents cannot supply update versions, package URLs, or installation authorization. */
@@ -129,11 +112,8 @@ export interface DshDesktopProductApi {
    * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
    */
   readonly textures: SharedTextureClientExport
-  /** Native product notifications; click focuses the owning application window. */
-  readonly notifications: {
-    show(request: DesktopNotificationRequest): Promise<void>
-  }
   readonly updates: {
+    readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void

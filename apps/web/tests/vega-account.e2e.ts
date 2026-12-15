@@ -120,12 +120,12 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
     expect(calls).toContain('/api/auth/device/code')
     expect(tokenPolls).toBe(2)
     expect(calls).toContain('/api/v1/keys/vegaharness')
-    await expect(scaffold.ctx.sessionController.modelCatalog()).resolves.toMatchObject({
+    await expect(scaffold.ctx.modelController.catalog()).resolves.toMatchObject({
       failures: expect.arrayContaining([{ id: provider, name: 'API VEGA', accountManaged: true,
         message: 'vega model listing failed with HTTP 503' }]),
     })
     listingAvailable = true
-    const catalog = await scaffold.ctx.sessionController.modelCatalog()
+    const catalog = await scaffold.ctx.modelController.catalog()
     expect(catalog.failures.find(failure => failure.id === provider)).toBeUndefined()
     expect(catalog.groups.find(group => group.id === provider)?.models).toMatchObject([{ id: model, name: 'VEGA Flash' }])
     expect(listingCredentials.length).toBeGreaterThanOrEqual(2)

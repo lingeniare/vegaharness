@@ -42,7 +42,7 @@ export interface Config {
   /** Requested device-authorization scope. */
   scope?: string
   /** Native desktop identity for VEGA request headers; null identifies the client as web. */
-  desktopPlatform?: 'darwin' | 'win32' | null
+  desktopPlatform?: 'darwin' | 'win32' | 'linux' | null
   /** External billing pages; VEGA exposes no embeddable authorized page. */
   usageUrl?: string
   /** External top-up page; defaults to the billing section of the dashboard. */
@@ -72,7 +72,7 @@ export const Config = Schema.object({
   accountRequestHeaders: Schema.dict(Schema.string().role('secret')).default({}),
   clientId: Schema.string().min(1).default('vegaharness'),
   scope: Schema.string().default('api'),
-  desktopPlatform: Schema.union([Schema.const('darwin'), Schema.const('win32'), Schema.const(null)]).default(null),
+  desktopPlatform: Schema.union([Schema.const('darwin'), Schema.const('win32'), Schema.const('linux'), Schema.const(null)]).default(null),
   usageUrl: Schema.string().default(''),
   topUpUrl: Schema.string().default(''),
   allowLoopbackHttp: Schema.boolean().default(false),
@@ -105,7 +105,7 @@ export class VegaAccount extends DeepSeekAccount {
   private readonly clientId: string
   private readonly scope: string
   private readonly links: AccountView['links']
-  private readonly desktopPlatform: 'darwin' | 'win32' | null
+  private readonly desktopPlatform: 'darwin' | 'win32' | 'linux' | null
   private readonly deployHeaders: Record<string, string>
   private readonly httpTimeout: number
   private readonly balTimeout: number

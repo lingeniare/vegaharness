@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Translator, { type Config } from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { accountStub } from '../../../account/deepseek-account/tests/account-stub.ts'
+import { accountStub } from '../../../credentials/deepseek-account/tests/account-stub.ts'
 
 /** Provider-visible request, without credential values. */
 export interface NativeRequest {

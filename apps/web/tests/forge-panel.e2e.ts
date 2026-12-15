@@ -19,8 +19,8 @@ import {
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import {
-  connectFreshWorkspaceZh, dismissSessionPanel, hideSessionPanel, saveFailureShot, sessionPanelToggle, showSessionPanel,
-  writeComposerDraft, ZH_BROWSER_LOCALE,
+  connectFreshWorkspaceRu, dismissSessionPanel, hideSessionPanel, saveFailureShot, sessionPanelToggle, showSessionPanel,
+  writeComposerDraft, RU_BROWSER_LOCALE,
 } from './support.ts'
 
 declare global {
@@ -760,7 +760,7 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
 
   const browser = await chromium.launch()
   resources.browser = browser
-  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE, timezoneId: 'Asia/Shanghai',
+  const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE, timezoneId: 'Asia/Shanghai',
     hasTouch: options.hasTouch ?? false })
   if (desktop !== undefined) {
     // Only Electron's keyboard transport is substituted; the product registry and menus remain real.
@@ -788,7 +788,7 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
   const tripwire = watchConsole(page)
   onTestFailed(async () => { await saveFailureShot(page, failureShot) })
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+  await connectFreshWorkspaceRu(page, scaffold.workspaceCwd)
   if (scenario === 'ptc-reference') {
     const [agent] = scaffold.ctx.agents.list()
     if (agent === undefined) throw new Error('The connected workspace has no blank Session')
@@ -2698,7 +2698,7 @@ it.skipIf(MODE === 'record')('aligns localized status rows by their glyphs in th
   await panel.locator('[data-forge-local]').getByRole('button', { name: /^本地变更 · 60 个文件/ }).waitFor({ timeout: 20_000 })
   const change = panel.locator(`[data-forge-change="${PULL}"]`)
   for (const [locale, labels] of [
-    ['zh', ['检查', '评审', '合并', '变更']],
+    ['ru', ['Проверки', 'Ревью', 'Объединить', 'Изменения']],
     ['en', ['Checks', 'Review', 'Merge', 'Changes']],
     ['de', ['Prüfungen', 'Review', 'Zusammenführen', 'Änderungen']],
   ] as const) {
@@ -2756,7 +2756,7 @@ it.skipIf(MODE === 'record')('keeps long branch details accessible by touch and 
   const chip = option.locator('[data-forge-current-branch]')
   await chip.waitFor()
   await page.getByRole('button', { name: '收起侧边栏', exact: true }).click()
-  for (const [locale, label] of [['zh', `当前分支：${branch}`], ['en', `Current branch: ${branch}`], ['de', `Aktueller Branch: ${branch}`]] as const) {
+  for (const [locale, label] of [['ru', `Текущая ветка: ${branch}`], ['en', `Current branch: ${branch}`], ['de', `Aktueller Branch: ${branch}`]] as const) {
     await scaffold.ctx.settings.update('locale', { preference: locale })
     await option.getByRole('button', { name: label, exact: true }).waitFor()
     for (const width of [390, 600, 601, 700, 1280]) {
@@ -2799,7 +2799,7 @@ it.skipIf(MODE === 'record')('keeps long branch details accessible by touch and 
   await tooltip.waitFor({ state: 'hidden' })
   expect(await option.getByRole('checkbox').isChecked()).toBe(false)
   expect(await page.getByRole('menu').count()).toBe(0)
-  await scaffold.ctx.settings.update('locale', { preference: 'zh' })
+  await scaffold.ctx.settings.update('locale', { preference: 'ru' })
   await option.getByRole('checkbox', { name: '新建工作树', exact: true }).waitFor()
   const { settled } = await sendPrompt(page, scaffold)
   await settled

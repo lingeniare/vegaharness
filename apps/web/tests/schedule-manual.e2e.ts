@@ -52,8 +52,8 @@ it.each([
 it.each([
   { locale: 'en', panel: 'Automation tasks', heading: 'Recommended', title: 'Daily brief',
     prompt: 'Create an automation task named "Daily brief": every weekday at 9:00, review the last 24 hours of changes in the current workspace and list what needs my follow-up and what to do first today; when the workspace is a code repository, also cover new commits, pull requests awaiting my review, and failing CI.' },
-  { locale: 'zh', panel: '自动化任务', heading: '推荐', title: '每日简报',
-    prompt: '创建一个名为「每日简报」的自动化任务：每个工作日 9:00 查看当前工作区过去 24 小时的变化，列出需要我跟进的事和今天先做的事；工作区是代码仓库时，也看新提交、待我评审的 PR 和失败的 CI。' },
+  { locale: 'ru', panel: 'Напоминания', heading: 'Рекомендуемые', title: 'Ежедневная сводка',
+    prompt: 'Создай задачу автоматизации под названием «Ежедневная сводка»: по будням в 9:00 просматривай изменения в текущей рабочей области за последние 24 часа и перечисляй, что требует моего внимания и с чего начать сегодня; если рабочая область — репозиторий кода, учитывай также новые коммиты, пул-реквесты, ожидающие моего ревью, и сбои CI.' },
 ])('prefills a recommended task request from the empty task page in $locale', async (copy) => {
   const scaffold = await launchWebScaffold({ firstUse: true })
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
@@ -160,7 +160,7 @@ it('opens stored timing fields immediately without selecting another repeat opti
     }
     browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'ru-RU', timezoneId: 'Asia/Shanghai' })
-    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'zh') })
+    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'ru') })
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.getByRole('button', { name: 'Задача автоматизации', exact: true }).click()
@@ -197,7 +197,7 @@ it.each(['2026-03-07T16:00:00.000Z', '2026-03-08T16:00:00.000Z'])(
       browser = await chromium.launch()
       const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'ru-RU', timezoneId: 'America/New_York' })
       await page.addInitScript((now) => {
-        localStorage.setItem('dsh.locale', 'zh')
+        localStorage.setItem('dsh.locale', 'ru')
         Date.now = () => Date.parse(now)
       }, now)
       const tripwire = watchConsole(page)
@@ -245,7 +245,7 @@ it('creates from a paused empty state, selects the task, and saves an inline edi
   try {
     browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'ru-RU', timezoneId: 'Asia/Shanghai' })
-    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'zh') })
+    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'ru') })
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.getByRole('button', { name: 'Задача автоматизации', exact: true }).click()
@@ -390,7 +390,7 @@ it('creates and edits Custom Cron through the built UI while retaining its expli
   try {
     browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'ru-RU', timezoneId: 'Asia/Shanghai' })
-    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'zh') })
+    await page.addInitScript(() => { localStorage.setItem('dsh.locale', 'ru') })
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.getByRole('button', { name: 'Задача автоматизации', exact: true }).click()

@@ -4,10 +4,8 @@ import type { URL } from 'node:url'
 import type { AppUpdater, UpdateCheckResult } from 'electron-updater'
 import { GenericProvider } from 'electron-updater/out/providers/GenericProvider.js'
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider.js'
-/** VEGA ships one stable feed; the former user-selectable channel type is fixed here. */
-type DesktopUpdateChannel = 'stable'
-/** Settings-document generation sent to the update feed; stable-only builds do not mutate it. */
-type DesktopUpdateConfigVersion = string
+import type { DesktopUpdateChannel } from '../../update-channel.ts'
+import type { DesktopUpdateConfigVersion } from '../../update-settings.ts'
 
 /** Nightly unlock eligibility: `default` before unlock, `explicit` afterward, regardless of selected channel. */
 export type DesktopChannelSource = 'default' | 'explicit'

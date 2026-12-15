@@ -211,6 +211,7 @@ it.each(['stable', 'develop', 'nightly'] as const)('isolates %s binaries while p
   for (const [platform, arch, target] of [['darwin', 'arm64', 'mac-arm64'], ['win32', 'x64', 'win-x64']] as const) {
     const config = resolveDesktopAutoUpdateConfig({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
       DSH_DESKTOP_UPDATE_CHANNEL: channel }, platform, arch)
+    if (config.provider !== 'generic') throw new Error('expected generic provider')
     expect(config.keyPrefix).toBe(`dsh-desk/feeds/${target}`)
     expect(config.binaryKeyPrefix).toBe(`dsh-desk/bin/${target}${channel === 'nightly' ? '' : `/${channel}`}`)
     expect(desktopUpdateMetadataFilename('1.2.3-rc.5', platform, channel))

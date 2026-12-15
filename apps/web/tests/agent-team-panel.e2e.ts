@@ -17,7 +17,7 @@ import {
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import {
-  assertWarningDialogLayout, connectFreshWorkspace, connectFreshWorkspaceZh, dismissSessionPanel,
+  assertWarningDialogLayout, connectFreshWorkspace, connectFreshWorkspaceRu, dismissSessionPanel,
   newEnglishPage, saveFailureShot, sessionPanelToggle, showSessionPanel,
   waitReporting, writeComposerDraft,
 } from './support.ts'
@@ -38,7 +38,7 @@ const RECEIPT_LOCALES = [
     failure: 'Failed: Use /team on or /team off.',
   },
   {
-    language: 'Chinese', code: 'zh', browserLocale: 'zh-CN', connect: connectFreshWorkspaceZh,
+    language: 'Chinese', code: 'ru', browserLocale: 'zh-CN', connect: connectFreshWorkspaceRu,
     modelButton: /^选择模型/u, toggle: '开启智能体团队协作', title: '智能体团队协作',
     enabled: '已开启', disabled: '已停用',
     suggestions: '触发候选建议', commandLabel: '智能体团队协作',
@@ -947,7 +947,7 @@ it.each(RECEIPT_LOCALES)('toggles teamwork in $language without command records 
       await expect.poll(captureLayout).toEqual(recordedLayout)
     }
     for (const enabled of [true, false]) {
-      await openTeamSettings(page, locale.code === 'zh')
+      await openTeamSettings(page, locale.code === 'ru')
       const toggle = page.getByRole('switch', { name: locale.toggle, exact: true })
       await toggle.click()
       await expect.poll(() => toggle.getAttribute('aria-checked')).toBe(String(enabled))
@@ -1050,7 +1050,7 @@ it('uses the Chinese collaboration name in the switch and disable confirmation',
     const page = await browser.newPage({ locale: 'zh-CN', timezoneId: 'Asia/Shanghai' })
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+    await connectFreshWorkspaceRu(page, scaffold.workspaceCwd)
     const agent = scaffold.ctx.agents.list()[0]
     if (agent === undefined) throw new Error('Chinese Team fixture has no Agent')
     const trigger = page.getByRole('button', { name: /^选择模型/u })

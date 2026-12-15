@@ -7,7 +7,9 @@ import AgentRegistry, { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Session, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
@@ -33,6 +35,7 @@ class TestSessionQueryEngine extends SessionQueryEngine {
 async function harness(config: Config = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 40, maxTitleBytes: 80 })
@@ -107,7 +110,7 @@ describe('workspace briefing memory projection', () => {
   it('folds final-response questions, deliverables, current feedback, and the injection marker', async () => {
     const { ctx } = await harness()
     contexts.push(ctx)
-    const session = ctx.sessions.create(brandString<SessionId>('memory-source'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('memory-source') })
     appendCompletedTurn(session, 'finish the report', 'Draft answer. Should I publish it?')
     session.append('deliverables/presented', {
       turn: 1,
@@ -156,12 +159,8 @@ describe('automatic workspace briefing admission', () => {
     const { ctx } = await harness()
     contexts.push(ctx)
     const createdAt = Date.UTC(2026, 0, 2)
-    const target = ctx.sessions.create(brandString<SessionId>('briefing-target'), {
-      meta: { cwd: '/workspace', createdAt: createdAt + 1 },
-    })
-    const source = ctx.sessions.create(brandString<SessionId>('briefing-source'), {
-      meta: { cwd: '/workspace', createdAt },
-    })
+    const target = await createLiveSession(ctx, { id: brandString<SessionId>('briefing-target'), meta: { cwd: '/workspace', createdAt: createdAt + 1 } })
+    const source = await createLiveSession(ctx, { id: brandString<SessionId>('briefing-source'), meta: { cwd: '/workspace', createdAt } })
     source.append('session/title', { title: 'Research cleanup', messageSeqs: [], source: { kind: 'fallback' } })
     appendCompletedTurn(source, 'Summarize the report', 'Implemented the report. Should I review the formatting?')
     source.append('deliverables/presented', {
@@ -221,8 +220,8 @@ coverage: 1 included
   it('keeps explicit session references immediately after their citing message', async () => {
     const { ctx } = await harness()
     contexts.push(ctx)
-    const target = ctx.sessions.create(brandString<SessionId>('ordering-target'), { meta: { cwd: '/workspace' } })
-    const source = ctx.sessions.create(brandString<SessionId>('ordering-source'), { meta: { cwd: '/workspace' } })
+    const target = await createLiveSession(ctx, { id: brandString<SessionId>('ordering-target'), meta: { cwd: '/workspace' } })
+    const source = await createLiveSession(ctx, { id: brandString<SessionId>('ordering-source'), meta: { cwd: '/workspace' } })
     appendCompletedTurn(source, 'task', 'done. Continue?')
     provideWorkspace(ctx, '/workspace', [target.header, source.header])
     const direct = createUserMessage({
@@ -245,8 +244,8 @@ coverage: 1 included
   it('does not repeat after the durable injection marker, outside turn one, or when disabled', async () => {
     const { ctx } = await harness()
     contexts.push(ctx)
-    const target = ctx.sessions.create(brandString<SessionId>('repeat-target'), { meta: { cwd: '/workspace' } })
-    const source = ctx.sessions.create(brandString<SessionId>('repeat-source'), { meta: { cwd: '/workspace' } })
+    const target = await createLiveSession(ctx, { id: brandString<SessionId>('repeat-target'), meta: { cwd: '/workspace' } })
+    const source = await createLiveSession(ctx, { id: brandString<SessionId>('repeat-source'), meta: { cwd: '/workspace' } })
     appendCompletedTurn(source, 'task', 'done. Continue?')
     provideWorkspace(ctx, '/workspace', [target.header, source.header])
 
@@ -260,7 +259,7 @@ coverage: 1 included
 
     const disabled = await harness({ briefingEnabled: false })
     contexts.push(disabled.ctx)
-    const disabledTarget = disabled.ctx.sessions.create(brandString<SessionId>('disabled-target'), { meta: { cwd: '/workspace' } })
+    const disabledTarget = await createLiveSession(disabled.ctx, { id: brandString<SessionId>('disabled-target'), meta: { cwd: '/workspace' } })
     provideWorkspace(disabled.ctx, '/workspace', [disabledTarget.header, source.header])
     expect(await preStep(disabled.ctx, disabledTarget)).toHaveLength(1)
   })
@@ -268,9 +267,9 @@ coverage: 1 included
   it('sorts candidates by recency and honors configured session and byte bounds', async () => {
     const capped = await harness({ briefingMaxSessions: 1 })
     contexts.push(capped.ctx)
-    const target = capped.ctx.sessions.create(brandString<SessionId>('capped-target'), { meta: { cwd: '/workspace', createdAt: 30 } })
-    const older = capped.ctx.sessions.create(brandString<SessionId>('capped-older'), { meta: { cwd: '/workspace', createdAt: 10 } })
-    const newer = capped.ctx.sessions.create(brandString<SessionId>('capped-newer'), { meta: { cwd: '/workspace', createdAt: 20 } })
+    const target = await createLiveSession(capped.ctx, { id: brandString<SessionId>('capped-target'), meta: { cwd: '/workspace', createdAt: 30 } })
+    const older = await createLiveSession(capped.ctx, { id: brandString<SessionId>('capped-older'), meta: { cwd: '/workspace', createdAt: 10 } })
+    const newer = await createLiveSession(capped.ctx, { id: brandString<SessionId>('capped-newer'), meta: { cwd: '/workspace', createdAt: 20 } })
     appendCompletedTurn(older, 'older task', 'older outcome')
     appendCompletedTurn(newer, 'newer task', 'newer outcome')
     provideWorkspace(capped.ctx, '/workspace', [target.header, older.header, newer.header])
@@ -280,8 +279,8 @@ coverage: 1 included
 
     const tiny = await harness({ briefingMaxBytes: 256 })
     contexts.push(tiny.ctx)
-    const tinyTarget = tiny.ctx.sessions.create(brandString<SessionId>('tiny-target'), { meta: { cwd: '/workspace' } })
-    const tinySource = tiny.ctx.sessions.create(brandString<SessionId>('tiny-source'), { meta: { cwd: '/workspace' } })
+    const tinyTarget = await createLiveSession(tiny.ctx, { id: brandString<SessionId>('tiny-target'), meta: { cwd: '/workspace' } })
+    const tinySource = await createLiveSession(tiny.ctx, { id: brandString<SessionId>('tiny-source'), meta: { cwd: '/workspace' } })
     appendCompletedTurn(tinySource, 'tiny task', 'tiny outcome')
     provideWorkspace(tiny.ctx, '/workspace', [tinyTarget.header, tinySource.header])
     expect(await preStep(tiny.ctx, tinyTarget)).toHaveLength(1)
@@ -290,7 +289,7 @@ coverage: 1 included
   it('uses cold checkpoints without opening logs and reports unavailable candidates', async () => {
     const { ctx } = await harness()
     contexts.push(ctx)
-    const target = ctx.sessions.create(brandString<SessionId>('cold-target'), { meta: { cwd: '/workspace' } })
+    const target = await createLiveSession(ctx, { id: brandString<SessionId>('cold-target'), meta: { cwd: '/workspace' } })
     const coldHeader = (id: string, createdAt: number): SessionHeader => ({
       version: SESSION_FORMAT_VERSION,
       id: brandString<SessionId>(id),
@@ -343,29 +342,27 @@ coverage: 1 included
   it('omits archived, seeded, derived, empty, and cross-workspace sessions without blocking admission', async () => {
     const { ctx } = await harness()
     contexts.push(ctx)
-    const target = ctx.sessions.create(brandString<SessionId>('degrade-target'), { meta: { cwd: '/workspace' } })
-    const archived = ctx.sessions.create(brandString<SessionId>('archived-source'), { meta: { cwd: '/workspace' } })
-    const subagent = ctx.sessions.create(brandString<SessionId>('subagent-source'), {
-      meta: { cwd: '/workspace', origin: 'subagent' },
-    })
-    const empty = ctx.sessions.create(brandString<SessionId>('empty-source'), { meta: { cwd: '/workspace' } })
+    const target = await createLiveSession(ctx, { id: brandString<SessionId>('degrade-target'), meta: { cwd: '/workspace' } })
+    const archived = await createLiveSession(ctx, { id: brandString<SessionId>('archived-source'), meta: { cwd: '/workspace' } })
+    const subagent = await createLiveSession(ctx, { id: brandString<SessionId>('subagent-source'), meta: { cwd: '/workspace', origin: 'subagent' } })
+    const empty = await createLiveSession(ctx, { id: brandString<SessionId>('empty-source'), meta: { cwd: '/workspace' } })
     appendCompletedTurn(archived, 'archived task', 'archived outcome')
     appendCompletedTurn(subagent, 'subagent task', 'subagent outcome')
     provideWorkspace(ctx, '/workspace', [target.header, archived.header, subagent.header, empty.header], [archived.id])
     expect(await preStep(ctx, target)).toHaveLength(1)
 
     expect(await preStep(ctx, target)).toHaveLength(1)
-    const seeded = ctx.sessions.fork(target, undefined, brandString<SessionId>('seeded-target'))
+    const seeded = await createLiveSession(ctx, { id: brandString<SessionId>('seeded-target'), inheritedEventCount: SessionLogOffset(0), meta: { cwd: '/workspace', isSeeded: true } })
     expect(await preStep(ctx, seeded)).toHaveLength(1)
 
-    const outside = ctx.sessions.create(brandString<SessionId>('outside-target'), { meta: { cwd: '/elsewhere' } })
+    const outside = await createLiveSession(ctx, { id: brandString<SessionId>('outside-target'), meta: { cwd: '/elsewhere' } })
     expect(await preStep(ctx, outside)).toHaveLength(1)
   })
 
   it('removes the workspaceMemory registration with the resolver fiber', async () => {
     const { ctx, resolverFiber } = await harness()
     contexts.push(ctx)
-    const session = ctx.sessions.create(brandString<SessionId>('hmr-source'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('hmr-source') })
     expect(ctx.sessionProjections.snapshot(session, ['workspaceMemory']).values.workspaceMemory).toBeDefined()
     await resolverFiber.dispose()
     expect(ctx.sessionProjections.snapshot(session, ['workspaceMemory']).values.workspaceMemory).toBeUndefined()

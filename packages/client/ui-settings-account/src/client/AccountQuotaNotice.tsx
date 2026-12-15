@@ -95,6 +95,7 @@ export function AccountQuotaNotice({ matched, openPlatformPage, useAccount, useP
   // Defer the Modal until the native page closes; do not mount hidden focus or
   // Escape handlers under the opaque view.
   if (opened || platformPage !== null) return null
+  if (openPlatformPage === undefined) return null
   return <BalanceTopUp t={t} dismiss={dismiss} keepOpen={keepOpen} openPlatformPage={openPlatformPage} setOpened={setOpened}
     releaseHold={releaseHold} releasePage={releasePage} />
 }

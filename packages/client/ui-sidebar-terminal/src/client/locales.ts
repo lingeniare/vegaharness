@@ -3,7 +3,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    sidebarTerminal: keyof typeof zh
+    sidebarTerminal: keyof typeof en
   }
 }
 
@@ -32,12 +32,7 @@ export const en = {
   'handBack.confirmTitle': 'Hand this terminal back to the agent?',
   'handBack.confirmBody': "A program may be running in this terminal. After you hand it back, the agent's input goes straight to that program.",
   'handBack.cancel': 'Cancel', 'handBack.close': 'Close',
-} satisfies Record<keyof typeof zh, string>
-
-
-
-
-
+}
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'shortcut.noSession': 'Сначала выберите сеанс',

@@ -127,6 +127,7 @@ describe('desktop upload plan', () => {
         try {
           const cos = createDesktopCos({ secretId: 'fixture-id', secretKey: 'fixture-secret' })
           loopback.redirect(cos)
+          if (plan.provider !== 'generic') throw new Error('expected generic plan')
           const directory = await uploadDesktopRelease(plan, cos, join(paths.appRoot, 'records'))
           expect(plan.artifacts).toHaveLength(1)
           const artifact = plan.artifacts[0]!
