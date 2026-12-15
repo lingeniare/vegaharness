@@ -71,7 +71,7 @@ describe('subagent timing projection', () => {
       event('turn/end', 5, 4_100),
       event('turn/start', 6, 10_000),
       event('turn/end', 7, 12_000),
-    ])).toEqual({ settledMs: 5_100, lastTurnCompleted: true, lastTurnEndedAt: 12_000 })
+    ])).toEqual({ settledMs: 5_100, lastTurnCompleted: true, lastTurnEndedAt: 12_000, outcome: { kind: 'success' } })
   })
 
   it('exposes an open turn start and never subtracts time for reversed boundaries', () => {
@@ -92,7 +92,7 @@ describe('subagent timing projection', () => {
       event('turn/start', 3, 300),
       event('turn/end', 4, 400, { kind: 'interrupted' }),
     ])
-    expect(closed).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnEndedAt: 400 })
+    expect(closed).toEqual({ settledMs: 200, lastTurnCompleted: false, lastTurnEndedAt: 400, outcome: { kind: 'cancelled' } })
     expect(subagentTimingProjectionDefinition.wire.viewSchema.parse(closed)).toEqual(closed)
 
     const reopened = fold([

@@ -128,7 +128,7 @@ export class ModelController extends TypertRemoteService {
   @Remote
   async initializeDefaultModel(): Promise<void> {
     const provider = this.ctx.llm.listConfigurableProviders()
-      .find(entry => entry.accountManaged === true)?.provider ?? 'api-vega'
+      .find(entry => entry.accountManaged === true)?.provider ?? 'deepseek-account'
     if (await hasProviderApiKey(this.ctx)) return
     const catalog = await buildModelCatalog(this.ctx)
     const models = catalog.groups.find(group => group.id === provider)?.models ?? []

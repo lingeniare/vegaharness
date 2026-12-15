@@ -229,7 +229,7 @@ export interface Config {
  * changes to the model through the runtime-context snapshot and switch notices.
  */
 export class ApprovalService extends TypertRemoteService {
-  static inject = ['sessionProjections', 'storageDomain']
+  static inject = ['sessionProjections']
 
   static Config: z<Config> = z.object({
     policy: z.union(['ask', 'never'] as const).default('ask'),
@@ -248,9 +248,14 @@ export class ApprovalService extends TypertRemoteService {
     if (this.ctx.fiber.uid === null) return
     await this.ctx.sessionProjections.register(approvalRequestProjectionDefinition)
     if (this.ctx.fiber.uid === null) return
-    const domain = await this.ctx.storageDomain.open(approvalGrantDomainSpec)
-    this.ctx.effect(() => () => domain.close(), 'approval.grantDomainClose')
-    this.grants = domain.table('grants')
+    const storageDomain = this.ctx.get('storageDomain')
+    if (storageDomain !== undefined) {
+      const domain = await storageDomain.open(approvalGrantDomainSpec)
+      this.ctx.effect(() => () => domain.close(), 'approval.grantDomainClose')
+      this.grants = domain.table('grants')
+    } else {
+      this.grants = memoryGrantsTable()
+    }
     if (this.ctx.fiber.uid === null) return
 
     const effective = (agent: Agent): ApprovalPolicy => this.effectivePolicy(agent.session)
@@ -520,6 +525,35 @@ export class ApprovalService extends TypertRemoteService {
         resolve(outcome)
       })
     })
+  }
+}
+
+/**
+ * In-memory grants table used when no storage domain is mounted (tests and
+ * minimal compositions). Grants then live only for the service lifetime.
+ * @returns a Map-backed grants table.
+ */
+function memoryGrantsTable(): KvTable<ApprovalGrantId, ApprovalGrant> {
+  const records = new Map<ApprovalGrantId, ApprovalGrant>()
+  return {
+    get: key => records.get(key),
+    entries: () => [...records.entries()][Symbol.iterator](),
+    keys: () => [...records.keys()][Symbol.iterator](),
+    get size() { return records.size },
+    put: async (key, value) => { records.set(key, value) },
+    delete: async key => records.delete(key),
+    deleteMany: async (keys) => {
+      let count = 0
+      for (const key of new Set(keys)) if (records.delete(key)) count += 1
+      return count
+    },
+    update: async (key, fn) => {
+      const current = records.get(key)
+      if (current === undefined) throw new Error('missing-key')
+      const next = fn(current)
+      records.set(key, next)
+      return next
+    },
   }
 }
 
