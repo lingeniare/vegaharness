@@ -1,7 +1,7 @@
 /** Automatic same-workspace briefing projection, admission, degradation, and byte bounds. */
 
 import { Buffer } from 'node:buffer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -127,7 +127,7 @@ describe('workspace briefing memory projection', () => {
         updatedAt: 1,
       },
     })
-    const memory = ctx.sessionProjections.snapshot(session, ['workspaceMemory']).values.workspaceMemory
+    const memory = ctx.sessionProjections.getProjections(session, ['workspaceMemory']).values.workspaceMemory
     expect(memory).toEqual({
       questions: ['Should I publish it?'],
       deliverables: [{ path: '/workspace/final  report.md', description: 'Final report' }],
@@ -149,7 +149,7 @@ describe('workspace briefing memory projection', () => {
       sessionId: session.id,
       messageId: brandString<MessageId>('message'),
     })
-    expect(ctx.sessionProjections.snapshot(session, ['workspaceMemory']).values.workspaceMemory?.feedback)
+    expect(ctx.sessionProjections.getProjections(session, ['workspaceMemory']).values.workspaceMemory?.feedback)
       .toEqual({ positive: 0, negative: 0 })
   })
 })
@@ -301,30 +301,52 @@ coverage: 1 included
     const outlineOnly = coldHeader('cold-outline-only', 9)
     const missing = coldHeader('cold-missing', 8)
     provideWorkspace(ctx, '/workspace', [target.header, good, outlineOnly, missing])
-    ctx.provide('sessionProjectionCache', {
-      checkpointRowsForHeader: (header: SessionHeader) => {
-        if (header.id === good.id) {
-          return {
-            title: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: 'Cold research' },
-            turnOutline: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: [{ turn: 1, seq: SessionSeq(1), prompt: 'cold task', response: 'cold outcome' }] },
-            workspaceMemory: {
-              ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: {
-                questions: ['cold question?'],
-                deliverables: [],
-                feedback: { positive: 0, negative: 0 },
-              } satisfies WorkspaceMemoryProjection,
-            },
-          }
+    const coldStates = (header: SessionHeader) => {
+      const row = (val: unknown) => ({ seq: SessionSeq(4), stateVersion: SESSION_FORMAT_VERSION, registered: true, error: false, val })
+      if (header.id === good.id) {
+        const memory: WorkspaceMemoryProjection = {
+          questions: ['cold question?'],
+          deliverables: [],
+          feedback: { positive: 0, negative: 0 },
         }
-        if (header.id === outlineOnly.id) {
-          return {
-            title: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: 'Outline only' },
-            turnOutline: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: [{ turn: 1, seq: SessionSeq(1), prompt: 'older task', response: 'older outcome' }] },
-          }
+        const workspaceMemoryState = {
+          owner: String(good.id),
+          briefingInjected: false,
+          draftQuestions: [],
+          draftResponse: false,
+          memory,
+          ratings: [],
         }
-        return undefined
-      },
-    } as never)
+        return {
+          asOfSeq: SessionSeq(4),
+          states: {
+            title: 'Cold research',
+            turnOutline: { turns: [{ turn: 1, seq: SessionSeq(1), prompt: 'cold task', response: 'cold outcome' }], draft: '' },
+            workspaceMemory: workspaceMemoryState,
+          },
+          meta: {
+            title: row('Cold research'),
+            turnOutline: row({ turns: [{ turn: 1, seq: SessionSeq(1), prompt: 'cold task', response: 'cold outcome' }], draft: '' }),
+            workspaceMemory: row(workspaceMemoryState),
+          },
+        }
+      }
+      if (header.id === outlineOnly.id) {
+        return {
+          asOfSeq: SessionSeq(4),
+          states: {
+            title: 'Outline only',
+            turnOutline: { turns: [{ turn: 1, seq: SessionSeq(1), prompt: 'older task', response: 'older outcome' }], draft: '' },
+          },
+          meta: {
+            title: row('Outline only'),
+            turnOutline: row({ turns: [{ turn: 1, seq: SessionSeq(1), prompt: 'older task', response: 'older outcome' }], draft: '' }),
+          },
+        }
+      }
+      return undefined
+    }
+    vi.spyOn(ctx.sessionData, 'getStatesFromCache').mockImplementation(coldStates)
 
     const messages = await preStep(ctx, target)
     expect(messages).toHaveLength(2)
@@ -359,9 +381,9 @@ coverage: 1 included
     const { ctx, resolverFiber } = await harness()
     contexts.push(ctx)
     const session = await createLiveSession(ctx, { id: brandString<SessionId>('hmr-source') })
-    expect(ctx.sessionProjections.snapshot(session, ['workspaceMemory']).values.workspaceMemory).toBeDefined()
+    expect(ctx.sessionProjections.getProjections(session, ['workspaceMemory']).values.workspaceMemory).toBeDefined()
     await resolverFiber.dispose()
-    expect(ctx.sessionProjections.snapshot(session, ['workspaceMemory']).values.workspaceMemory).toBeUndefined()
+    expect(ctx.sessionProjections.getProjections(session, ['workspaceMemory']).values.workspaceMemory).toBeUndefined()
   })
 })
 

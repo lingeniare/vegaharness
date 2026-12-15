@@ -4,6 +4,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
+import type {} from '@deepseek-ai/dsh-api-settings-controller'
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { launchWebScaffold, type WebScaffold } from './scaffold.ts'
@@ -78,7 +80,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
   onTestFinished(async () => {
     tokenResponse.resolve(undefined)
     await new Promise<void>((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve())
+      server.close((error) => { if (error) reject(error); else resolve() })
       server.closeAllConnections()
     })
   })
@@ -86,14 +88,14 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
   if (address === null || typeof address === 'string') throw new Error('missing VEGA fixture address')
   const origin = `http://127.0.0.1:${address.port}`
   const dir = await mkdtemp(join(tmpdir(), 'vega-web-'))
-  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  onTestFinished(async () => { await rm(dir, { recursive: true, force: true }) })
   const overlay = join(dir, 'vega.patch.yml')
   await writeFile(overlay, `- id: deepseek-account\n  config:\n    platformOrigin: "${origin}"\n    allowLoopbackHttp: true\n`
     + `- id: llm-vega-account\n  config:\n    baseURL: "${origin}/api/v1"\n`)
   const scaffold = await launchWebScaffold({ extraOverlayPath: overlay, deepSeekMissingCredential: true })
-  onTestFinished(() => scaffold.close())
+  onTestFinished(async () => { await scaffold.close() })
   const browser = await chromium.launch()
-  onTestFinished(() => browser.close())
+  onTestFinished(async () => { await browser.close() })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await expect.poll(() => page.locator('body').innerText(), { timeout: 10_000 }).toMatch(/\bVEGA\b/)
@@ -121,11 +123,12 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
     expect(tokenPolls).toBe(2)
     expect(calls).toContain('/api/v1/keys/vegaharness')
     await expect(scaffold.ctx.modelController.catalog()).resolves.toMatchObject({
+      // oxlint-disable-next-line typescript/no-unsafe-assignment -- Context merge from settings-controller plugin.
       failures: expect.arrayContaining([{ id: provider, name: 'API VEGA', accountManaged: true,
         message: 'vega model listing failed with HTTP 503' }]),
     })
     listingAvailable = true
-    const catalog = await scaffold.ctx.modelController.catalog()
+    const catalog: ModelCatalog = await scaffold.ctx.modelController.catalog()
     expect(catalog.failures.find(failure => failure.id === provider)).toBeUndefined()
     expect(catalog.groups.find(group => group.id === provider)?.models).toMatchObject([{ id: model, name: 'VEGA Flash' }])
     expect(listingCredentials.length).toBeGreaterThanOrEqual(2)

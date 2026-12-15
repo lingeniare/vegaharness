@@ -1,5 +1,5 @@
 /** Typed confirmation for permanent Session deletion. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SessionDeleteConfirmInjected, SessionDeleteConfirmProps, SessionDeleteConfirmRequest,
@@ -41,10 +41,10 @@ function DeleteConfirmForm({ request, deleteSession, onSettle, t }: {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const blocked = deleting || draft !== request.displayTitle
-  const close = () => {
+  const close = useCallback(() => {
     if (!deleting) onSettle()
-  }
-  const confirm = () => {
+  }, [deleting, onSettle])
+  const confirm = useCallback(() => {
     if (blocked) return
     setDeleting(true)
     setError(null)
@@ -55,7 +55,7 @@ function DeleteConfirmForm({ request, deleteSession, onSettle, t }: {
       setDeleting(false)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [blocked, deleteSession, onSettle, request.sessionId])
   return (
     <Modal
       open

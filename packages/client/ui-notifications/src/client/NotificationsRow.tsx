@@ -1,6 +1,6 @@
 /** General Settings notification preferences and system-permission flow. */
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -63,21 +63,22 @@ export function NotificationsRow({
   const values = form.value ?? DEFAULT_NOTIFICATION_SETTINGS
   const ready = form.status === 'ready'
   const unavailable = !ready || !form.writable
-  const save = (field: 'enabled' | NotificationCategoryField, value: boolean): void => {
+  const save = useCallback((field: 'enabled' | NotificationCategoryField, value: boolean): void => {
     setWriteFailed(false)
     setBusyField(field)
     void setField(field, value)
       .then((accepted) => { if (!accepted) setWriteFailed(true) })
       .catch(() => { setWriteFailed(true) })
       .finally(() => { setBusyField(current => current === field ? undefined : current) })
-  }
-  const allow = (): void => {
+  }, [setField])
+  const allow = useCallback((): void => {
     setPermissionFailed(false)
     setPermissionBusy(true)
     void requestPermission()
       .catch(() => { setPermissionFailed(true) })
       .finally(() => { setPermissionBusy(false) })
-  }
+  }, [requestPermission])
+  const onEnabledChange = useCallback((next: boolean) => { save('enabled', next) }, [save])
   return <div className={css.group}>
     <div className={css.row}>
       <div>
@@ -96,15 +97,39 @@ export function NotificationsRow({
         {writeFailed && <div role="alert" className={css.error}>{t('settings.writeError')}</div>}
       </div>
       <Switch checked={values.enabled} disabled={unavailable || busyField === 'enabled'} label={t('settings.enabled')}
-        onChange={(next) => { save('enabled', next) }} />
+        onChange={onEnabledChange} />
     </div>
-    {CATEGORIES.map(({ field, title, description }) => <div key={field} className={`${css.row} ${css.category}`}>
-      <div>
-        <div className={css.title}>{t(title)}</div>
-        <div className={css.description}>{t(description)}</div>
-      </div>
-      <Switch checked={values[field]} disabled={unavailable || busyField === field || !values.enabled} label={t(title)}
-        onChange={(next) => { save(field, next) }} />
-    </div>)}
+    {CATEGORIES.map(({ field, title, description }) => (
+      <CategoryRow
+        key={field}
+        field={field}
+        title={title}
+        description={description}
+        checked={values[field]}
+        disabled={unavailable || busyField === field || !values.enabled}
+        onSave={save}
+        t={t}
+      />
+    ))}
+  </div>
+}
+
+/** One notification category row with its own stable change handler. */
+function CategoryRow({ field, title, description, checked, disabled, onSave, t }: {
+  field: NotificationCategoryField
+  title: NotificationsKey
+  description: NotificationsKey
+  checked: boolean
+  disabled: boolean
+  onSave: (field: 'enabled' | NotificationCategoryField, value: boolean) => void
+  t: NotificationsRowProps['t']
+}) {
+  const onChange = useCallback((next: boolean) => { onSave(field, next) }, [field, onSave])
+  return <div className={`${css.row} ${css.category}`}>
+    <div>
+      <div className={css.title}>{t(title)}</div>
+      <div className={css.description}>{t(description)}</div>
+    </div>
+    <Switch checked={checked} disabled={disabled} label={t(title)} onChange={onChange} />
   </div>
 }

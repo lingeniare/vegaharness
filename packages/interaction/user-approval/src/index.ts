@@ -242,12 +242,17 @@ export class ApprovalService extends TypertRemoteService {
     super(ctx, 'approval')
   }
 
+  /** Whether this fiber has been disposed (uid cleared) while an await was pending. */
+  private isDisposed(): boolean {
+    return this.ctx.fiber.uid === null
+  }
+
   protected async [Service.init](): Promise<void> {
     this.approvalProjectionHandle = await this.ctx.sessionProjections.register(approvalStateDefinition)
     // Either registration can finish after an unload has started. Do not add the next one then.
-    if (this.ctx.fiber.uid === null) return
+    if (this.isDisposed()) return
     await this.ctx.sessionProjections.register(approvalRequestProjectionDefinition)
-    if (this.ctx.fiber.uid === null) return
+    if (this.isDisposed()) return
     const storageDomain = this.ctx.get('storageDomain')
     if (storageDomain !== undefined) {
       const domain = await storageDomain.open(approvalGrantDomainSpec)
@@ -256,7 +261,7 @@ export class ApprovalService extends TypertRemoteService {
     } else {
       this.grants = memoryGrantsTable()
     }
-    if (this.ctx.fiber.uid === null) return
+    if (this.isDisposed()) return
 
     const effective = (agent: Agent): ApprovalPolicy => this.effectivePolicy(agent.session)
 
@@ -431,6 +436,7 @@ export class ApprovalService extends TypertRemoteService {
     if (workingDirectory === undefined) return undefined
     const workspace = workingDirectory.get(session)
     if (workspace.length === 0) return undefined
+    // oxlint-disable-next-line typescript/no-deprecated -- Grant target needs the logged tool call arguments; no projection carries them.
     const events = session.snapshotEvents()
     for (let index = events.length - 1; index >= 0; index -= 1) {
       const event = events[index]
@@ -442,11 +448,12 @@ export class ApprovalService extends TypertRemoteService {
         return undefined
       }
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
-      const command = Reflect.get(parsed, 'command')
+      const args = parsed as Record<string, unknown>
+      const command = args.command
       if (typeof command !== 'string' || command.length === 0) return undefined
-      const workdir = Reflect.get(parsed, 'workdir')
-      const sandboxMode = Reflect.get(parsed, 'sandbox_permissions')
-      const runInBackground = Reflect.get(parsed, 'run_in_background')
+      const workdir = args.workdir
+      const sandboxMode = args.sandbox_permissions
+      const runInBackground = args.run_in_background
       return {
         workspace,
         toolName: req.toolName,
@@ -540,19 +547,19 @@ function memoryGrantsTable(): KvTable<ApprovalGrantId, ApprovalGrant> {
     entries: () => [...records.entries()][Symbol.iterator](),
     keys: () => [...records.keys()][Symbol.iterator](),
     get size() { return records.size },
-    put: async (key, value) => { records.set(key, value) },
-    delete: async key => records.delete(key),
-    deleteMany: async (keys) => {
+    put: (key, value) => { records.set(key, value); return Promise.resolve() },
+    delete: key => Promise.resolve(records.delete(key)),
+    deleteMany: (keys) => {
       let count = 0
       for (const key of new Set(keys)) if (records.delete(key)) count += 1
-      return count
+      return Promise.resolve(count)
     },
-    update: async (key, fn) => {
+    update: (key, fn) => {
       const current = records.get(key)
-      if (current === undefined) throw new Error('missing-key')
+      if (current === undefined) return Promise.reject(new Error('missing-key'))
       const next = fn(current)
       records.set(key, next)
-      return next
+      return Promise.resolve(next)
     },
   }
 }

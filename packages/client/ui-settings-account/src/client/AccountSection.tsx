@@ -134,7 +134,7 @@ export function AccountSection({ t, useAccount, useTheme, start, cancel, openPla
    * @returns nothing; on Desktop the embedded page replaces the pending navigation.
    */
   const openUsage = useCallback((event: MouseEvent<HTMLAnchorElement>): void => {
-    if (openPlatformPage !== undefined && signedIn && state?.embeddedPages !== false) { event.preventDefault(); showPage(openPlatformPage, 'usage') }
+    if (openPlatformPage !== undefined && signedIn && state.embeddedPages !== false) { event.preventDefault(); showPage(openPlatformPage, 'usage') }
   }, [openPlatformPage, signedIn, state?.embeddedPages])
   const openSignIn = useCallback((): void => { void run(start) }, [run, start])
   /**
@@ -218,7 +218,7 @@ export function AccountSection({ t, useAccount, useTheme, start, cancel, openPla
             {platformLink(t('usage'), css.linkButton)}
             <a className={`${css.linkButton} ${css.primary}`} href={state?.links.topUpUrl} aria-disabled={state === undefined}
               target="_blank" rel="noreferrer"
-              onClick={(event) => { if (openPlatformPage !== undefined && signedIn && state?.embeddedPages !== false) { event.preventDefault(); showPage(openPlatformPage, 'top-up') } }}>{t('topUp')}</a>
+              onClick={(event) => { if (openPlatformPage !== undefined && signedIn && state.embeddedPages !== false) { event.preventDefault(); showPage(openPlatformPage, 'top-up') } }}>{t('topUp')}</a>
           </div>
         </div>
       </div>

@@ -112,7 +112,7 @@ function boundedOutputText(text: string): string | undefined {
 /** Fold assistant output for the currently open turn, mirroring the canonical final-output selection. */
 function foldOutput(state: TimingState, event: SessionEvent): TimingState {
   if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return state
-  if (event.type === 'assistant/message' && event.data.message?.content?.length > 0) {
+  if (event.type === 'assistant/message' && event.data.message.content.length > 0) {
     const text = boundedOutputText(assistantContentText(event.data.message.content))
     const { outputMessageText: _messageText, outputStreamText: _streamText, ...rest } = state
     return {
