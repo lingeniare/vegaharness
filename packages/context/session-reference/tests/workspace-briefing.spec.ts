@@ -302,14 +302,13 @@ coverage: 1 included
     const missing = coldHeader('cold-missing', 8)
     provideWorkspace(ctx, '/workspace', [target.header, good, outlineOnly, missing])
     ctx.provide('sessionProjectionCache', {
-      cachedSnapshot: (header: SessionHeader) => {
+      checkpointRowsForHeader: (header: SessionHeader) => {
         if (header.id === good.id) {
           return {
-            asOfSeq: SessionSeq(4),
-            values: {
-              title: 'Cold research',
-              turnOutline: [{ turn: 1, seq: SessionSeq(1), prompt: 'cold task', response: 'cold outcome' }],
-              workspaceMemory: {
+            title: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: 'Cold research' },
+            turnOutline: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: [{ turn: 1, seq: SessionSeq(1), prompt: 'cold task', response: 'cold outcome' }] },
+            workspaceMemory: {
+              ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: {
                 questions: ['cold question?'],
                 deliverables: [],
                 feedback: { positive: 0, negative: 0 },
@@ -319,11 +318,8 @@ coverage: 1 included
         }
         if (header.id === outlineOnly.id) {
           return {
-            asOfSeq: SessionSeq(4),
-            values: {
-              title: 'Outline only',
-              turnOutline: [{ turn: 1, seq: SessionSeq(1), prompt: 'older task', response: 'older outcome' }],
-            },
+            title: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: 'Outline only' },
+            turnOutline: { ver: SESSION_FORMAT_VERSION, seq: SessionSeq(4), val: [{ turn: 1, seq: SessionSeq(1), prompt: 'older task', response: 'older outcome' }] },
           }
         }
         return undefined
@@ -352,7 +348,7 @@ coverage: 1 included
     expect(await preStep(ctx, target)).toHaveLength(1)
 
     expect(await preStep(ctx, target)).toHaveLength(1)
-    const seeded = await createLiveSession(ctx, { id: brandString<SessionId>('seeded-target'), inheritedEventCount: SessionLogOffset(0), meta: { cwd: '/workspace', isSeeded: true } })
+    const seeded = await createLiveSession(ctx, { id: brandString<SessionId>('seeded-target'), seed: [], inheritedEventCount: SessionLogOffset(0), meta: { cwd: '/workspace', isSeeded: true } })
     expect(await preStep(ctx, seeded)).toHaveLength(1)
 
     const outside = await createLiveSession(ctx, { id: brandString<SessionId>('outside-target'), meta: { cwd: '/elsewhere' } })
