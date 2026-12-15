@@ -2,7 +2,8 @@
 
 import type { DesktopPackageTargetName } from './package-target.ts'
 import type { DesktopUpdateChannel } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-import type { DesktopUploadArtifact } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
+import type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
+import { desktopUpdatePayloadFilename } from '@deepseek-ai/dsh-desktop-publisher/desktop-publish-targets.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
@@ -23,13 +24,13 @@ export type { DesktopUploadArtifact } from '@deepseek-ai/dsh-desktop-publisher/d
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const TARGETS = {
-  'mac-arm64': { platform: 'darwin', arch: 'arm64', os: 'mac' },
-  'mac-x64': { platform: 'darwin', arch: 'x64', os: 'mac' },
-  'win-x64': { platform: 'win32', arch: 'x64', os: 'win' },
+  'mac-arm64': { platform: 'darwin', arch: 'arm64' },
+  'mac-x64': { platform: 'darwin', arch: 'x64' },
+  'linux-x64': { platform: 'linux', arch: 'x64' },
+  'win-x64': { platform: 'win32', arch: 'x64' },
 } as const satisfies Record<DesktopPackageTargetName, {
   readonly platform: NodeJS.Platform
   readonly arch: string
-  readonly os: string
 }>
 
 /** Shared shape of a validated installer or update upload, channel metadata ordered last. */
@@ -81,7 +82,7 @@ export interface DesktopUploadPlanOptions {
   /** Original product version from a verified retained build; absent reads the checkout manifests. */
   readonly packagedProductVersion?: string
   /** Channel marker embedded during packaging when target publication channels are selected independently. */
-  readonly packagedChannel?: 'nightly' | 'stable'
+  readonly packagedChannel?: 'nightly' | 'stable' | 'develop'
 }
 
 interface UpdateFileInfo {
@@ -203,6 +204,19 @@ export async function createDesktopUploadPlan(
   if (target === undefined) {
     throw new Error(`desktop upload: unsupported target ${String(targetName)}`)
   }
+  const update = resolveDesktopUploadConfig(options.environment ?? process.env, target.platform, target.arch)
+  const release = await validateDesktopUploadFiles(targetName, options)
+  return { ...release, bucket: update.bucket, secretIdEnvName: update.secretIdEnvName, secretKeyEnvName: update.secretKeyEnvName }
+}
+
+/**
+ * Validate the local release inventory using only public packaging settings.
+ * @param targetName Packaged platform and architecture.
+ * @param options Artifact directory and original release settings.
+ * @returns Verified artifacts and build identity.
+ */
+export async function validateDesktopUploadFiles(targetName: DesktopPackageTargetName, options: DesktopUploadPlanOptions) {
+  const target = TARGETS[targetName]
   const environment = options.environment ?? process.env
   const repositoryRoot = options.repositoryRoot ?? REPOSITORY_ROOT
   const appRoot = options.appRoot ?? APP_ROOT
@@ -222,6 +236,9 @@ export async function createDesktopUploadPlan(
     throw new Error(`desktop upload: desktop version ${desktopVersion} does not match current dsh version ${dshVersion}`)
   }
 
+  if (target.platform === 'linux' && (update.environment !== 'test' || update.channel !== 'nightly' || options.latest || (options.packagedChannel ?? 'nightly') !== 'nightly')) {
+    throw new Error('desktop upload: Linux supports only the test nightly feed')
+  }
   const buildRecord = await jsonFile(
     join(artifactsRoot, desktopBuildRecordFilename(targetName)),
     `${targetName} package completion record`,
@@ -237,12 +254,20 @@ export async function createDesktopUploadPlan(
       error instanceof Error ? error.message : String(error)}`)
   }
   const expectedPackagedChannel = options.packagedChannel ?? update.channel
+  if (target.platform === 'linux' && (buildRecord.channel !== 'nightly' || buildRecord.dirty !== false
+    || typeof buildRecord.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(buildRecord.commit))) {
+    throw new Error('desktop upload: Linux completion record must identify a clean nightly build commit')
+  }
   if (buildRecord.schemaVersion !== 1
     || buildRecord.target !== targetName
     || (buildRecord.channel ?? 'stable') !== expectedPackagedChannel
     || buildRecord.environment !== update.environment
     || buildRecord.publicUrl !== update.publicUrl) {
     throw new Error(`desktop upload: ${targetName} package completion record for ${buildVersion} does not match the ${update.environment} update destination`)
+  }
+
+  if (options.latest && expectedPackagedChannel !== 'stable') {
+    throw new Error('desktop upload: fixed installer must be built for stable')
   }
 
   const sourceMetadataFilename = desktopUpdateMetadataFilename(buildVersion, target.platform, expectedPackagedChannel)
@@ -267,8 +292,12 @@ export async function createDesktopUploadPlan(
   }
 
   const base = `vega-harness-${buildVersion}-${target.os}-${target.arch}${suffix}`
-  const updaterExtension = target.platform === 'darwin' ? 'zip' : 'exe'
-  const updaterInfo = updateFileInfo(metadata.files[0], `${sourceMetadataFilename}.files[0]`, `${base}.${updaterExtension}`)
+  const updaterInfo = updateFileInfo(metadata.files[0], `${sourceMetadataFilename}.files[0]`, desktopUpdatePayloadFilename(buildVersion, targetName))
+  if (target.platform === 'linux' && (object(metadata.files[0], 'files[0]').url !== updaterInfo.filename
+    || (metadata.path !== undefined && metadata.path !== updaterInfo.filename)
+    || (metadata.sha512 !== undefined && metadata.sha512 !== updaterInfo.sha512))) {
+    throw new Error('desktop upload: Linux metadata does not identify the AppImage')
+  }
   const updaterPath = await verifyChecksummedArtifact(artifactsRoot, updaterInfo)
   const artifacts: DesktopUploadArtifact[] = []
   const binaryPrefix = github ? '' : update.binaryKeyPrefix
@@ -284,6 +313,10 @@ export async function createDesktopUploadPlan(
       uploadArtifact(blockmapPath, binaryPrefix, 'application/octet-stream'),
     )
   }
+  else if (target.platform === 'linux') {
+    installerArtifact = uploadArtifact(updaterPath, binaryPrefix, 'application/octet-stream')
+    artifacts.push(installerArtifact)
+  }
   else {
     const blockmapPath = await requireArtifact(artifactsRoot, `${base}.exe.blockmap`)
     installerArtifact = uploadArtifact(
@@ -297,6 +330,7 @@ export async function createDesktopUploadPlan(
 
   // GitHub resolves feed URLs against the release download path, so its YAML keeps relative filenames.
   const payloadUrl = github ? updaterInfo.filename : `${update.origin}/${binaryPrefix}/${updaterInfo.filename}`
+  if (target.platform === 'linux') delete metadata.packages
   const published = github ? metadata : {
     ...metadata,
     ...(options.stagingPercentage === undefined ? {} : { stagingPercentage: options.stagingPercentage }),
@@ -330,7 +364,7 @@ export async function createDesktopUploadPlan(
       ...packaged,
     }
   }
-  const latestFilename = desktopLatestInstallerFilename(targetName)
+  const latestFilename = options.latest ? desktopLatestInstallerFilename(targetName) : ''
   const latestKey = `desktop/${latestFilename}`
   return {
     provider: 'generic',
@@ -339,9 +373,6 @@ export async function createDesktopUploadPlan(
     target: targetName,
     version: buildVersion,
     publicUrl: options.latest ? `${update.origin}/${latestKey}` : update.publicUrl,
-    bucket: update.bucket,
-    secretIdEnvName: update.secretIdEnvName,
-    secretKeyEnvName: update.secretKeyEnvName,
     artifacts: options.latest ? [{ ...installerArtifact, filename: latestFilename, key: latestKey,
       contentDisposition: `attachment; filename="${installerArtifact.filename}"` }] : artifacts,
     ...typeof buildRecord.commit === 'string' ? { commit: buildRecord.commit } : {},

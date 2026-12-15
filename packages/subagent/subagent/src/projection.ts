@@ -40,6 +40,8 @@ export interface TimingState {
   outputMessageText?: string | undefined
   /** Bounded streamed fallback text collected before a non-empty assistant message. */
   outputStreamText?: string | undefined
+  /** Epoch ms when the latest closed post-descriptor turn ended; absent while a turn is open or before one closes. */
+  lastTurnEndedAt?: number | undefined
 }
 
 const activeIntervalSchema = z.object({
@@ -60,11 +62,13 @@ const projectionSchema: z.ZodType<SubagentTimingProjection> = z.object({
   active: activeIntervalSchema.optional(),
   lastTurnCompleted: z.boolean().optional(),
   outcome: outcomeSchema.optional(),
-}).strict().transform(({ settledMs, active, lastTurnCompleted, outcome }) => ({
+  lastTurnEndedAt: z.number().int().nonnegative().optional(),
+}).strict().transform(({ settledMs, active, lastTurnCompleted, outcome, lastTurnEndedAt }) => ({
   settledMs,
   ...active === undefined ? {} : { active },
   ...lastTurnCompleted === undefined ? {} : { lastTurnCompleted },
   ...outcome === undefined ? {} : { outcome },
+  ...lastTurnEndedAt === undefined ? {} : { lastTurnEndedAt },
 }))
 
 const timingStateSchema: z.ZodType<TimingState> = z.object({
@@ -77,6 +81,7 @@ const timingStateSchema: z.ZodType<TimingState> = z.object({
   outputMessageSelected: z.literal(true).optional(),
   outputMessageText: z.string().optional(),
   outputStreamText: z.string().optional(),
+  lastTurnEndedAt: z.number().int().nonnegative().optional(),
 }).strict()
 
 /** Return the longest prefix containing at most `maximum` Unicode code points. */
@@ -152,13 +157,14 @@ function outcomeKind(reason: TurnEndReason): SubagentOutcomeKind {
 }
 
 /** Remove the open turn's output fold and any closed outcome before a new turn or descriptor epoch. */
-function withoutOutcome(state: TimingState): Omit<TimingState, 'lastTurnCompleted' | 'outcome' | 'outputMessageSelected' | 'outputMessageText' | 'outputStreamText'> {
+function withoutOutcome(state: TimingState): Omit<TimingState, 'lastTurnCompleted' | 'outcome' | 'outputMessageSelected' | 'outputMessageText' | 'outputStreamText' | 'lastTurnEndedAt'> {
   const {
     lastTurnCompleted: _lastTurnCompleted,
     outcome: _outcome,
     outputMessageSelected: _outputMessageSelected,
     outputMessageText: _outputMessageText,
     outputStreamText: _outputStreamText,
+    lastTurnEndedAt: _lastTurnEndedAt,
     ...rest
   } = state
   return rest
@@ -167,7 +173,7 @@ function withoutOutcome(state: TimingState): Omit<TimingState, 'lastTurnComplete
 /**
  * Fold turn boundaries around the child's own durable descriptor.
  *
- * A fork seed may contain an ancestor descriptor and completed turns. Every
+ * A fork seed may contain an ancestor descriptor and parent turns. Every
  * descriptor therefore resets the accumulated state; the healthy catalog
  * admits only a child with exactly one descriptor in its own suffix, making
  * the final reset the child's authoritative timing origin.
@@ -210,6 +216,7 @@ export const subagentTimingProjectionDefinition = {
           kind: outcomeKind(event.data.reason),
           ...excerpt === undefined ? {} : { excerpt },
         },
+        lastTurnEndedAt: event.time,
       }
     }
     const withOutput = state.descriptorSeen && state.active !== undefined ? foldOutput(state, event) : state
@@ -223,8 +230,11 @@ export const subagentTimingProjectionDefinition = {
       ...(state.active === undefined ? {} : { active: state.active }),
       ...(state.lastTurnCompleted === undefined ? {} : { lastTurnCompleted: state.lastTurnCompleted }),
       ...(state.outcome === undefined ? {} : { outcome: state.outcome }),
+      ...(state.lastTurnEndedAt === undefined ? {} : { lastTurnEndedAt: state.lastTurnEndedAt }),
     }),
   },
+  // Keep stateVersion 4: the fork outcome fields are optional, so pre-existing
+  // v4 cold caches keep serving without replay; `lastTurnEndedAt` is optional too.
   stateVersion: 4,
 } satisfies ProjectionDefinition<'subagentTiming', TimingState>
 

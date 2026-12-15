@@ -2,12 +2,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { IconClockOutlineRegular, IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconAgentsOutlineRegular, IconClockOutlineRegular, IconTerminalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNode } from '../src/client/contract/chat-nodes.ts'
 import { TurnTriggerNodeView } from '../src/client/chat/TurnTriggerNodeView.tsx'
 import { turnTriggerDetails } from '../src/client/chat/turn-trigger.ts'
 import { contextForm, contextProducer } from '../src/client/conversation-nodes/event-projection.ts'
-import { ru, en } from '../src/client/locale.ts'
+import { en, zh } from '../src/client/locale.ts'
 
 afterEach(cleanup)
 
@@ -26,7 +26,7 @@ function trigger(source: unknown): ChatNode<'turn-trigger'> {
 describe('Turn trigger notices', () => {
   it.each([
     [en, 'Requested to continue generation'],
-    [ru, 'Запрошено продолжение генерации'],
+    [zh, '已请求继续生成'],
   ])('shows an empty retry as a compact continuation receipt', (locale, title) => {
     const node = trigger({ kind: 'retry' })
     node.data.content = []
@@ -63,7 +63,7 @@ describe('Turn trigger notices', () => {
 
   it.each([
     [en, 'Task message received'],
-    [ru, 'Получено сообщение о задаче'],
+    [zh, '收到任务消息'],
   ])('presents Team relays as Agent messages while retaining the sender name', (locale, title) => {
     const node = trigger({ kind: 'agent-message', form: 'relay', senderSessionId: 'sender' })
     node.data.content = [{ type: 'text', text: 'Team message from reviewer-2:' }, { type: 'text', text: 'Ready.' }]
@@ -76,7 +76,7 @@ describe('Turn trigger notices', () => {
 
   it.each([
     { locale: en, title: 'Automation task' },
-    { locale: ru, title: 'Задача автоматизации' },
+    { locale: zh, title: '自动化任务' },
   ])('uses the automation task label $title and shared clock', ({ locale, title }) => {
     const node = trigger({ kind: 'schedule' })
     const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} />)
@@ -88,23 +88,35 @@ describe('Turn trigger notices', () => {
   })
 
   it.each([
-    ['completed', 'Subagent run completed', 'Работа субагента завершена'],
-    ['aborted', 'Subagent run stopped', 'Работа субагента остановлена'],
-    ['error', 'Subagent run failed', 'Работа субагента завершилась с ошибкой'],
-    ['max-tokens', 'Subagent reached the token limit', 'Субагент достиг лимита токенов'],
-    ['refusal', 'Subagent declined the task', 'Субагент отказался выполнять задачу'],
-    ['backend-specific', 'Subagent run ended unexpectedly', 'Работа субагента неожиданно завершилась'],
-  ])('presents only the recorded %s outcome in both locales', (stopReason, english, russian) => {
+    { locale: en, title: 'Background task updated' },
+    { locale: zh, title: '后台任务状态更新' },
+  ])('uses the background-job label $title and shared terminal glyph', ({ locale, title }) => {
+    const node = trigger({ kind: 'tool-jobs' })
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} />)
+    expect(view.getByRole('button').textContent).toContain(title)
+    const reference = render(<IconTerminalOutlineRegular size={14} />)
+    expect(view.getByRole('button').querySelector('svg')?.outerHTML)
+      .toBe(reference.container.querySelector('svg')?.outerHTML)
+  })
+
+  it.each([
+    ['completed', 'Subagent run completed', '子智能体已完成任务'],
+    ['aborted', 'Subagent run stopped', '子智能体任务已停止'],
+    ['error', 'Subagent run failed', '子智能体执行失败'],
+    ['max-tokens', 'Subagent reached the token limit', '子智能体已达 token 上限'],
+    ['refusal', 'Subagent declined the task', '子智能体拒绝执行'],
+    ['backend-specific', 'Subagent run ended unexpectedly', '子智能体异常结束'],
+  ])('presents only the recorded %s outcome in both locales', (stopReason, english, chinese) => {
     const source = { kind: 'subagent-settled', stopReason, senderSessionId: 'child-1' }
     const node = trigger(source)
     const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
     expect(view.getByRole('button').textContent).toContain(english)
     expect(view.getByRole('button').textContent).not.toContain(' · ')
-    const reference = render(<IconUsersOutlineRegular size={14} />)
+    const reference = render(<IconAgentsOutlineRegular size={14} />)
     expect(view.getByRole('button').querySelector('svg')?.outerHTML)
       .toBe(reference.container.querySelector('svg')?.outerHTML)
-    view.rerender(<TurnTriggerNodeView node={node} t={makeTranslate(ru)} />)
-    expect(view.getByRole('button').textContent).toContain(russian)
+    view.rerender(<TurnTriggerNodeView node={node} t={makeTranslate(zh)} />)
+    expect(view.getByRole('button').textContent).toContain(chinese)
     expect(view.getByRole('button').textContent).not.toContain(' · ')
     fireEvent.click(view.getByRole('button'))
     expect(view.container.querySelector('[data-context-text]')?.textContent)

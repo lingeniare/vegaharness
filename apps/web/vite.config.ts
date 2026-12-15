@@ -3,16 +3,16 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
 import { katexWoff2Fonts } from './katex-fonts.ts'
+import { rejectShellReact } from './reject-react.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__DSH_BOOT__. '
   + 'From a repository checkout, run `pnpm dsh web`; an installed package uses `dsh web`. '
   + 'For client-plugin HMR, run `pnpm run dev:web`, which starts `dsh web` and the rebuild watchers together.'
-const DEFAULT_CLIENT_TITLE = 'VEGA Harness'
+const DEFAULT_CLIENT_TITLE = 'DSH Local Build'
 
 /** Escape build-time text before placing it in the HTML title element. */
 function escapeHtmlText(value: string): string {
@@ -25,16 +25,16 @@ function clientDocumentTitle(): Plugin {
   return {
     name: 'dsh-client-document-title',
     transformIndexHtml(html) {
-      return html.replace('<title>VEGA Harness</title>', `<title>${title}</title>`)
+      return html.replace('<title>DSH Local Build</title>', `<title>${title}</title>`)
     },
   }
 }
 
 /** Keep the redistribution licenses beside the bundled fonts. */
-function fontLicenses(): Plugin {
+function brandFontLicense(): Plugin {
   const licenses = ['Montserrat-OFL.txt', 'GoogleSans-OFL.txt', 'GoogleSansCode-OFL.txt']
   return {
-    name: 'dsh-font-licenses',
+    name: 'dsh-brand-font-license',
     async generateBundle() {
       for (const license of licenses) {
         this.emitFile({
@@ -106,17 +106,12 @@ function emitPreviewPage(): Plugin {
  * imported solely by these and rollup's chunk coloring pulls them into
  * vendor automatically. A dependency shared with index-side code falls back
  * to index — a few kB of dilution, never a correctness problem. Anything not
- * listed (react family, the vendored cordis workspace, tiny helpers like
- * anser/clsx, all workspace code) stays in the default `index` chunk, so
- * editing shell code re-hashes only index and returning clients keep the
- * cached vendor chunk.
+ * listed (the vendored cordis workspace, tiny helpers like anser/clsx, all
+ * workspace code) stays in the default `index` chunk, so editing shell code
+ * re-hashes only index and returning clients keep the cached vendor chunk.
  *
- * Every member must be React-free. A package that
- * imports react/jsx-runtime must never be listed — rollup folds a module
- * shared between the entry and a manual chunk into the manual chunk, so one
- * react-importing member would drag the single shared react copy into
- * vendor. The React side of markdown/math rendering is workspace code and
- * rides index.
+ * No member imports React: `rejectShellReact` fails the build on any `react`
+ * or `react-dom` import.
  */
 const VENDOR_PACKAGES: ReadonlySet<string> = new Set([
   // math
@@ -128,10 +123,8 @@ const VENDOR_PACKAGES: ReadonlySet<string> = new Set([
   // over it is workspace code)
   'mdast-util-from-markdown',
   'mdast-util-gfm',
-  'mdast-util-math',
   'micromark-core-commonmark',
   'micromark-extension-gfm',
-  'micromark-extension-math',
   'micromark-factory-space',
   'micromark-util-character',
   'micromark-util-classify-character',
@@ -174,7 +167,10 @@ export default defineConfig({
   // directory, and the served index resolves identically from the site root.
   base: './',
   plugins: [
-    rejectStandaloneServe(), clientDocumentTitle(), fontLicenses(), katexWoff2Fonts(), react(), emitPreviewPage(),
+    // React reaches the page only through the module table, from the ui-react
+    // Client row; a `react` or `react-dom` import anywhere in the shell graph
+    // fails the build.
+    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), rejectShellReact(), emitPreviewPage(),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
@@ -229,18 +225,12 @@ export default defineConfig({
     },
   },
   worker: {
+    // Worker bundles take their own plugin list; the React rule covers them too.
+    plugins: () => [rejectShellReact()],
     // The preview worker rides dist/preview/ with the rest of that surface.
     rollupOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
   },
   resolve: {
-    // One instance per shared npm identity: a bare specifier otherwise resolves
-    // from the importer's directory, so a diverging range ships a second React
-    // and splits hook and element identity. Entries are package ids — they cover
-    // react/jsx-runtime and react-dom/client — and resolve from this package's
-    // node_modules, so react must stay a devDependency here and any watcher must
-    // run vite from this directory (scripts/dev-web.ts). Workspace packages need
-    // no entry: pnpm links each of them to a single directory.
-    dedupe: ['react', 'react-dom'],
     // Workspace packages are consumed as built lib products: each resolves
     // through its own package.json exports from the importer's directory. A
     // static library's own CSS arrives as module metadata for the renderer;

@@ -1,4 +1,3 @@
-import { ru } from '../src/client/locale.ts'
 // @vitest-environment jsdom
 /**
  * The official user renderer owns the source-decoration chain above its bubble.
@@ -10,19 +9,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { ru as commonRu } from '@deepseek-ai/dsh-client-locale/src/locales/ru.ts'
+import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type {
   ChatConversationViewNode, SteeringMessageNode, UserMessageNode,
 } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ChatNodeViewProps, UserContentInput } from '../src/client/contract/slots.ts'
 import { UserMessageNodeView } from '../src/client/chat/MessageItem.tsx'
+import { zh } from '../src/client/locale.ts'
 import { createUserContentFixture } from './user-content-component-fixture.tsx'
 import { unusedImageLoader } from './reasoning-component-fixture.tsx'
 
 afterEach(cleanup)
 
-const t: ChatNodeViewProps['t'] = makeTranslate(ru, commonRu)
-type UserSlots = PropsRenderSlots<'conversation.chat.user.before'>
+const t: ChatNodeViewProps['t'] = makeTranslate(zh, commonZh)
+type UserSlots = PropsRenderSlots<'conversation.chat.user.before' | 'conversation.chat.user-actions'>
 const userSlots: UserSlots = {
   renderSlot: () => null,
   renderSlotChain: (_key, _owner, opts) => opts?.fallback ?? null,
@@ -102,7 +102,7 @@ describe('official user renderer origin seat', () => {
     const row = view.container.firstElementChild
     const bubble = view.container.querySelector('[data-message-bubble]')
     const text = view.getByText('hello').firstChild
-    const copy = view.getByRole('button', { name: 'Копировать' })
+    const copy = view.getByRole('button', { name: '复制' })
     const actions = copy.closest('[data-clock]')
     expect(bubble).not.toBeNull()
     expect(text?.nodeType).toBe(Node.TEXT_NODE)
@@ -114,7 +114,7 @@ describe('official user renderer origin seat', () => {
       expect(view.container.firstElementChild).toBe(row)
       expect(view.container.querySelector('[data-message-bubble]')).toBe(bubble)
       expect(view.getByText('hello').firstChild).toBe(text)
-      expect(view.getByRole('button', { name: 'Копировать' })).toBe(copy)
+      expect(view.getByRole('button', { name: '复制' })).toBe(copy)
       expect(copy.closest('[data-clock]')).toBe(actions)
       expect(view.container.querySelector('[data-test-origin]') !== null).toBe(renderSlotChain === occupied)
     }
@@ -124,7 +124,7 @@ describe('official user renderer origin seat', () => {
     const renderSlotChain = vi.fn(() => <span data-test-origin="" />)
     const view = render(<>
       <UserMessageNodeView {...viewProps(userData)} {...userSlots} renderSlotChain={renderSlotChain} />
-      <UserMessageNodeView {...viewProps(steeringData)} renderSlotChain={() => null} />
+      <UserMessageNodeView {...viewProps(steeringData)} renderSlotChain={() => null} renderSlot={() => null} />
     </>)
     const steeringRow = view.container.lastElementChild!
     expect(steeringRow.textContent).toContain('steer')

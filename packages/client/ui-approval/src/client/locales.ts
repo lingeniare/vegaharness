@@ -1,9 +1,10 @@
 /** `approval` namespace dictionaries. */
 
-/** Approval dictionary key union. */
-export type ApprovalKey = keyof typeof en
 
-/** English dictionary (the key-set source of truth). */
+/** Approval dictionary key union. */
+export type ApprovalKey = keyof typeof zh
+
+/** English dictionary, checked against the Chinese key set. */
 export const en = {
   waiting: 'Waiting for approval',
   'detail.aria': 'Approval details',
@@ -11,6 +12,8 @@ export const en = {
   reject: 'Reject',
   allow: 'Allow',
   allowOnce: 'Allow once',
+  rememberChoice: 'Remember my choice',
+  rememberChoiceForApp: 'Remember my choice for this app',
   allowAlways: 'Always allow',
   alwaysScope: 'Always allow applies only to this exact command in this workspace.',
   grantsTitle: 'Approval grants',
@@ -26,16 +29,22 @@ export const en = {
   grantWorkspace: 'Workspace',
   grantWorkdir: 'Working directory',
   grantSandbox: 'Sandbox',
-} satisfies Record<string, string>
+} satisfies Record<ApprovalKey, string>
+
+
+
+
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  waiting: 'Ожидание подтверждения',
-  'detail.aria': 'Сведения о подтверждении',
-  escalation: 'Инструмент {toolName} запрашивает выполнение с повышенными привилегиями',
+  waiting: 'Ожидание одобрения',
+  'detail.aria': 'Детали утверждения',
+  escalation: 'Инструмент {toolName} запрашивает привилегированное выполнение',
   reject: 'Отклонить',
   allow: 'Разрешить',
   allowOnce: 'Разрешить один раз',
+  rememberChoice: 'Запомнить мой выбор',
+  rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
   allowAlways: 'Всегда разрешать',
   alwaysScope: '«Всегда разрешать» применяется только к этой точной команде в этом рабочем каталоге.',
   grantsTitle: 'Разрешения',

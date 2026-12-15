@@ -104,12 +104,35 @@ export function apply(ctx: ClientContext): void {
     id: 'current-version',
     order: 101,
     locale: NS,
+    inject: (): CurrentVersionRowInjected => {
+      const desktopChannel = channel
+      return {
+        hooks: { channel: desktopChannel?.store ?? inactiveChannel },
+        ...(desktopChannel === undefined ? {} : { unlock: () => desktopChannel.unlockNightly() }),
+      }
+    },
   }, CurrentVersionRow))
   ctx.effect(() => ctx.locale.register(NS, { en, ru }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
   const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
+  const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
+  if (channelBridge !== undefined) {
+    const desktopChannel = new DesktopChannelSource(channelBridge)
+    channel = desktopChannel
+    ctx.effect(() => () => { desktopChannel.dispose() }, 'ui-settings-general: desktop channel')
+    ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
+      name: 'settings.general.group.updates.item', id: 'desktop-update-channel', order: 100, locale: NS,
+      inject: () => ({ hooks: { channel: desktopChannel.store }, select: (value: 'nightly' | 'stable' | 'develop') => desktopChannel.select(value) }),
+    }, DesktopChannelRow))
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'desktop-channel-toast', locale: NS,
+      inject: () => ({ hooks: { channel: desktopChannel.store },
+        dismiss: (sequence: number) => { desktopChannel.dismissNotice(sequence) }, openConfiguration: () => { desktopUpdate.open() } }),
+    }, DesktopChannelToast))
+  }
+
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({
     name: 'sidebar.toggle.badge', locale: NS,
     inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),

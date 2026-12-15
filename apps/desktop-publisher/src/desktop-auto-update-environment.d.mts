@@ -11,10 +11,10 @@ export const DESKTOP_GITHUB_TOKEN_ENV: 'DESKTOP_GITHUB_TOKEN'
 export type DesktopAutoUpdateEnvironment = 'test' | 'production'
 
 /** Directory name of one supported Desktop release target. */
-export type DesktopAutoUpdateTarget = 'mac-arm64' | 'mac-x64' | 'win-x64'
+export type DesktopAutoUpdateTarget = 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'
 
 /** Supported target update channel. */
-export type DesktopUpdateChannel = 'stable' | 'nightly'
+export type DesktopUpdateChannel = 'nightly' | 'stable' | 'develop'
 
 /** Updater backend selected by the packaging environment. */
 export type DesktopUpdateProvider = 'generic' | 'github'

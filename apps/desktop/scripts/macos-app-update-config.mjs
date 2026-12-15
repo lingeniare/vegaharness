@@ -24,15 +24,15 @@ function nonEmptyString(value, label) {
 /**
  * Resolve the one macOS feed from the final electron-builder configuration.
  * @param {unknown} publish - Final electron-builder publish setting.
- * @returns {{ provider: 'generic', publicUrl: string, channel?: 'stable' } | { provider: 'github', owner: string, repo: string, channel?: 'stable' }} Resolved feed used by the packaged App.
+ * @returns {{ provider: 'generic', publicUrl: string, channel?: 'nightly' | 'stable' | 'develop' } | { provider: 'github', owner: string, repo: string, channel?: 'nightly' | 'stable' | 'develop' }} Resolved feed used by the packaged App.
  */
 export function resolveMacOSAppUpdateFeed(publish) {
   if (!Array.isArray(publish) || publish.length !== 1) {
     throw new Error('desktop macOS update config: publish must contain exactly one provider')
   }
   const provider = object(publish[0], 'publish provider')
-  if (provider.channel !== 'stable') {
-    throw new Error('desktop macOS update config: publish provider must declare the stable channel')
+  if (!['nightly', 'stable', 'develop'].includes(provider.channel)) {
+    throw new Error('desktop macOS update config: publish provider must declare a nightly, stable or develop channel')
   }
   const channel = resolveDesktopUpdateChannel()
   if (provider.provider === 'github') {
@@ -51,7 +51,7 @@ export function resolveMacOSAppUpdateFeed(publish) {
 
 /**
  * Create the electron-updater configuration embedded before code signing.
- * @param {{ provider: 'generic', publicUrl: string, channel?: 'stable' } | { provider: 'github', owner: string, repo: string, channel?: 'stable' }} update - Resolved update feed.
+ * @param {{ provider: 'generic', publicUrl: string, channel?: 'nightly' | 'stable' | 'develop' } | { provider: 'github', owner: string, repo: string, channel?: 'nightly' | 'stable' | 'develop' }} update - Resolved update feed.
  * @param {string} updaterCacheDirName - electron-builder application cache directory.
  * @returns {object} Packaged updater fields.
  */
@@ -79,7 +79,7 @@ export function createMacOSAppUpdateConfig(update, updaterCacheDirName) {
 /**
  * Write the updater configuration into an assembled App before signing.
  * @param {string} resourcesDir - App Contents/Resources directory.
- * @param {{ provider: 'generic', publicUrl: string, channel?: 'stable' } | { provider: 'github', owner: string, repo: string, channel?: 'stable' }} update - Resolved update feed.
+ * @param {{ provider: 'generic', publicUrl: string, channel?: 'nightly' | 'stable' | 'develop' } | { provider: 'github', owner: string, repo: string, channel?: 'nightly' | 'stable' | 'develop' }} update - Resolved update feed.
  * @param {string} updaterCacheDirName - electron-builder application cache directory.
  * @returns {Promise<void>} Resolves after the configuration is durable.
  */
@@ -101,7 +101,7 @@ function expectedFeed(update) {
 /**
  * Verify the updater configuration inside an assembled macOS App.
  * @param {string} appPath - Application bundle path.
- * @param {{ provider: 'generic', publicUrl: string, channel?: 'stable' } | { provider: 'github', owner: string, repo: string, channel?: 'stable' }} update - Expected update feed.
+ * @param {{ provider: 'generic', publicUrl: string, channel?: 'nightly' | 'stable' | 'develop' } | { provider: 'github', owner: string, repo: string, channel?: 'nightly' | 'stable' | 'develop' }} update - Expected update feed.
  * @param {string | undefined} updaterCacheDirName - Exact cache directory when known.
  * @returns {Promise<void>} Resolves when the packaged configuration matches the release destination.
  */

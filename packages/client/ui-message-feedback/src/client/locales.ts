@@ -1,7 +1,8 @@
 /** `feedback` namespace dictionaries. */
 
+
 /** The feedback namespace key union. */
-export type MessageFeedbackKey = keyof typeof en
+export type MessageFeedbackKey = keyof typeof zh
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -10,7 +11,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   }
 }
 
-/** English dictionary, the key-set source of truth. */
+/** English dictionary, checked complete against the zh key set. */
 export const en = {
   'action.like': 'Good response',
   'action.likeActive': 'Remove rating',
@@ -29,31 +30,35 @@ export const en = {
   'category.other': 'Other',
   'toast.recorded': 'Thanks for your feedback',
   'error.conflict': 'This feedback changed elsewhere; the latest state is shown',
-  'error.load': 'Could not load feedback',
   'error.generic': 'Could not save feedback',
   'error.noteTooLarge': 'The description is too long; shorten it and submit again',
-} satisfies Record<string, string>
+  'error.load': 'Could not load feedback',
+} satisfies Record<MessageFeedbackKey, string>
+
+
+
+
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'action.like': 'Хороший ответ',
-  'action.likeActive': 'Убрать оценку',
+  'action.likeActive': 'Удалить оценку',
   'action.dislike': 'Плохой ответ',
-  'action.dislikeActive': 'Убрать оценку',
+  'action.dislikeActive': 'Удалить оценку',
   'dialog.title': 'Отправить отзыв',
-  'dialog.categories': 'Категория отзыва',
-  'dialog.detail': 'Подробности отзыва',
-  'dialog.hint': 'Добавьте подробности, чтобы помочь нам стать лучше. В отправленный отзыв будет включён журнал текущего диалога.',
+  'dialog.categories': 'Категория обратной связи',
+  'dialog.detail': 'Подробности обратной связи',
+  'dialog.hint': 'Добавьте детали, чтобы помочь нам стать лучше. Ваше сообщение будет включать текущий журнал разговоров.',
   'category.task-result': 'Результат задачи',
-  'category.instruction-following': 'Понимание инструкций и их выполнение',
-  'category.product-interaction': 'Функции продукта и взаимодействие с ним',
+  'category.instruction-following': 'Понимание и следование инструкциям',
+  'category.product-interaction': 'Особенности продукта и взаимодействие',
   'category.service-stability': 'Стабильность и скорость',
   'category.resource-cost': 'Использование ресурсов и стоимость',
   'category.security-privacy-permission': 'Безопасность, конфиденциальность и разрешения',
   'category.other': 'Другое',
-  'toast.recorded': 'Спасибо за отзыв',
-  'error.conflict': 'Этот отзыв изменили в другом месте. Показано последнее состояние',
-  'error.load': 'Не удалось загрузить отзыв',
+  'toast.recorded': 'Спасибо за ваш отзыв',
+  'error.conflict': 'Этот отзыв изменился в другом месте; отображается последнее состояние',
   'error.generic': 'Не удалось сохранить отзыв',
-  'error.noteTooLarge': 'Описание слишком длинное. Сократите его и отправьте снова',
+  'error.noteTooLarge': 'Описание слишком длинное; сократите его и отправьте снова',
+  'error.load': 'Не удалось загрузить отзыв',
 } satisfies Record<keyof typeof en, string>

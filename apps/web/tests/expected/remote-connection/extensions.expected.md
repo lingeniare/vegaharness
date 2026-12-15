@@ -1,33 +1,42 @@
-- region "Удалённое подключение":
-  - heading "Удалённое подключение" [level=2]
-  - paragraph: Используйте указанные ниже способы для входа в VEGA Harness с другого устройства.
-  - region "Адрес доступа":
-    - heading "Адрес доступа" [level=3]
+- region "远程连接":
+  - heading "远程连接" [level=2]
+  - paragraph: 通过以下方式，在其他设备上登录并使用 DeepSeek Harness。
+  - region "访问地址":
+    - heading "访问地址" [level=3]
     - code: {{access-address}}?token={{login-token}}
-    - button "Копировать ссылку"
-  - region "Вход по QR-коду":
-    - heading "Вход по QR-коду" [level=3]
-    - button "Создать заново"
-    - button "Отмена"
-    - img "Одноразовый QR-код для входа"
+    - button "复制链接"
+  - region "二维码登录":
+    - heading "二维码登录" [level=3]
+    - button "重新生成"
+    - button "取消"
+    - img "一次性登录二维码"
     - paragraph:
-      - timer: Истекает через {{seconds}} с
-    - paragraph: Не делитесь этим кодом
-    - paragraph: Любой обладатель кода может войти, пока код не использован или не истёк. Не передавайте его другим.
-    - paragraph: HTTP передаёт учётные данные без шифрования. Используйте только доверенную сеть.
-  - region "Запросы на сопряжение":
-    - heading "Запросы на сопряжение" [level=3]
-    - paragraph: Откройте приложение на другом устройстве и запросите сопряжение. Перед одобрением сравните коды.
-- region "Remote connection options":
-  - heading "Remote connection options" [level=3]
-  - button "Refresh connection status"
-  - checkbox "Show invitation details" [checked]
-  - text: Show invitation details
-  - paragraph: View the current invitation status and ID in this browser
-  - term: Invitation state
+      - timer: {{seconds}} 秒后过期
+    - paragraph: 请勿分享登录二维码
+    - paragraph: 二维码使用或过期前，持有它的人都可以登录，请勿传播
+    - paragraph: HTTP 会明文传输登录凭据，请仅在可信网络中使用
+  - region "配对申请":
+    - heading "配对申请" [level=3]
+    - paragraph: 在另一台设备上打开此应用并申请配对，核对两端配对码后再批准
+- region "设备管理":
+  - heading "设备管理" [level=3]
+  - paragraph: 已确认的当前设备排在首位，其余按最近登录时间排列，无记录的设备排在最后
+  - list "设备列表":
+    - listitem "Windows 上的 Chrome":
+      - text: Windows 上的 Chrome 在线 当前设备
+      - term: 最近登录
+      - definition:
+        - time: {{last-login}}
+- region "连接选项":
+  - heading "连接选项" [level=3]
+  - button "刷新连接状态"
+  - checkbox "显示邀请详情" [checked]
+  - text: 显示邀请详情
+  - paragraph: 在此浏览器查看当前邀请的状态和编号
+  - term: 邀请状态
   - definition:
-    - status: Waiting for scan
-  - term: Invitation ID
+    - status: 等待扫码
+  - term: 邀请编号
   - definition:
     - code:
-      - status "Invitation ID in additional options": {{invitation-id}}
+      - status "附加选项中的邀请编号": {{invitation-id}}

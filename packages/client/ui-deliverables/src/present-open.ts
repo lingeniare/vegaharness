@@ -1,7 +1,6 @@
 /** Serve change summaries and comparisons, stream captured delivery contents, and open declared or changed workspace files
  * verified by the viewed Session's filesystem. */
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
@@ -24,7 +23,7 @@ import {
 export function registerPresentOpen(ctx: Context): void {
   ctx.connection.fetch.register({
     path: PRESENT_HOST_PATH, methods: ['GET'], requestBody: 'buffered',
-    fetch: () => Promise.resolve(Response.json(ctx.sessionController.workspaceDesktop() satisfies PresentedHost,
+    fetch: () => Promise.resolve(Response.json(ctx.desktopFiles.hostDesktop() satisfies PresentedHost,
       { headers: { 'cache-control': 'no-store' } })),
   })
   const lifetime = new AbortController()
@@ -77,7 +76,7 @@ function failureStatus(error: unknown): number {
  */
 async function readTarget(ctx: Context, request: Request, id: string, seq: number): Promise<Awaited<ReturnType<Context['sessionQuery']['readEvent']>> | Response> {
   request.signal.throwIfAborted()
-  if (!ctx.sessionController.workspaceDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
+  if (!ctx.desktopFiles.hostDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
   return ctx.sessionQuery.readEvent({ sessionId: id as SessionId, seq: seq as SessionSeq, before: 0, after: 0 }, request.signal)
 }
 
@@ -94,11 +93,11 @@ async function openVerified(ctx: Context, request: Request, path: string, action
   }
   request.signal.throwIfAborted()
   if (request.method === 'GET') {
-    return Response.json(await ctx.sessionController.workspacePathApplications({ path }, request.signal),
+    return Response.json(await ctx.desktopFiles.applications({ path }, request.signal),
       { headers: { 'cache-control': 'no-store' } })
   }
   const application = new URL(request.url).searchParams.get('application')
-  await ctx.sessionController.openWorkspacePath({ path, ...(action === 'reveal' ? { action }
+  await ctx.desktopFiles.open({ path, ...(action === 'reveal' ? { action }
     : application === null ? {} : { application }) }, request.signal)
   return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
 }
@@ -203,8 +202,8 @@ async function handleChangesOpen(ctx: Context, request: Request): Promise<Respon
   const { id, seq, index } = coordinates
   try {
     request.signal.throwIfAborted()
-    if (!ctx.sessionController.workspaceDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
-    const changes = await readChangesSummary(ctx, id, seq, request.signal)
+    if (!ctx.desktopFiles.hostDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
+    const changes = ctx.workspaceChanges.summary(id, seq)
     if (changes === undefined) return new Response('Change summary unavailable.', { status: 404 })
     const workspaceRoot = changes.cwd
     const file = changes.files[index]

@@ -70,6 +70,16 @@ function createProductApi(): DshDesktopProductApi {
       show: request => ipcRenderer.invoke(DESKTOP_IPC.notificationShow, request) as Promise<void>,
     },
     updates: {
+      channels: {
+        get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
+        set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
+        unlockNightly: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelUnlock) as Promise<DesktopChannelChangeResult>,
+        subscribe(listener) {
+          const handle = (_event: Electron.IpcRendererEvent, state: DesktopChannelState): void => { listener(state) }
+          ipcRenderer.on(DESKTOP_IPC.updatesChannelChanged, handle)
+          return () => { ipcRenderer.off(DESKTOP_IPC.updatesChannelChanged, handle) }
+        },
+      },
       status: () => ipcRenderer.invoke(DESKTOP_IPC.updatesStatus) as Promise<DesktopUpdatePresentation>,
       open: () => ipcRenderer.invoke(DESKTOP_IPC.updatesOpen) as Promise<void>,
       subscribe(listener) {

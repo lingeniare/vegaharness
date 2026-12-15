@@ -5,16 +5,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'reference'
 
-/**
- * English dictionary (the key-set source of truth).
- *
- * The `time.*` bucket words are this namespace's own copy of the session-row
- * vocabulary: locale-owned copy keeps the words per plugin, while the
- * bucketing they name is the one shared {@link relativeTime} in ui-primitives.
- */
 
 /** The reference namespace key union. */
-export type ReferenceKey = keyof typeof en
+export type ReferenceKey = keyof typeof zh
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -27,6 +20,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const en = {
   'menu.addToChat': 'Add to chat',
   'menu.addToChatFailed': 'Couldn’t add file. Return to the chat and try again.',
+  'drop.reference': 'Reference this session',
+  'drop.referenceFailed': 'Couldn’t reference this session. Try again.',
   'section.files': 'Files & folders',
   'section.subagents': 'Subagents',
   'section.sessions': 'Sessions',
@@ -42,35 +37,31 @@ export const en = {
   'time.days': '{n}d',
   'time.months': '{n}mo',
   'time.years': '{n}y',
-}
+} satisfies Record<ReferenceKey, string>
 
-/** Japanese copy. */
 
-/** Spanish dictionary. */
 
-/** French dictionary. */
 
-/** German dictionary. */
 
-/** Russian dictionary. */
+/** Russian dictionary, checked against the English keys. */
 export const ru = {
   'menu.addToChat': 'Добавить в чат',
   'menu.addToChatFailed': 'Не удалось добавить файл. Вернитесь в чат и повторите попытку.',
+  'drop.reference': 'Сослаться на эту сессию',
+  'drop.referenceFailed': 'Не удалось сослаться на эту сессию. Повторите попытку.',
   'section.files': 'Файлы и папки',
   'section.subagents': 'Субагенты',
   'section.sessions': 'Сессии',
-  'candidate.noCwd': '(нет текущего каталога)',
+  'candidate.noCwd': '(без КДВ)',
   'crumb.root': 'Рабочая область',
   'fileOpen.title': 'Не удалось открыть файл',
-  'fileOpen.failed': 'Не удалось открыть «{path}». Повторите попытку или закройте это сообщение.',
+  'fileOpen.failed': 'Не удалось открыть «{path}». Попробуйте еще раз или закройте это сообщение.',
   'fileOpen.close': 'Закрыть',
   'fileOpen.retry': 'Повторить',
   'time.now': 'сейчас',
-  'time.minutes': '{n} мин',
-  'time.hours': '{n} ч',
-  'time.days': '{n} дн.',
-  'time.months': '{n} мес.',
-  'time.years': '{n} г.',
+  'time.minutes': '{n}мин',
+  'time.hours': '{n}h',
+  'time.days': '{n}d',
+  'time.months': '{n}mo',
+  'time.years': '{n}y',
 } satisfies Record<keyof typeof en, string>
-
-/** Portuguese dictionary. */

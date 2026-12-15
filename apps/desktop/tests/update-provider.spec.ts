@@ -34,7 +34,7 @@ describe('desktop feed metadata headers', () => {
 
     expect(buildDesktopFeedHeaders({
       configVersion: '1',
-      channel: 'stable',
+      channel: 'nightly',
       channelSource: 'explicit',
       clientVersion: '0.2.3-rc.1',
       bundledDshVersion: '0.2.3-rc.1',
@@ -42,7 +42,7 @@ describe('desktop feed metadata headers', () => {
       arch: 'x64',
     }, 'aaaaaaaa-bbbb-5ccc-8ddd-eeeeeeeeeeee')).toEqual({
       'x-dsh-config-version': '1',
-      'x-client-update-channel': 'stable',
+      'x-client-update-channel': 'nightly',
       'x-client-channel-source': 'explicit',
       'x-client-version': '0.2.3-rc.1',
       'x-client-bundled-dsh-version': '0.2.3-rc.1',
@@ -53,7 +53,8 @@ describe('desktop feed metadata headers', () => {
   })
 
   it('rejects unsupported platforms and architectures instead of guessing wire names', () => {
-    expect(() => resolveDesktopFeedPlatform('linux')).toThrow(/unsupported feed platform linux/u)
+    expect(resolveDesktopFeedPlatform('linux')).toBe('desktop-linux')
+    expect(() => resolveDesktopFeedPlatform('freebsd')).toThrow(/unsupported feed platform/u)
     expect(() => resolveDesktopFeedArch('ia32')).toThrow(/unsupported feed architecture ia32/u)
   })
 
@@ -112,13 +113,23 @@ describe('desktop feed metadata headers', () => {
       'x-client-device-id': 'device-uuid-1',
     })
 
-    updater.channel = 'stable'
-    metadata = { ...metadata, channel: 'stable', channelSource: 'explicit' }
+    updater.channel = 'develop'
+    metadata = { ...metadata, channel: 'develop' }
     await updater.getUpdateInfoAndProvider()
-    expect(captured[1]?.path).toMatch(/^\/feeds\/mac-arm64\/stable-mac\.yml\?/u)
+    expect(captured[1]?.path).toMatch(/^\/feeds\/mac-arm64\/develop-mac\.yml\?/u)
     expect(captured[1]?.headers).toMatchObject({
       'x-dsh-config-version': '1',
-      'x-client-update-channel': 'stable',
+      'x-client-update-channel': 'develop',
+      'x-client-channel-source': 'default',
+    })
+
+    updater.channel = 'nightly'
+    metadata = { ...metadata, channel: 'nightly', channelSource: 'explicit' }
+    await updater.getUpdateInfoAndProvider()
+    expect(captured[2]?.path).toMatch(/^\/feeds\/mac-arm64\/nightly-mac\.yml\?/u)
+    expect(captured[2]?.headers).toMatchObject({
+      'x-dsh-config-version': '1',
+      'x-client-update-channel': 'nightly',
       'x-client-channel-source': 'explicit',
       'x-client-device-id': 'device-uuid-1',
     })

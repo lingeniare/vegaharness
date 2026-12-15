@@ -18,7 +18,7 @@
  * scrollbar indirection away while it is elsewhere, so a list the user is not
  * pointing at carries no bar.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
@@ -42,7 +42,7 @@ type PanelRowProps =
   Pick<SidebarPanelMetadata, 'id' | 'label'>
   & Pick<SidebarSectionOwnerProps, 'wide'>
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
-  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick' | 'setPinned'>
+  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'setPinned'>
   & { readonly unpinLabel: string; readonly unpinTooltip: string; readonly canUnpin: boolean }
   & PropsRenderFactories
 
@@ -54,7 +54,7 @@ function officialEntry(id: string): 'plugin' | 'cron' | undefined {
 
 /** Each panel row subscribes only to its own selection state. */
 function PanelRow({
-  id, label, wide, unpinLabel, unpinTooltip, canUnpin, usePanelInfo, selectPanel, setPinned, trackEntryClick, renderFactorySlot,
+  id, label, wide, unpinLabel, unpinTooltip, canUnpin, usePanelInfo, selectPanel, setPinned, renderFactorySlot,
 }: PanelRowProps) {
   const active = usePanelInfo(info => info.activePanelId === id)
   const trailing = useId()
@@ -69,8 +69,8 @@ function PanelRow({
           aria-current={active ? 'page' : undefined}
           onClick={() => {
             const entry = officialEntry(id)
-            if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar' })
-            selectPanel(id)
+            if (entry !== undefined)
+              selectPanel(id)
           }}
         >
           <span className={css.panelGlyph} aria-hidden="true">
@@ -103,20 +103,18 @@ type PanelMoreMenuProps =
   Pick<SidebarSectionOwnerProps, 'wide'>
   & Omit<SidebarPanelActionsOwnerProps, 'onDismiss'>
   & PropsRenderSlots<'sidebar.panellist.actions'>
-  & Pick<InjectFace<SidebarRootInjected>, 'trackEntryClick'>
   & { readonly label: string }
 
 /** The panel list's More launcher: a panel-row button whose menu rows come from `sidebar.panellist.actions`. */
-function PanelMoreMenu({ wide, label, entries, onOpen, onPinnedChange, trackEntryClick, renderSlot }: PanelMoreMenuProps) {
+function PanelMoreMenu({ wide, label, entries, onOpen, onPinnedChange, renderSlot }: PanelMoreMenuProps) {
   const [open, setOpen] = useState(false)
-  const onDismiss = (): void => { setOpen(false) }
+  const onDismiss = useCallback((): void => { setOpen(false) }, [])
   return (
     <Menu open={open} onClose={onDismiss} portal autoFocus className={css.moreAnchor} listClassName={css.moreMenu}
       anchor={(
         <Tooltip label={label} delayMs={500} disabled={wide}>
           <button type="button" className={css.panelRow} aria-label={label} aria-haspopup="menu" aria-expanded={open}
             onClick={() => {
-              trackEntryClick({ menu_name: 'more', position: 'sidebar' })
               setOpen(value => !value)
             }}>
             <span className={css.panelGlyph} aria-hidden="true"><IconAppsAddOutlineRegular size={wide ? 16 : 18} /></span>
@@ -143,7 +141,6 @@ export function SidebarRoot({
   toggleSidebar,
   selectPanel,
   setPinned,
-  trackEntryClick,
   useRemoteAccess,
   usePanels,
   useEntryPins,
@@ -180,7 +177,6 @@ export function SidebarRoot({
   )
   // The Windows titlebar hosts the New Session controls while the sidebar is collapsed.
   const openNewSession = (): void => {
-    trackEntryClick({ menu_name: 'new_session', position: windowsTitlebar && collapsed ? 'titlebar' : 'sidebar' })
     startSession()
   }
   // The Windows caption menus occupy the strip to the right of these controls
@@ -226,6 +222,13 @@ export function SidebarRoot({
     setPointerInside(event.clientX >= rect.left && event.clientX < rect.right
       && event.clientY >= rect.top && event.clientY < rect.bottom)
   }
+
+  const [copiedToast, setCopiedToast] = useState<number | null>(null)
+  const clearCopiedToast = useCallback((): void => { setCopiedToast(null) }, [])
+  const openPanel = useCallback((id: string): void => {
+    const panel = panels.find(candidate => candidate.id === id)
+    if (panel !== undefined) selectPanel(panel.id)
+  }, [panels, selectPanel])
 
   const darwinDesktop = isDarwinDesktop()
   // Rail resting state is the brand mark; hovering swaps in the panel icon
@@ -360,7 +363,6 @@ export function SidebarRoot({
                   setPinned={setPinned}
                   usePanelInfo={usePanelInfo}
                   selectPanel={selectPanel}
-                  trackEntryClick={trackEntryClick}
                   renderFactorySlot={renderFactorySlot}
                 />
               ))}
@@ -370,14 +372,8 @@ export function SidebarRoot({
                   label={t('panels.more')}
                   entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
                     .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
-                  onOpen={(id) => {
-                    const entry = officialEntry(id)
-                    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
-                    const panel = panels.find(candidate => candidate.id === id)
-                    if (panel !== undefined) selectPanel(panel.id)
-                  }}
+                  onOpen={openPanel}
                   onPinnedChange={setPinned}
-                  trackEntryClick={trackEntryClick}
                   renderSlot={renderSlot}
                 />
               )}
@@ -392,6 +388,10 @@ export function SidebarRoot({
         </div>
         <span className={css.scrollFade} aria-hidden="true" />
       </div>
+
+      {copiedToast !== null && (
+        <Toast key={copiedToast} tone="success" text={t('version.copied')} onDone={clearCopiedToast} />
+      )}
 
       {/* Footer actions stack above Settings in both sidebar widths. */}
       <div className={css.footArea}>

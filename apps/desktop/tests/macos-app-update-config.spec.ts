@@ -10,12 +10,12 @@ import {
 } from '../scripts/macos-app-update-config.mjs'
 
 const roots: string[] = []
-const update = { provider: 'generic' as const, publicUrl: 'https://desktop-updates.example.com/dsh-desk/feeds/mac-arm64/' }
+const update = { publicUrl: 'https://desktop-updates.example.com/dsh-desk/feeds/mac-arm64/' }
 
 async function fixture(): Promise<{ appPath: string; resourcesDir: string }> {
   const root = await mkdtemp(join(tmpdir(), 'desktop-macos-update-config-'))
   roots.push(root)
-  const appPath = join(root, 'VEGA Harness.app')
+  const appPath = join(root, 'DeepSeek Harness.app')
   const resourcesDir = join(appPath, 'Contents', 'Resources')
   await mkdir(resourcesDir, { recursive: true })
   return { appPath, resourcesDir }
@@ -27,33 +27,12 @@ afterEach(async () => {
 
 describe('macOS packaged updater configuration', () => {
   it('uses the final generic Nightly provider configured for the build', () => {
-    expect(resolveMacOSAppUpdateFeed([{ provider: 'generic', url: update.publicUrl, channel: 'stable' }]))
-      .toEqual({ ...update, channel: 'stable' })
-    for (const publish of [undefined, [], [{ provider: 'gitlab', channel: 'stable', url: update.publicUrl }],
-      [{ provider: 'github', channel: 'stable' }], [{ provider: 'generic', channel: 'invalid', url: update.publicUrl }]]) {
+    expect(resolveMacOSAppUpdateFeed([{ provider: 'generic', url: update.publicUrl, channel: 'nightly' }]))
+      .toEqual({ ...update, channel: 'nightly' })
+    for (const publish of [undefined, [], [{ provider: 'github', channel: 'nightly', url: update.publicUrl }],
+      [{ provider: 'generic', channel: 'invalid', url: update.publicUrl }]]) {
       expect(() => resolveMacOSAppUpdateFeed(publish)).toThrow(/macOS update config/u)
     }
-  })
-
-  it('resolves a github feed from repository coordinates', () => {
-    expect(resolveMacOSAppUpdateFeed([{
-      provider: 'github', owner: 'lingeniare', repo: 'vegaharness', channel: 'stable', vPrefixedTagName: true,
-    }])).toEqual({ provider: 'github', owner: 'lingeniare', repo: 'vegaharness', channel: 'stable' })
-  })
-
-  it('writes and verifies a github updater feed before signing', async () => {
-    const paths = await fixture()
-    const feed = { provider: 'github', owner: 'lingeniare', repo: 'vegaharness', channel: 'stable' } as const
-    expect(createMacOSAppUpdateConfig(feed, 'deepseek-harness-updater')).toEqual({
-      provider: 'github',
-      owner: 'lingeniare',
-      repo: 'vegaharness',
-      vPrefixedTagName: true,
-      channel: 'stable',
-      updaterCacheDirName: 'deepseek-harness-updater',
-    })
-    await writeMacOSAppUpdateConfig(paths.resourcesDir, feed, 'deepseek-harness-updater')
-    await expect(verifyMacOSAppUpdateConfig(paths.appPath, feed, 'deepseek-harness-updater')).resolves.toBeUndefined()
   })
 
   it('writes and verifies the fixed release feed before signing', async () => {
@@ -70,11 +49,12 @@ describe('macOS packaged updater configuration', () => {
 
   it.each([
     ['missing', undefined],
-    ['wrong feed', 'provider: generic\nurl: https://wrong.example.com/\nchannel: nightly\nupdaterCacheDirName: fixture\n'],
-    ['missing cache directory', `provider: generic\nurl: ${update.publicUrl}\nchannel: nightly\n`],
+    ['wrong feed', 'provider: generic\nurl: https://wrong.example.com/\nchannel: stable\nupdaterCacheDirName: fixture\n'],
+    ['missing cache directory', `provider: generic\nurl: ${update.publicUrl}\nchannel: stable\n`],
   ] as const)('rejects %s updater configuration', async (_label, contents) => {
     const paths = await fixture()
     if (contents !== undefined) await writeFile(join(paths.resourcesDir, 'app-update.yml'), contents)
+    await expect(verifyMacOSAppUpdateConfig(paths.appPath, update)).rejects.toThrow(/macOS update config/u)
   })
 
   it('rejects another updater cache directory when the signed value is known', async () => {
@@ -86,9 +66,10 @@ describe('macOS packaged updater configuration', () => {
 })
 
 
-it('seals stable into the macOS updater file and rejects a different expected channel', async () => {
+it.each(['nightly', 'develop'] as const)('seals %s into the macOS updater file and rejects a different expected channel', async (channel) => {
   const paths = await fixture()
-  const stable = resolveMacOSAppUpdateFeed([{ provider: 'generic', url: update.publicUrl, channel: 'stable' }])
-  await writeMacOSAppUpdateConfig(paths.resourcesDir, stable, 'fixture-updater')
-  await expect(verifyMacOSAppUpdateConfig(paths.appPath, stable)).resolves.toBeUndefined()
+  const nightly = resolveMacOSAppUpdateFeed([{ provider: 'generic', url: update.publicUrl, channel }])
+  await writeMacOSAppUpdateConfig(paths.resourcesDir, nightly, 'fixture-updater')
+  await expect(verifyMacOSAppUpdateConfig(paths.appPath, nightly)).resolves.toBeUndefined()
+  await expect(verifyMacOSAppUpdateConfig(paths.appPath, update)).rejects.toThrow(/does not match/u)
 })

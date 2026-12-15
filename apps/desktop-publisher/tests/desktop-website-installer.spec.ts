@@ -18,7 +18,7 @@ async function fixture(target: DesktopPublishRoute['target'] = 'mac-arm64') {
   const bytes = Buffer.from('final installer bytes')
   const route: DesktopPublishRoute = { runId: '12', attempt: '1', commit: 'a'.repeat(40), sourceRef: 'master',
     channel: 'stable', runnerName: 'mini', runnerLabel: 'dsh-mini', target, preset: 'production' }
-  const filename = `vega-harness-0.2.1-rc.5-${target}.${target === 'win-x64' ? 'exe' : 'dmg'}`
+  const filename = `deepseek-harness-0.2.1-rc.5-${target}.${target === 'win-x64' ? 'exe' : 'dmg'}`
   await writeFile(join(directory, filename), bytes)
   const manifest: DesktopRetainedManifest = { schemaVersion: 1, source: {
     runId: route.runId, attempt: route.attempt, commit: route.commit, sourceRef: route.sourceRef,
@@ -31,7 +31,7 @@ async function fixture(target: DesktopPublishRoute['target'] = 'mac-arm64') {
 it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('accepts only the final %s installer without any update files or current checkout version', async (target) => {
   const f = await fixture(target)
   f.manifest = { ...f.manifest, files: [...f.manifest.files,
-    { name: 'missing-update.zip', size: 1, sha512: 'unused' }, { name: 'stable.yml', size: 1, sha512: 'unused' }] }
+    { name: 'missing-update.zip', size: 1, sha512: 'unused' }, { name: 'nightly.yml', size: 1, sha512: 'unused' }] }
   const installer = await prepareWebsiteInstaller(f.directory, f.manifest, f.route, 'owner/repo', 'production-123')
   try {
     expect(installer.plan.version).toBe('0.2.1-rc.5')
@@ -46,7 +46,7 @@ it('rejects changed installer bytes', async () => {
   await expect(prepareWebsiteInstaller(f.directory, f.manifest, f.route, 'owner/repo', 'production-123')).rejects.toThrow('differs from build manifest')
 })
 
-it.each(['preset', 'qualification', 'attempt', 'commit', 'target', 'repository', 'runId', 'runnerName', 'sourceRef'] as const)('rejects mismatched %s even when file bytes match', async (field) => {
+it.each(['preset', 'qualification', 'attempt', 'commit', 'target', 'repository', 'runId', 'runnerName', 'sourceRef', 'channel'] as const)('rejects mismatched %s even when file bytes match', async (field) => {
   const f = await fixture()
   const source = { ...f.manifest.source }
   if (field === 'preset') source.preset = 'test'
@@ -58,6 +58,7 @@ it.each(['preset', 'qualification', 'attempt', 'commit', 'target', 'repository',
   if (field === 'runId') source.runId = '13'
   if (field === 'runnerName') source.runnerName = 'other'
   if (field === 'sourceRef') source.sourceRef = 'dsh-v0.2.1'
+  if (field === 'channel') source.channel = 'nightly'
   await expect(prepareWebsiteInstaller(f.directory, { ...f.manifest, source }, f.route, 'owner/repo', 'production-123')).rejects.toThrow('identity or production qualification mismatch')
 })
 
@@ -116,4 +117,12 @@ it('rejects an unsupported source ref even when route and manifest agree', async
   const route = { ...f.route, sourceRef: 'feature/unapproved' }
   const manifest = { ...f.manifest, source: { ...f.manifest.source, sourceRef: route.sourceRef } }
   await expect(prepareWebsiteInstaller(f.directory, manifest, route, 'owner/repo', 'production-123')).rejects.toThrow('identity or production qualification mismatch')
+})
+
+
+it.each(['develop', 'nightly'] as const)('rejects a %s installer even when the routed identity matches', async (channel) => {
+  const f = await fixture()
+  const manifest = { ...f.manifest, source: { ...f.manifest.source, channel } }
+  await expect(prepareWebsiteInstaller(f.directory, manifest, { ...f.route, channel }, 'owner/repo', 'production-123'))
+    .rejects.toThrow('identity or production qualification mismatch')
 })

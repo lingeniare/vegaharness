@@ -1,5 +1,5 @@
 /** Desktop welcome presentation; account and credential operations stay in the preload. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
@@ -175,10 +175,12 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     : waiting ? m.welcomeAuthWaiting : phase === 'expired' ? m.welcomeAuthExpired
       : phase === 'failed' ? m.welcomeAuthFailed : m.welcomeAuthExchanging
   const heading = page === 'entry' ? 'welcome-heading' : page === 'key' ? 'key-title' : 'auth-status'
+  const dismissExpiry = useCallback((): void => { setExpiryNotice(false) }, [])
+  const dismissContinueFailed = useCallback((): void => { setContinueFailed(false) }, [])
 
   return <>
-    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
-    {continueFailed && <Toast text={m.welcomeContinueFailed} onDone={() => { setContinueFailed(false) }} />}
+    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={dismissExpiry} />}
+    {continueFailed && <Toast text={m.welcomeContinueFailed} onDone={dismissContinueFailed} />}
     <div className="titlebar" aria-hidden="true" />
     <main className="welcome" aria-labelledby={heading}>
       <div className="brand">{m.welcomeBrand}</div>

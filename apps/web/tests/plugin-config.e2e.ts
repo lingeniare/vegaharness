@@ -9,17 +9,18 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
-import { HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { DESKTOP_ONLY_BUNDLES, HIDDEN_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { join } from 'node:path'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { RU_BROWSER_LOCALE, openSettings, saveFailureShot } from './support.ts'
+import { PLUGIN_TOGGLE_SETTLE_MS, ZH_BROWSER_LOCALE, openSettings, saveFailureShot } from './support.ts'
 
+const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/plugin-config', import.meta.url))
-const OFFICIAL_EXPECTED = join(SNAPSHOT_DIR, 'official.expected.md')
+const OFFICIAL_EXPECTED = join(SNAPSHOT_DIR, cuaSupported ? 'official-with-cua.expected.md' : 'official.expected.md')
 const ROW_EXPECTED = join(SNAPSHOT_DIR, 'row.expected.md')
 const BUNDLE_EXPECTED = join(SNAPSHOT_DIR, 'bundle.expected.md')
 const FIXTURE_PLUGINS = fileURLToPath(new URL('./fixtures/plugins', import.meta.url))
@@ -45,7 +46,7 @@ describe('web e2e: plugin configuration pages', () => {
     browser = await chromium.launch()
     // Chinese browser: the pages assert the localized copy the client derives
     // from it, as the rest of the settings surface does.
-    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
+    page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
@@ -62,23 +63,23 @@ describe('web e2e: plugin configuration pages', () => {
    * dialog a previous scenario left open and leaves whatever page it opened.
    */
   async function openPlugins(): Promise<Locator> {
-    if (await page.getByRole('dialog', { name: 'Настройки' }).count() > 0) {
+    if (await page.getByRole('dialog', { name: '设置' }).count() > 0) {
       await page.keyboard.press('Escape')
-      await expect.poll(() => page.getByRole('dialog', { name: 'Настройки' }).count(), { timeout: 5_000 }).toBe(0)
+      await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
     }
-    await page.getByRole('navigation', { name: 'Глобальные панели' }).getByRole('button', { name: 'Плагины', exact: true }).click()
+    await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
     const panel = page.locator('[data-plugin-panel]')
     await panel.waitFor({ timeout: 10_000 })
     while (await panel.getByRole('button', { name: /^返回/ }).count() > 0) {
       await panel.getByRole('button', { name: /^返回/ }).first().click()
     }
-    await panel.getByRole('heading', { name: 'Встроенные настройки плагина', exact: true }).waitFor({ timeout: 20_000 })
+    await panel.getByRole('heading', { name: '内置插件配置', exact: true }).waitFor({ timeout: 20_000 })
     return panel
   }
 
   /** Open one official plugin's page from its card and wait for its form. */
   async function openPage(panel: Locator, title: string): Promise<void> {
-    await panel.getByRole('button', { name: `Посмотреть ${title}`, exact: true }).click()
+    await panel.getByRole('button', { name: `查看 ${title}`, exact: true }).click()
     await panel.locator('[data-plugin-config]').waitFor({ timeout: 10_000 })
   }
 
@@ -93,42 +94,43 @@ describe('web e2e: plugin configuration pages', () => {
 
     // Every page the shipped web composition exposes: the shell executor, the
     // agent loop, subagent selection, and the DeepSeek search provider.
-    await panel.getByRole('button', { name: 'Посмотреть 网页搜索与获取', exact: true }).waitFor({ timeout: 20_000 })
+    await panel.getByRole('button', { name: '查看 网页搜索与获取', exact: true }).waitFor({ timeout: 20_000 })
     const basic = panel.locator('[data-plugin-group="basic"]')
-    expect(await basic.locator('[data-plugin-item]').count()).toBe(4)
-    expect(await basic.locator(':scope > ul > li').evaluateAll(cards => cards.map(card => card.getAttribute('data-plugin-item'))))
-      .toEqual(['subagent', 'web-search', 'agent-loop', 'shell'])
-    for (const title of ['Субагенты', 'Веб-поиск и загрузка', 'Цикл агента', 'Терминал']) {
-      expect(await basic.getByRole('button', { name: `Посмотреть ${title}`, exact: true }).count()).toBe(1)
+    expect(await basic.locator('[data-plugin-item]').count()).toBe(cuaSupported ? 5 : 4)
+    expect(await basic.locator('[data-plugin-item]').evaluateAll(cards => cards.map(card => card.getAttribute('data-plugin-item'))))
+      .toEqual(['subagent', 'web-search', 'agent-loop', 'shell', ...cuaSupported ? ['ui-cua'] : []])
+    for (const title of ['子智能体', '网页搜索与获取', 'Agent 循环', '终端']) {
+      expect(await basic.getByRole('button', { name: `查看 ${title}`, exact: true }).count()).toBe(1)
     }
     // A card carries the one-liner; the fields wait for the page.
-    expect(await basic.getByText('Ограничьте время выполнения каждой команды и объём её вывода.', { exact: true }).count()).toBe(1)
-    expect(await panel.getByLabel('Тайм-аут команды (мс)').count()).toBe(0)
+    expect(await basic.getByText('限制每条命令最多能跑多久、最多输出多少内容。', { exact: true }).count()).toBe(1)
+    expect(await panel.getByLabel('命令超时（毫秒）').count()).toBe(0)
 
     const extensions = panel.locator('[data-plugin-group="extensions"]')
-    const more = panel.getByRole('button', { name: 'Ещё', exact: true })
-    expect(await extensions.getByRole('heading', { name: 'Экспериментальные плагины', exact: true }).count()).toBe(1)
-    expect(await extensions.getByRole('button', { name: 'Ещё', exact: true }).textContent()).toBe('Ещё')
+    const more = panel.getByRole('button', { name: '更多', exact: true })
+    expect(await extensions.getByRole('heading', { name: '实验性插件', exact: true }).count()).toBe(1)
+    expect(await extensions.getByRole('button', { name: '更多', exact: true }).textContent()).toBe('更多')
     expect(await extensions.getByRole('list').isVisible()).toBe(true)
     expect(await panel.locator('[data-plugin-group="more"]').count()).toBe(0)
     await more.focus()
     await page.keyboard.press('Enter')
-    await panel.getByRole('heading', { name: 'Экспериментальные плагины', exact: true, level: 1 }).waitFor()
-    // The More list omits the shipped bundles whose own rows do not run (the visibility rule lives in
-    // ui-plugin-manager), so it holds fewer cards than the installed optional-bundle list.
+    await panel.getByRole('heading', { name: '实验性插件', exact: true, level: 1 }).waitFor()
+    // The More list omits desktop-only bundles in Web and shipped bundles whose own rows do not run (the
+    // visibility rule lives in ui-plugin-manager), so it holds fewer cards than the installed optional-bundle list.
     const bundles = await scaffold.ctx.pluginManager.listBundles()
     expect(await panel.locator('[data-plugin-group="more"] [data-plugin-package]').count())
       .toBe(bundles.filter(bundle => !HIDDEN_BUNDLES.has(bundle.name)
+        && !DESKTOP_ONLY_BUNDLES.has(bundle.name)
         && bundle.name !== '@deepseek-ai/dsh-experimental-liveshare'
         && bundle.official && (bundle.listedByDefault !== false || bundle.enabled || bundle.installed)).length)
     expect(await basic.count()).toBe(0)
     expect(await extensions.count()).toBe(0)
     expect(await panel.locator('[data-plugin-group="bundles"]').count()).toBe(0)
-    await panel.getByRole('button', { name: 'Посмотреть 开发者工具', exact: true }).click()
+    await panel.getByRole('button', { name: '查看 开发者工具', exact: true }).click()
     await panel.locator('[data-plugin-detail]').waitFor()
-    await panel.getByRole('button', { name: 'Вернуться к 实验性插件', exact: true }).click()
-    await panel.getByRole('heading', { name: 'Экспериментальные плагины', exact: true, level: 1 }).waitFor()
-    await panel.getByRole('button', { name: 'Вернуться к плагинам', exact: true }).focus()
+    await panel.getByRole('button', { name: '返回 实验性插件', exact: true }).click()
+    await panel.getByRole('heading', { name: '实验性插件', exact: true, level: 1 }).waitFor()
+    await panel.getByRole('button', { name: '返回插件', exact: true }).focus()
     await page.keyboard.press('Space')
     expect(await extensions.getByRole('list').isVisible()).toBe(true)
     expect(await panel.locator('[data-plugin-group="more"]').count()).toBe(0)
@@ -146,14 +148,14 @@ describe('web e2e: plugin configuration pages', () => {
   it('selects search and fetch providers independently and keeps each provider’s settings', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-search-api-settings'))
     const panel = await openPlugins()
-    await openPage(panel, 'Веб-поиск и загрузка')
+    await openPage(panel, '网页搜索与获取')
     // A menu's accessible name is its label followed by the selected entry, so the menus are found by id.
     const searchMenu = panel.locator('#plugin-config-web-search-provider')
     const fetchMenu = panel.locator('#plugin-config-web-fetch-provider')
-    const searchSection = panel.getByRole('region', { name: 'Поставщик веб-поиска', exact: true })
-    const fetchSection = panel.getByRole('region', { name: 'Поставщик загрузки веб-страниц', exact: true })
-    const count = panel.getByLabel('Результаты по поиску', { exact: true })
-    const save = panel.getByRole('button', { name: 'Сохранить', exact: true })
+    const searchSection = panel.getByRole('region', { name: '网页搜索提供方', exact: true })
+    const fetchSection = panel.getByRole('region', { name: '网页获取提供方', exact: true })
+    const count = panel.getByLabel('每次搜索结果数', { exact: true })
+    const save = panel.getByRole('button', { name: '保存', exact: true })
     /** Pick one entry from a menu. */
     async function choose(menu: Locator, label: string): Promise<void> {
       await menu.click()
@@ -168,12 +170,12 @@ describe('web e2e: plugin configuration pages', () => {
       return items
     }
     // The shipped composition selects no search provider and local fetch, and the page writes nothing on mount.
-    expect(await searchMenu.textContent()).toBe('Автоматически')
-    expect(await fetchMenu.textContent()).toBe('Прямая загрузка')
+    expect(await searchMenu.textContent()).toBe('自动选择')
+    expect(await fetchMenu.textContent()).toBe('本机直接获取')
     expect(await panel.getByRole('button', { name: '网页搜索提供方 自动选择', exact: true }).count()).toBe(1)
     expect(await panel.getByRole('button', { name: '网页获取提供方 本机直接获取', exact: true }).count()).toBe(1)
-    expect(await entries(searchMenu)).toEqual(['Автоматически', 'DeepSeek Search API', 'Серверный поиск DeepSeek'])
-    expect(await entries(fetchMenu)).toEqual(['Прямая загрузка', 'DeepSeek Fetch API'])
+    expect(await entries(searchMenu)).toEqual(['自动选择', 'DeepSeek Search API', 'DeepSeek 服务端搜索'])
+    expect(await entries(fetchMenu)).toEqual(['本机直接获取', 'DeepSeek Fetch API'])
     expect(await settingsDocument()).not.toContain('searchProvider:')
     // The page fixes the menu order itself; the Loader imports plugins concurrently, so the
     // Host's registration order is not the YAML row order and only its membership is checked here.
@@ -181,10 +183,10 @@ describe('web e2e: plugin configuration pages', () => {
     expect(hostWeb?.listProviders().search.map(provider => provider.id).sort()).toEqual(['deepseek-official', 'deepseek-search-api'])
     // Automatic selection states which provider the Host runs for each model and shows no provider panel.
     expect(await searchSection.getByText(
-      'Следует модели разговора: модели DeepSeek используют серверный поиск DeepSeek без платы за каждый поиск; остальные модели используют DeepSeek Search API.', { exact: true },
+      '跟随当前会话的模型：DeepSeek 模型使用 DeepSeek 服务端搜索，搜索不按次收费；其他模型使用 DeepSeek Search API。', { exact: true },
     ).count()).toBe(1)
-    expect(await searchSection.getByRole('link', { name: 'Руководство по поиску и получению', exact: true }).getAttribute('href'))
-      .toBe('https://api-docs.deepseek.com/ru-cn/guides/search')
+    expect(await searchSection.getByRole('link', { name: '网页搜索与获取指南', exact: true }).getAttribute('href'))
+      .toBe('https://api-docs.deepseek.com/zh-cn/guides/search')
     expect(await searchSection.getByRole('textbox').count()).toBe(0)
     expect(await save.isDisabled()).toBe(true)
 
@@ -194,21 +196,21 @@ describe('web e2e: plugin configuration pages', () => {
     await expect.poll(() => save.isDisabled()).toBe(true)
     await expect.poll(settingsDocument).toContain('searchProvider: deepseek-search-api')
     expect(await panel.getByRole('button', { name: '网页搜索提供方 DeepSeek Search API', exact: true }).count()).toBe(1)
-    expect(await panel.getByRole('link', { name: 'Руководство по поиску и получению', exact: true }).getAttribute('href'))
-      .toBe('https://api-docs.deepseek.com/ru-cn/guides/search')
+    expect(await panel.getByRole('link', { name: '网页搜索与获取指南', exact: true }).getAttribute('href'))
+      .toBe('https://api-docs.deepseek.com/zh-cn/guides/search')
     // Each section shows the description its selected provider registered with the Host, in the active language.
-    expect(await searchSection.getByText('会产生费用, 由「计费方式」选定的账号或 API Key 支付。', { exact: true }).count()).toBe(1)
-    expect(await fetchSection.getByText('免费，可访问内网和本机。不支持需要 JavaScript 或登录的页面, 也不支持 PDF。', { exact: true }).count()).toBe(1)
+    expect(await searchSection.getByText('会产生费用，由「计费方式」选定的账号或 API Key 支付。', { exact: true }).count()).toBe(1)
+    expect(await fetchSection.getByText('免费，可访问内网和本机。不支持需要 JavaScript 或登录的页面，也不支持 PDF。', { exact: true }).count()).toBe(1)
     // The Fetch API suggestion is text, not an action.
     expect(await fetchSection.getByRole('button').count()).toBe(1)
     expect(await save.isDisabled()).toBe(true)
 
     // The Search panel holds the result count and the billing menu, automatic by default.
     expect(await searchSection.getByRole('textbox').count()).toBe(1)
-    expect(await panel.locator('#plugin-config-web-search-billing').textContent()).toBe('Автоматически')
+    expect(await panel.locator('#plugin-config-web-search-billing').textContent()).toBe('自动')
     expect(await count.inputValue()).toBe('10')
     await count.fill('51')
-    await panel.getByText('Введите целое число от 1 до 50 или оставьте поле пустым, чтобы использовать значение по умолчанию.', { exact: true }).waitFor()
+    await panel.getByText('请填 1–50 的整数；留空表示使用默认值。', { exact: true }).waitFor()
     expect(await save.isDisabled()).toBe(true)
     for (const menu of [searchMenu, fetchMenu]) expect(await menu.isDisabled()).toBe(true)
     await count.fill('10')
@@ -216,17 +218,17 @@ describe('web e2e: plugin configuration pages', () => {
 
     // The Fetch API shows only its billing menu, and the page saves the billing with the selection.
     await choose(fetchMenu, 'DeepSeek Fetch API')
-    expect(await fetchSection.getByText('无法访问内网和本机。会产生费用, 由「计费方式」选定的账号或 API Key 支付。', { exact: true }).count()).toBe(1)
+    expect(await fetchSection.getByText('无法访问内网和本机。会产生费用，由「计费方式」选定的账号或 API Key 支付。', { exact: true }).count()).toBe(1)
     expect(await fetchSection.getByRole('textbox').count()).toBe(0)
     expect(await fetchSection.getByRole('button').count()).toBe(2)
     const fetchBilling = panel.locator('#plugin-config-web-fetch-billing')
     await choose(fetchBilling, 'DeepSeek API Key')
-    await fetchSection.getByText('Использует ключ API со страницы моделей; сначала задайте его.', { exact: true }).waitFor()
+    await fetchSection.getByText('使用「模型」页配置的 API Key，需要先配置。', { exact: true }).waitFor()
     await save.click()
     await expect.poll(() => save.isDisabled()).toBe(true)
     await expect.poll(settingsDocument).toContain('fetchProvider: deepseek-fetch-api')
     await expect.poll(settingsDocument).toContain('fetchBilling: api-key')
-    await choose(fetchBilling, 'Автоматически')
+    await choose(fetchBilling, '自动')
     await save.click()
     await expect.poll(() => save.isDisabled()).toBe(true)
     await expect.poll(settingsDocument).not.toContain('fetchBilling:')
@@ -234,20 +236,20 @@ describe('web e2e: plugin configuration pages', () => {
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await openPlugins()
-    await openPage(panel, 'Веб-поиск и загрузка')
+    await openPage(panel, '网页搜索与获取')
     expect(await searchMenu.textContent()).toBe('DeepSeek Search API')
     expect(await fetchMenu.textContent()).toBe('DeepSeek Fetch API')
     const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'web-search.expected.md'), snapshot, MODE)
 
-    await choose(fetchMenu, 'Прямая загрузка')
+    await choose(fetchMenu, '本机直接获取')
     await save.click()
     await expect.poll(() => save.isDisabled()).toBe(true)
     await expect.poll(settingsDocument).not.toContain('fetchProvider: deepseek-fetch-api')
 
-    await choose(searchMenu, 'Серверный поиск DeepSeek')
+    await choose(searchMenu, 'DeepSeek 服务端搜索')
     const messagesEndpoint = panel.locator('#plugin-config-web-search-endpoint')
-    expect(await panel.getByLabel('Максимум поисков на запрос', { exact: true }).inputValue()).toBe('5')
+    expect(await panel.getByLabel('单次请求最多搜索次数', { exact: true }).inputValue()).toBe('5')
     await messagesEndpoint.fill('https://messages.test/anthropic/v1')
     await save.click()
     await expect.poll(() => save.isDisabled()).toBe(true)
@@ -255,10 +257,10 @@ describe('web e2e: plugin configuration pages', () => {
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await openPlugins()
-    await openPage(panel, 'Веб-поиск и загрузка')
-    expect(await searchMenu.textContent()).toBe('Серверный поиск DeepSeek')
+    await openPage(panel, '网页搜索与获取')
+    expect(await searchMenu.textContent()).toBe('DeepSeek 服务端搜索')
     expect(await messagesEndpoint.inputValue()).toBe('https://messages.test/anthropic/v1')
-    expect(await entries(searchMenu)).toEqual(['Автоматически', 'DeepSeek Search API', 'Серверный поиск DeepSeek'])
+    expect(await entries(searchMenu)).toEqual(['自动选择', 'DeepSeek Search API', 'DeepSeek 服务端搜索'])
     expect(await save.isDisabled()).toBe(true)
     expect(await settingsDocument()).toContain('searchProvider: deepseek-official')
     await choose(searchMenu, 'DeepSeek Search API')
@@ -268,87 +270,89 @@ describe('web e2e: plugin configuration pages', () => {
     await expect.poll(settingsDocument).toContain('searchProvider: deepseek-search-api')
     expect(await settingsDocument()).toContain('count: 20')
     // Automatic selection clears the stored provider.
-    await choose(searchMenu, 'Автоматически')
+    await choose(searchMenu, '自动选择')
     await save.click()
     await expect.poll(() => save.isDisabled()).toBe(true)
     await expect.poll(settingsDocument).not.toContain('searchProvider:')
-    expect(await searchMenu.textContent()).toBe('Автоматически')
+    expect(await searchMenu.textContent()).toBe('自动选择')
     expect(await settingsDocument()).not.toMatch(/ApiKeyEnv:|searchBaseURL:|fetchBaseURL:/)
     expect(tripwire.pageErrors).toEqual([])
   })
 
   it('saves subagent limits and resets them to the deployment defaults', async () => {
     const panel = await openPlugins()
-    await openPage(panel, 'Субагенты')
-    const depth = panel.getByLabel('Максимальная глубина рекурсии', { exact: true })
-    const capacity = panel.getByLabel('Предел параллелизма субагентов', { exact: true })
+    await openPage(panel, '子智能体')
+    const depth = panel.getByLabel('最大递归深度', { exact: true })
+    const capacity = panel.getByLabel('子智能体并行数量上限', { exact: true })
     expect(await depth.inputValue()).toBe('1')
     expect(await capacity.inputValue()).toBe('8')
     await depth.fill('2')
     await capacity.fill('12')
-    await panel.getByRole('button', { name: 'Сохранить', exact: true }).click()
-    await expect.poll(() => panel.getByRole('button', { name: 'Сохранить', exact: true }).isDisabled()).toBe(true)
+    await panel.getByRole('button', { name: '保存', exact: true }).click()
+    await expect.poll(() => panel.getByRole('button', { name: '保存', exact: true }).isDisabled()).toBe(true)
     await expect.poll(settingsDocument).toContain('maxActiveSubagents: 12')
     await expect.poll(settingsDocument).toContain('maxDepth: 2')
     await openPlugins()
-    await openPage(panel, 'Субагенты')
+    await openPage(panel, '子智能体')
     const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'subagent.expected.md'), snapshot, MODE)
     const controlHeight = await depth.evaluate(element => element.getBoundingClientRect().height)
     await depth.fill('1.5')
     expect(await depth.evaluate(element => element.getBoundingClientRect().height)).toBe(controlHeight)
-    expect(await panel.getByRole('button', { name: 'Сохранить', exact: true }).isDisabled()).toBe(true)
+    expect(await panel.getByRole('button', { name: '保存', exact: true }).isDisabled()).toBe(true)
     await depth.fill('2')
-    await panel.getByRole('button', { name: 'Сбросить до значения по умолчанию', exact: true }).first().click()
-    await panel.getByRole('button', { name: 'Сбросить до значения по умолчанию', exact: true }).first().click()
-    await panel.getByRole('button', { name: 'Сохранить', exact: true }).click()
-    await expect.poll(() => panel.getByRole('button', { name: 'Сохранить', exact: true }).isDisabled()).toBe(true)
+    await panel.getByRole('button', { name: '恢复默认', exact: true }).first().click()
+    await panel.getByRole('button', { name: '恢复默认', exact: true }).first().click()
+    await panel.getByRole('button', { name: '保存', exact: true }).click()
+    await expect.poll(() => panel.getByRole('button', { name: '保存', exact: true }).isDisabled()).toBe(true)
     await openPlugins()
-    await openPage(panel, 'Субагенты')
+    await openPage(panel, '子智能体')
     expect(await depth.inputValue()).toBe('1')
     expect(await capacity.inputValue()).toBe('8')
-    await panel.getByRole('button', { name: 'Вернуться к плагинам', exact: true }).click()
+    await panel.getByRole('button', { name: '返回插件', exact: true }).click()
   })
 
   it('opens field explanations with the keyboard and retains unsaved edits', async () => {
     const panel = await openPlugins()
-    await openPage(panel, 'Субагенты')
-    const depth = panel.getByLabel('Максимальная глубина рекурсии', { exact: true })
+    await openPage(panel, '子智能体')
+    const depth = panel.getByLabel('最大递归深度', { exact: true })
     await depth.fill('2')
-    const depthHelp = panel.getByRole('button', { name: 'О максимальной глубине рекурсии', exact: true })
-    expect(await panel.getByRole('region', { name: 'О максимальной глубине рекурсии', exact: true }).count()).toBe(0)
+    const depthHelp = panel.getByRole('button', { name: '最大递归深度说明', exact: true })
+    expect(await panel.getByRole('region', { name: '最大递归深度说明', exact: true }).count()).toBe(0)
     await depthHelp.press('Enter')
-    const depthRules = panel.getByRole('region', { name: 'О максимальной глубине рекурсии', exact: true })
+    const depthRules = panel.getByRole('region', { name: '最大递归深度说明', exact: true })
     await depthRules.waitFor()
-    expect(await depthRules.getByText('Ограничивает количество уровней субагентов, которые может создать агент.', { exact: true }).count()).toBe(1)
-    const depthTable = depthRules.getByRole('table', { name: 'О максимальной глубине рекурсии', exact: true })
+    expect(await depthRules.getByText('限制 Agent 创建子智能体的递归层级。', { exact: true }).count()).toBe(1)
+    const depthTable = depthRules.getByRole('table', { name: '最大递归深度说明', exact: true })
     expect(await depthTable.getByRole('row', { name: '0 禁用子智能体', exact: true }).count()).toBe(1)
     expect(await depthTable.getByRole('row', { name: '1 仅允许主 Agent 创建子智能体', exact: true }).count()).toBe(1)
-    expect(await depthRules.getByText('Если инструмент определяет собственную максимальную глубину рекурсии, этот параметр имеет приоритет.', { exact: true }).count()).toBe(1)
+    expect(await depthRules.getByText('如果某个工具单独设置了最大递归深度，以该工具的设置为准。', { exact: true }).count()).toBe(1)
     await depthHelp.press('Enter')
     expect(await depthRules.count()).toBe(0)
     expect(await depth.inputValue()).toBe('2')
-    await panel.getByRole('button', { name: 'О пределе параллелизма субагентов', exact: true }).click()
-    const capacityRules = panel.getByRole('region', { name: 'О пределе параллелизма субагентов', exact: true })
-    expect(await capacityRules.getByText('Общее количество действующих субагентов под одним и тем же основным агентом на всех уровнях рекурсии. Главный Агент исключен. Новые запросы на запуск отклоняются при достижении предела.', { exact: true }).count()).toBe(1)
-    await panel.getByRole('button', { name: 'Вернуться к плагинам', exact: true }).click()
-    await openPage(panel, 'Субагенты')
+    await panel.getByRole('button', { name: '子智能体并行数量上限说明', exact: true }).click()
+    const capacityRules = panel.getByRole('region', { name: '子智能体并行数量上限说明', exact: true })
+    expect(await capacityRules.getByText('同一主 Agent 下，所有递归层级同时存活的子智能体总数，主 Agent 不计入。达到上限时，新的启动请求会被拒绝。', { exact: true }).count()).toBe(1)
+    await panel.getByRole('button', { name: '返回插件', exact: true }).click()
+    await openPage(panel, '子智能体')
     expect(await depth.inputValue()).toBe('1')
   })
 
   it('saves limits and the model allowlist together from the shared card', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-subagent-model-selection'))
     const panel = await openPlugins()
-    await openPage(panel, 'Субагенты')
-    const toggle = panel.getByRole('switch', { name: 'Разрешить агентам выбирать модели для субагентов' })
+    await openPage(panel, '子智能体')
+    const toggle = panel.getByRole('switch', { name: '允许 Agent 为子智能体选择模型' })
 
-    await panel.getByLabel('Максимальная глубина рекурсии', { exact: true }).fill('2')
+    await panel.getByLabel('最大递归深度', { exact: true }).fill('2')
+    await panel.getByRole('button', { name: '子智能体默认模型 与父 Agent 相同' }).click()
+    await page.getByRole('menuitem', { name: 'DeepSeek-V4-Flash · DeepSeek', exact: true }).click()
     await toggle.click()
-    const models = panel.getByRole('group', { name: 'Модели агенты могут выбирать' })
+    const models = panel.getByRole('group', { name: 'Agent 可选择的模型' })
     await models.waitFor({ timeout: 10_000 })
     const firstModel = models.getByRole('checkbox').first()
     await firstModel.check()
-    const save = panel.getByRole('button', { name: 'Сохранить', exact: true })
+    const save = panel.getByRole('button', { name: '保存', exact: true })
     await save.click()
 
     // The Save label returns only after both namespace controllers settle.
@@ -357,6 +361,7 @@ describe('web e2e: plugin configuration pages', () => {
     expect(saved).toContain('id: subagent-model-selection-settings')
     expect(saved).toContain('maxDepth: 2')
     expect(saved).toContain('enabled: true')
+    expect(saved).toContain('defaultModel:')
     expect(saved).toContain('allowedModels:')
     expect(saved).toContain('provider:')
     expect(saved).toContain('model:')
@@ -367,17 +372,20 @@ describe('web e2e: plugin configuration pages', () => {
     await expect.poll(async () => (await settingsDocument()).includes('enabled: false'), { timeout: 10_000 })
       .toBe(true)
     await expect.poll(() => toggle.getAttribute('aria-checked'), { timeout: 5_000 }).toBe('false')
+    await openPlugins()
+    await openPage(panel, '子智能体')
+    await panel.getByRole('button', { name: /^子智能体默认模型 DeepSeek-V4-Flash · / }).waitFor()
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
   it('stages an edit and writes it only when saved', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-write'))
     const panel = await openPlugins()
-    await openPage(panel, 'Терминал')
+    await openPage(panel, '终端')
     const entry = [...scaffold.ctx.loader.entries()].find(row => row.options.id === 'bash-sandbox')!
     const fiber = entry.fiber
 
-    const timeout = panel.getByLabel('Тайм-аут команды (мс)')
+    const timeout = panel.getByLabel('命令超时（毫秒）')
     await timeout.waitFor({ timeout: 10_000 })
     // The composed default this deployment ships, before any user layer.
     expect(await timeout.inputValue()).toBe('60000')
@@ -387,7 +395,7 @@ describe('web e2e: plugin configuration pages', () => {
     // Nothing crosses the wire until the user saves: leaving the control is
     // not a decision to store the value.
     expect(await settingsDocument()).not.toContain('timeoutMs')
-    const save = panel.getByRole('button', { name: 'Сохранить', exact: true })
+    const save = panel.getByRole('button', { name: '保存', exact: true })
     await expect.poll(() => save.isEnabled(), { timeout: 5_000 }).toBe(true)
     await save.click()
 
@@ -397,8 +405,8 @@ describe('web e2e: plugin configuration pages', () => {
     expect(entry.fiber === fiber).toBe(true)
     // Presence in the user layer is what the badge reports, and the reset is
     // offered only for a field that has one.
-    await expect.poll(() => panel.getByText('Переопределено').count(), { timeout: 5_000 }).toBe(1)
-    expect(await panel.getByRole('button', { name: 'Сбросить до значения по умолчанию' }).count()).toBe(1)
+    await expect.poll(() => panel.getByText('已覆盖').count(), { timeout: 5_000 }).toBe(1)
+    expect(await panel.getByRole('button', { name: '恢复默认' }).count()).toBe(1)
     // A settled form offers no save to repeat.
     await expect.poll(() => save.isDisabled(), { timeout: 5_000 }).toBe(true)
     expect(tripwire.pageErrors).toEqual([])
@@ -407,16 +415,16 @@ describe('web e2e: plugin configuration pages', () => {
   it('drops a staged edit when the page is left, without touching the document', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-leave'))
     const panel = await openPlugins()
-    await openPage(panel, 'Терминал')
-    const timeout = panel.getByLabel('Тайм-аут команды (мс)')
+    await openPage(panel, '终端')
+    const timeout = panel.getByLabel('命令超时（毫秒）')
     await timeout.waitFor({ timeout: 10_000 })
 
     await timeout.fill('7000')
-    await panel.getByRole('button', { name: 'Вернуться к плагинам' }).click()
-    await panel.getByRole('heading', { name: 'Встроенные настройки плагина', exact: true }).waitFor({ timeout: 10_000 })
-    await openPage(panel, 'Терминал')
+    await panel.getByRole('button', { name: '返回插件' }).click()
+    await panel.getByRole('heading', { name: '内置插件配置', exact: true }).waitFor({ timeout: 10_000 })
+    await openPage(panel, '终端')
 
-    await expect.poll(() => panel.getByLabel('Тайм-аут команды (мс)').inputValue(), { timeout: 5_000 }).toBe('12000')
+    await expect.poll(() => panel.getByLabel('命令超时（毫秒）').inputValue(), { timeout: 5_000 }).toBe('12000')
     expect(await settingsDocument()).toContain('timeoutMs: 12000')
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
@@ -424,38 +432,38 @@ describe('web e2e: plugin configuration pages', () => {
   it('refuses to save a draft that is not a number', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-invalid'))
     const panel = await openPlugins()
-    await openPage(panel, 'Терминал')
-    const timeout = panel.getByLabel('Тайм-аут команды (мс)')
+    await openPage(panel, '终端')
+    const timeout = panel.getByLabel('命令超时（毫秒）')
     await timeout.waitFor({ timeout: 10_000 })
 
     await timeout.fill('soon')
 
-    const save = panel.getByRole('button', { name: 'Сохранить', exact: true })
+    const save = panel.getByRole('button', { name: '保存', exact: true })
     await expect.poll(() => save.isDisabled(), { timeout: 5_000 }).toBe(true)
-    expect(await panel.getByText('Введите число или оставьте поле пустым, чтобы использовать значение по умолчанию.').count()).toBe(1)
+    expect(await panel.getByText('请填数字；留空表示使用默认值。').count()).toBe(1)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
   it('clears the field back to the composed default on reset', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-reset'))
     const panel = await openPlugins()
-    await openPage(panel, 'Терминал')
-    const timeout = panel.getByLabel('Тайм-аут команды (мс)')
+    await openPage(panel, '终端')
+    const timeout = panel.getByLabel('命令超时（毫秒）')
     await timeout.waitFor({ timeout: 10_000 })
     expect(await timeout.inputValue()).toBe('12000')
 
     // The reset stages the composed default; the document still carries the
     // override until the save lands.
-    await panel.getByRole('button', { name: 'Сбросить до значения по умолчанию' }).click()
+    await panel.getByRole('button', { name: '恢复默认' }).click()
     await expect.poll(() => timeout.inputValue(), { timeout: 5_000 }).toBe('60000')
     expect(await settingsDocument()).toContain('timeoutMs: 12000')
 
-    await panel.getByRole('button', { name: 'Сохранить', exact: true }).click()
+    await panel.getByRole('button', { name: '保存', exact: true }).click()
 
     await expect.poll(async () => (await settingsDocument()).includes('timeoutMs'), { timeout: 10_000 })
       .toBe(false)
     expect(await timeout.inputValue()).toBe('60000')
-    expect(await panel.getByText('Переопределено').count()).toBe(0)
+    expect(await panel.getByText('已覆盖').count()).toBe(0)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
@@ -464,10 +472,10 @@ describe('web e2e: plugin configuration pages', () => {
     const panel = await openPlugins()
 
     // Off, the bundle's browser half is not loaded and the row has no configuration to open.
-    await panel.getByRole('button', { name: 'Посмотреть @fixture/live-client', exact: true }).click()
+    await panel.getByRole('button', { name: '查看 @fixture/live-client', exact: true }).click()
     const row = panel.locator('[data-plugin-row]', { hasText: 'fixture-live-client' })
     await row.waitFor({ timeout: 10_000 })
-    expect(await panel.getByRole('button', { name: 'Настроить @fixture/live-client' }).count()).toBe(0)
+    expect(await panel.getByRole('button', { name: '配置 @fixture/live-client' }).count()).toBe(0)
 
     // Off, the bundle's page carries no contribution either: the browser half
     // that would make them is not loaded.
@@ -478,13 +486,15 @@ describe('web e2e: plugin configuration pages', () => {
     // reload; its registration puts the configure control on the row, and
     // its detail contributions on the bundle's page: the action before the
     // page's own switch, the badge beside the title, the section after the rows.
-    await panel.getByRole('switch', { name: 'Включить @fixture/live-client' }).click()
-    const configure = panel.getByRole('button', { name: 'Настроить @fixture/live-client' })
+    const toggle = panel.getByRole('switch', { name: '启用 @fixture/live-client' })
+    await toggle.click()
+    const configure = panel.getByRole('button', { name: '配置 @fixture/live-client' })
     await configure.waitFor({ timeout: 30_000 })
     await bundlePage.locator('[data-live-section="bundle"]').waitFor({ timeout: 10_000 })
     // The page's own view of the row follows the Host's change event, which
     // can land after the browser half mounted; the golden holds the settled page.
-    await row.getByText('Выполняется', { exact: true }).waitFor({ timeout: 10_000 })
+    await row.getByText('运行中', { exact: true }).waitFor({ timeout: 10_000 })
+    await expect.poll(() => toggle.isEnabled(), { timeout: PLUGIN_TOGGLE_SETTLE_MS }).toBe(true)
     expect(await bundlePage.getByRole('button', { name: '夹具操作' }).count()).toBe(1)
     expect(await bundlePage.locator('[data-live-badge="bundle"]').textContent()).toBe('夹具标签')
     expect(await bundlePage.getByRole('region', { name: '夹具区块' }).getByText('来自夹具的区块内容').count()).toBe(1)
@@ -504,17 +514,17 @@ describe('web e2e: plugin configuration pages', () => {
     expect(await rowPage.locator('[data-live-section="row"]').count()).toBe(1)
     const form = rowPage.getByRole('form', { name: '动态插件配置' })
     await form.getByLabel('问候语').fill('你好')
-    await form.getByRole('button', { name: 'Сохранить' }).click()
+    await form.getByRole('button', { name: '保存' }).click()
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liveSaves), { timeout: 5_000 }).toBe('1')
 
     const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(ROW_EXPECTED, snapshot, MODE)
-    await rowPage.getByRole('button', { name: 'Вернуться к @fixture/live-client' }).click()
+    await rowPage.getByRole('button', { name: '返回 @fixture/live-client' }).click()
     await bundlePage.waitFor({ timeout: 10_000 })
 
     // An official plugin's page is another subject; the fixture's entries render nothing for it.
-    await panel.getByRole('button', { name: 'Вернуться к плагинам' }).click()
-    await openPage(panel, 'Терминал')
+    await panel.getByRole('button', { name: '返回插件' }).click()
+    await openPage(panel, '终端')
     const itemPage = panel.locator('[data-plugin-item-detail]')
     expect(await itemPage.locator('[data-live-action], [data-live-badge], [data-live-section]').count()).toBe(0)
     expect(tripwire.pageErrors).toEqual([])
@@ -522,7 +532,9 @@ describe('web e2e: plugin configuration pages', () => {
 
   it.skipIf(MODE === 'record')('keeps the fixture inventory closed', async () => {
     expect(tripwire.warnings).toEqual([])
-    await assertFixtureInventory(SNAPSHOT_DIR, ['bundle.expected.md', 'official.expected.md', 'row.expected.md', 'subagent.expected.md', 'web-search.expected.md'])
+    await assertFixtureInventory(SNAPSHOT_DIR, [
+      'bundle.expected.md', 'official.expected.md', 'official-with-cua.expected.md', 'row.expected.md', 'subagent.expected.md', 'web-search.expected.md',
+    ])
   })
 })
 
@@ -534,20 +546,20 @@ describe('web e2e: a community plugin settings page', () => {
     onTestFinished(() => scaffold.close())
     const browser = await chromium.launch()
     onTestFinished(() => browser.close())
-    const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: RU_BROWSER_LOCALE })
+    const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     const console = watchConsole(page)
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-settings-section'))
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.getByRole('navigation', { name: 'Глобальные панели' }).getByRole('button', { name: 'Плагины', exact: true }).click()
+    await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
     const panel = page.locator('[data-plugin-panel]')
-    await panel.getByRole('button', { name: 'Посмотреть @fixture/settings-section', exact: true }).click({ timeout: 20_000 })
+    await panel.getByRole('button', { name: '查看 @fixture/settings-section', exact: true }).click({ timeout: 20_000 })
     const row = panel.locator('[data-plugin-row]', { hasText: 'fixture-settings-section' })
     await row.waitFor({ timeout: 10_000 })
-    const configure = panel.getByRole('button', { name: 'Настроить @fixture/settings-section' })
+    const configure = panel.getByRole('button', { name: '配置 @fixture/settings-section' })
     expect(await configure.count()).toBe(0)
 
     // Switched on, the browser half mounts and its settings page claims the row.
-    await panel.getByRole('switch', { name: 'Включить @fixture/settings-section' }).click()
+    await panel.getByRole('switch', { name: '启用 @fixture/settings-section' }).click()
     await configure.waitFor({ timeout: 30_000 })
     await configure.click()
     const rowPage = panel.locator('[data-plugin-row-detail="@fixture/settings-section#fixture-settings-section"]')
@@ -556,8 +568,8 @@ describe('web e2e: a community plugin settings page', () => {
       .getByText('Settings content from the fixture', { exact: true }).waitFor({ timeout: 10_000 })
 
     // Settings keeps the same page in its navigation.
-    await openSettings(page, 'ru')
-    const dialog = page.getByRole('dialog', { name: 'Настройки', exact: true })
+    await openSettings(page, 'zh')
+    const dialog = page.getByRole('dialog', { name: '设置', exact: true })
     await dialog.getByRole('navigation').getByRole('button', { name: 'Fixture settings', exact: true }).click()
     await dialog.getByRole('region', { name: 'Fixture settings', exact: true })
       .getByText('Settings content from the fixture', { exact: true }).waitFor({ timeout: 10_000 })

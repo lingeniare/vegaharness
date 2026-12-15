@@ -8,6 +8,10 @@ export type AgentPresetSettingsKey =
   | 'builtInGroup'
   | 'customGroup'
   | 'seatHint'
+  | 'composerSeatHint'
+  | 'composerSeatLabel'
+  | 'composerNoticeTitle'
+  | 'composerNoticeBody'
   | 'headerHint'
   | 'nav'
   | 'sectionIntro'
@@ -15,6 +19,8 @@ export type AgentPresetSettingsKey =
   | 'view'
   | 'presetStandardName'
   | 'presetStandardDescription'
+  | 'presetChatName'
+  | 'presetChatDescription'
   | 'presetPtcName'
   | 'presetPtcDescription'
   | 'presetMinimalName'
@@ -38,9 +44,14 @@ export type AgentPresetSettingsKey =
 export const en: Record<AgentPresetSettingsKey, string> = {
   ...guideEn,
   builtInGroup: 'Built-in', customGroup: 'Custom',
-  sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to VEGA.',
+  sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to DSH.',
 
   seatHint: 'Choose the agent preset for your new task',
+  composerSeatHint: 'Choose the agent preset this task continues with',
+  composerSeatLabel: 'Agent preset: {name}',
+  composerNoticeTitle: 'You can switch modes before starting the conversation',
+  composerNoticeBody:
+    'The mode sets the agent’s tools and how it works. Use Standard mode to carry out tasks, or Chat mode for conversation and everyday search.',
   headerHint: 'The agent preset chosen when this task started',
   nav: 'Agent presets',
 
@@ -50,6 +61,9 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   presetStandardName: 'Standard mode',
   presetStandardDescription:
     'Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.',
+  presetChatName: 'Chat mode',
+  presetChatDescription:
+    'A conversation close to DeepSeek Chat on the web. It searches the web and reads links as needed, and does not read or change files or run commands.',
   presetPtcName: 'PTC mode',
   presetPtcDescription:
     'Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results.',
@@ -58,7 +72,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
     'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
   presetCordisName: 'Creator mode',
   presetCordisDescription:
-    'Customize VEGA through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+    'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
 
   inUse: 'New task default',
 
@@ -72,12 +86,13 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 
   creatorDraft: 'Let the agent help me create a preset',
   createPlugin: 'Let the agent create a plugin',
-  createPluginDescription: 'Enter Creator mode and make your own VEGA plugin',
+  createPluginDescription: 'Enter Creator mode and make your own DSH plugin',
   createPluginChecking: 'Checking whether Creator mode is available',
   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
   createPluginMissing: 'Creator mode is not included in this configuration',
 
 }
+
 
 // The resolution itself is the shared fold in `dsh-agent-preset-registry/display`,
 // re-exported here so every surface in this plugin reads one path; the
@@ -85,47 +100,59 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 export { isBuiltInPreset, presetDisplayText } from '@deepseek-ai/dsh-agent-preset-registry/display'
 export type { PresetDisplaySource, PresetDisplayText } from '@deepseek-ai/dsh-agent-preset-registry/types'
 
+
+
+
+
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   ...guideRu,
-  builtInGroup: 'Встроенные', customGroup: 'Пользовательские',
-  sectionIntro: 'Выберите инструменты агента и принцип его работы. Используйте Стандартный режим для повседневных задач или Режим создания, чтобы добавить возможности в VEGA.',
+  builtInGroup: 'Встроенный', customGroup: 'Пользовательский',
+  sectionIntro: 'Выбирайте инструменты агента и то, как они работают. Используйте стандартный режим для повседневных задач или режим Creator, чтобы расширить возможности DSH.',
 
-  seatHint: 'Выберите режим агента для новой задачи',
-  headerHint: 'Режим агента, выбранный при запуске этой задачи',
-  nav: 'Режимы агента',
+  seatHint: 'Выберите предустановку агента для вашей новой задачи',
+  composerSeatHint: 'Выберите предустановку агента, с которой продолжится эта задача',
+  composerSeatLabel: 'Предустановка агента: {name}',
+  composerNoticeTitle: 'Перед началом диалога можно сменить режим',
+  composerNoticeBody:
+    'Режим определяет инструменты агента и то, как он работает. Используйте стандартный режим для выполнения задач или режим чата для общения и повседневного поиска.',
+  headerHint: 'Предварительная настройка агента, выбранная при запуске этой задачи',
+  nav: 'Настройки агента',
 
-  setDefault: 'Использовать по умолчанию для новых задач',
-  view: 'Просмотреть конфигурацию',
+  setDefault: 'Установить в качестве новой задачи по умолчанию',
+  view: 'Посмотреть конфигурацию',
 
   presetStandardName: 'Стандартный режим',
   presetStandardDescription:
-    'Работа с кодом, файлами и информацией. Подходит для большинства задач: при необходимости доступны поиск, редактирование, команды терминала и другие инструменты.',
+    'Работайте с кодом, файлами и информацией. Подходит для большинства задач, с поиском, редактированием, командами терминала и другими инструментами, доступными по мере необходимости.',
+  presetChatName: 'Режим чата',
+  presetChatDescription:
+    'Диалог, близкий к DeepSeek в веб-версии. Агент при необходимости ищет в интернете и читает ссылки; он не читает и не изменяет файлы и не выполняет команды.',
   presetPtcName: 'Режим PTC',
   presetPtcDescription:
-    'Включает все возможности Стандартного режима. Лучше подходит для задач, в которых нужно пакетно вызывать инструменты, а затем фильтровать, упорядочивать, удалять дубликаты, подсчитывать или обобщать результаты.',
+    'Включает все возможности стандартного режима. Лучше подходит для задач, которые вызывают инструменты в пакетном режиме, а затем фильтруют, организуют, дедуплицируют, подсчитывают или суммируют результаты.',
   presetMinimalName: 'Минимальный режим',
   presetMinimalDescription:
-    'Агент использует терминал и инструменты для чтения изображений, а также сжатие контекста. Подходит для тестирования и сравнения базовых возможностей агента.',
-  presetCordisName: 'Режим создания',
+    'Агент использует терминал и чтение изображений со сжатием контекста. Полезно для тестирования и сравнения его базовой производительности.',
+  presetCordisName: 'Режим автора',
   presetCordisDescription:
-    'Настраивайте VEGA в диалоге. Попросите агента написать плагины, добавляющие функции или элементы интерфейса, либо объедините инструменты и промпты, чтобы создать собственный режим.',
+    'Настройте DSH через разговор. Позвольте агенту писать плагины, которые добавляют функции или пользовательский интерфейс, или комбинируйте инструменты и подсказки для создания собственного режима.',
 
-  inUse: 'По умолчанию для новых задач',
+  inUse: 'Новая задача по умолчанию',
 
   noDescription: 'Нет описания.',
   brokenBadge: 'Не удалось загрузить',
 
-  switchRefused: 'Не удалось переключиться на «{name}»: {reason}',
+  switchRefused: 'Не удалось переключиться на {name}: {reason}',
   standardUnavailable: 'Стандартный режим недоступен. Восстановите его или выберите другой доступный режим.',
 
   close: 'Закрыть',
 
-  creatorDraft: 'Попросить агента создать режим',
-  createPlugin: 'Попросить агента создать плагин',
-  createPluginDescription: 'Перейдите в Режим создания и создайте собственный плагин VEGA',
-  createPluginChecking: 'Проверка доступности Режима создания',
-  createPluginUnavailable: 'Временно недоступно. Откройте это меню снова, чтобы повторить',
-  createPluginMissing: 'Режим создания не предусмотрен в этой конфигурации',
+  creatorDraft: 'Позвольте агенту помочь мне создать пресет',
+  createPlugin: 'Позвольте агенту создать плагин',
+  createPluginDescription: 'Войдите в режим Creator и создайте свой собственный плагин DSH.',
+  createPluginChecking: 'Проверка доступности режима Creator',
+  createPluginUnavailable: 'Временно недоступен. Откройте это меню еще раз, чтобы повторить попытку.',
+  createPluginMissing: 'Режим Creator не включен в эту конфигурацию.',
 
 } satisfies Record<keyof typeof en, string>

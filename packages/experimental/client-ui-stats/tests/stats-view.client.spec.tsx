@@ -8,7 +8,7 @@
  * varies one field and asserts visible labels.
  */
 
-import { createElement, type ReactElement } from 'react'
+import { createElement, isValidElement, type ReactElement } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AttachmentId, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
@@ -16,7 +16,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { StatsView } from '../src/client/StatsView.tsx'
-import { ru } from '../src/client/locales.ts'
+import { COLUMNS, turnRows } from '../src/client/StatsTable.tsx'
+import { zh } from '../src/client/locales.ts'
 import { createStatsPreferences, type StatsPreferences } from '../src/client/stats-preferences.ts'
 import css from '../src/client/stats.module.css'
 import {
@@ -30,10 +31,10 @@ import type {
   LoadOlderResult,
 } from '../src/client/stats-contract.ts'
 
-const t = makeTranslate(ru)
+const t = makeTranslate(zh)
 
 /** Translate one dictionary key with its interpolation params. */
-function say(key: keyof typeof ru, params?: Record<string, unknown>): string {
+function say(key: keyof typeof zh, params?: Record<string, unknown>): string {
   return t(key, params)
 }
 
@@ -1123,7 +1124,7 @@ describe('turn rows', () => {
     const did = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[2] as HTMLTableCellElement
     expect(within(did).queryByText(say('did.more', { count: 1 }))).toBeNull()
     expect(within(did).queryByText(say('tool.failed', { count: 1 }))).toBeNull()
-    expect(within(did).queryByText(/симв/)).toBeNull()
+    expect(within(did).queryByText(/字符/)).toBeNull()
     expect(did.getAttribute('title')).toBe(say('did.title', { calls: 3, tools: 'read ×1 · edit ×1 · write ×1' }))
   })
 
@@ -1396,7 +1397,7 @@ describe('turn rows', () => {
     expect(screen.getByText(say('event.system.detail', {
       action: say('event.system.clear'), chars: formatChars(0),
     }))).toBeTruthy()
-    expect(screen.getAllByText(/добавлено read|added read/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/新增 read|added read/).length).toBeGreaterThan(0)
     expect(screen.getByText(say('event.prune.detail', { tokens: formatTokens(4_000) }))).toBeTruthy()
     expect(screen.getAllByText(say('event.request-context'))).toHaveLength(3)
     expect(screen.getByText(say('event.context.detail', { provider: 'p', model: 'm', mode: 'in-history' }))).toBeTruthy()
@@ -1654,7 +1655,7 @@ describe('step rows', () => {
     const fourth = cellsOf(stepRow(4))
     expect(fourth[3]?.textContent).toBe(formatTokensShort(1_500))
     expect(fourth[3]?.getAttribute('title')).toBeNull()
-    expect(timeTitle(stepRow(4))).not.toContain('назад')
+    expect(timeTitle(stepRow(4))).not.toContain('距上一步')
 
     const fifth = cellsOf(stepRow(5))
     expect(fifth[3]?.textContent).toBe(formatTokensShort(900))
@@ -1710,7 +1711,7 @@ describe('step rows', () => {
     const firstDid = cellsOf(stepRow(1))[2] as HTMLTableCellElement
     expect(within(firstDid).getByText('×2')).toBeTruthy()
     expect(within(firstDid).getByText(say('did.lines', { lines: '3' }))).toBeTruthy()
-    expect(within(firstDid).getByText('+2 стр.')).toBeTruthy()
+    expect(within(firstDid).getByText('+2 行')).toBeTruthy()
     expect(within(firstDid).getByText('/a')).toBeTruthy()
     expect(within(firstDid).getByText(say('did.chars', { chars: formatChars(300) }))).toBeTruthy()
     expect(within(firstDid).getAllByText('·')).toHaveLength(2)
@@ -1719,15 +1720,15 @@ describe('step rows', () => {
     const mixed = cellsOf(stepRow(2))[2] as HTMLTableCellElement
     expect(within(mixed).getByText('+1')).toBeTruthy()
     expect(within(mixed).getByText('−2')).toBeTruthy()
-    expect(within(cellsOf(stepRow(3))[2] as HTMLTableCellElement).getByText('+3 стр.')).toBeTruthy()
-    expect(within(cellsOf(stepRow(4))[2] as HTMLTableCellElement).getByText('−4 стр.')).toBeTruthy()
+    expect(within(cellsOf(stepRow(3))[2] as HTMLTableCellElement).getByText('+3 行')).toBeTruthy()
+    expect(within(cellsOf(stepRow(4))[2] as HTMLTableCellElement).getByText('−4 行')).toBeTruthy()
 
     const zero = cellsOf(stepRow(5))[2] as HTMLTableCellElement
     expect(within(zero).getByText('mystery')).toBeTruthy()
     expect(within(zero).getByText('bash')).toBeTruthy()
     expect(within(zero).queryByText('write')).toBeNull()
     expect(within(zero).queryByText(say('did.lines', { lines: formatTokens(0) }))).toBeNull()
-    expect(within(zero).queryByText(/симв/)).toBeNull()
+    expect(within(zero).queryByText(/字符/)).toBeNull()
 
     expect(within(cellsOf(stepRow(6))[2] as HTMLTableCellElement).getByText('?')).toBeTruthy()
     // An empty tool name hashes to a tone instead of falling back to the marker.
@@ -1744,7 +1745,7 @@ describe('step rows', () => {
     fireEvent.click(stepRow(1))
     const detail = detailRow()
     expect(detail.textContent).toContain(say('detail.calls', { count: 1 }))
-    expect(detail.textContent).not.toContain('ещё')
+    expect(detail.textContent).not.toContain('还有')
   })
 })
 
@@ -2214,8 +2215,7 @@ describe('step filters', () => {
     expect(screen.getByText(say('steps.total', { total: 25 }))).toBeTruthy()
     expect(stepRows()).toHaveLength(24)
     expect(stepRow(2)).toBeTruthy()
-    const stepOne = new RegExp(`^${say('step.label', { step: 1 }).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?!\\d)`)
-    expect(bodyRows().some(row => stepOne.test(row.textContent ?? ''))).toBe(false)
+    expect(bodyRows().some(row => (row.textContent ?? '').startsWith(say('step.label', { step: 1 })))).toBe(false)
 
     const readChip = (): HTMLElement => screen.getByRole('button', { name: 'read ×2' })
     expect(readChip().getAttribute('aria-pressed')).toBe('false')
@@ -2338,6 +2338,13 @@ describe('prompt images', () => {
     expect(imagePill(2)).toBeTruthy()
     expect(cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[1]?.textContent)
       .toBe(`compare${say('turn.images', { count: 2 })}`)
+    const promptCell = cellsOf(rowWithPrefix(say('turn.label', { turn: 1 })))[1]!
+    const clip = promptCell.firstElementChild as HTMLElement
+    expect(clip.classList.contains(css.promptClip!)).toBe(true)
+    const promptText = clip.firstElementChild as HTMLElement
+    expect(promptText.classList.contains(css.promptText!)).toBe(true)
+    expect(promptText.textContent).toBe('compare')
+    expect(imagePill(2).parentElement?.parentElement).toBe(clip)
 
     hoverPill(imagePill(2))
     await act(async () => {})
@@ -2476,5 +2483,113 @@ describe('prompt images', () => {
       failed.reject(new Error('unreadable attachment'))
     })
     expect(screen.queryByRole('img')).toBeNull()
+  })
+})
+
+describe('card layout hooks', () => {
+  const MEASUREMENTS = [...COLUMNS, 'time'] as const
+  const MEASUREMENT_LABELS: Readonly<Record<(typeof MEASUREMENTS)[number], string>> = {
+    context: say('column.context'),
+    output: say('column.output'),
+    cache: say('column.cache'),
+    ttft: say('column.ttft'),
+    model: say('column.model'),
+    tps: say('column.tps'),
+    tool: say('column.tool'),
+    time: say('column.time'),
+  }
+  const LABELS = MEASUREMENTS.map(column => MEASUREMENT_LABELS[column])
+
+  it('marks every measurement of turn and step rows with its column and label', () => {
+    mount(turnSnapshot([step({ step: 1 }), step({ step: 2 })]))
+    for (const row of [rowWithPrefix(say('turn.label', { turn: 1 })), stepRow(1)]) {
+      const measured = cellsOf(row).slice(3)
+      expect(measured.map(cell => cell.dataset.column)).toEqual([...MEASUREMENTS])
+      expect(measured.map(cell => cell.dataset.label)).toEqual(LABELS)
+    }
+    expect(stepRow(1).classList.contains(css.stepRow!)).toBe(true)
+  })
+
+  it('keeps event row keys unique when identically ordered events appear in several expanded turns', () => {
+    const turns = [1, 2].map((turnNumber) => {
+      const startTime = BASE + (turnNumber - 1) * 10_000
+      return turn({
+        turn: turnNumber,
+        startTime,
+        steps: [step({ turn: turnNumber, step: 1, startTime, endTime: startTime + 1_000 })],
+        events: [statsEvent({ turn: turnNumber, step: 1, time: startTime + 100, kind: 'approval', status: 'asked', label: 'bash' })],
+      })
+    })
+    const rows = turns.flatMap(item => turnRows({
+      turn: item,
+      t,
+      loadImage: async () => 'blob:image',
+      now: BASE + 30_000,
+      open: true,
+      state: { open: { 1: true } },
+      turnScale: 1_000,
+      contextMode: 'latest',
+      showEvents: true,
+      showContextDelta: false,
+      contextDelta: null,
+      onToggle: () => {},
+      onToggleDetail: () => {},
+      onControl: () => {},
+    } as never))
+    const keys = rows.filter(isValidElement).map(row => row.key)
+    expect(keys.filter(key => key?.endsWith(':approval'))).toEqual(['event:1:0:approval', 'event:2:0:approval'])
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('labels the totals row on the same measurement grid', () => {
+    mount(turnSnapshot([step({ step: 1 })]), undefined, undefined, undefined, undefined, { showTotals: true })
+    const totals = screen.getByText(say('totals.window')).closest('tr') as HTMLTableRowElement
+    expect(cellsOf(totals).map(cell => cell.dataset.column))
+      .toEqual([undefined, undefined, 'context', ...COLUMNS.slice(1), 'time'])
+    expect(cellsOf(totals).slice(2).map(cell => cell.dataset.label)).toEqual(LABELS)
+  })
+
+  it('marks placeholder measurements and model routes on event and compaction rows', () => {
+    mount(turnSnapshot([step({ step: 1 })], {
+      events: [
+        statsEvent({ time: BASE + 100, provider: 'p', model: 'm', toolCount: 2 }),
+        statsEvent({ time: BASE + 200, kind: 'system-prompt', surfaceOp: 'append', chars: 120 }),
+      ],
+      compactions: [compaction({ context: 1_100, output: 50, cacheHit: 0.5 })],
+    }), undefined, undefined, undefined, undefined, { showEvents: true })
+    const rows = bodyRows()
+    const events = rows.filter(row => (row.textContent ?? '').startsWith(say('event.request-header'))
+      || (row.textContent ?? '').startsWith(say('event.system-prompt')))
+    expect(events.map(row => cellsOf(row)[1]?.dataset.route)).toEqual(['true', undefined])
+    expect(cellsOf(events[0]!)[1]?.textContent).toBe('p / m')
+    expect(cellsOf(events[1]!)[1]?.textContent).toBe(say('event.system.append'))
+    for (const event of events) {
+      expect(cellsOf(event).slice(3, 10).map(cell => cell.dataset.missing)).toEqual(Array<string>(7).fill('true'))
+    }
+    const fold = rows.find(row => (row.textContent ?? '').startsWith(say('compaction.label'))) as HTMLTableRowElement
+    expect(cellsOf(fold)[1]?.dataset.route).toBeUndefined()
+    expect(cellsOf(fold).slice(3).map(cell => [cell.dataset.column, cell.dataset.missing])).toEqual([
+      ['context', undefined], ['output', undefined], ['cache', undefined],
+      ['ttft', 'true'], ['model', 'true'], ['tps', 'true'], ['tool', 'true'], ['time', undefined],
+    ])
+  })
+
+  it('opens and closes the display switches from the footer disclosure', () => {
+    mount(turnSnapshot([step({ step: 1 })]))
+    const toggle = button(say('options.toggle'))
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement
+    expect(panel.classList.contains(css.controls!)).toBe(true)
+    expect(panel.hasAttribute('data-open')).toBe(false)
+    expect(within(panel).getByRole('switch', { name: say('table.showTotals') })).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(panel.getAttribute('data-open')).toBe('true')
+    fireEvent.click(within(panel).getByRole('switch', { name: say('table.showTotals') }))
+    expect(screen.getByText(say('totals.window'))).toBeTruthy()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(panel.hasAttribute('data-open')).toBe(false)
   })
 })

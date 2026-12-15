@@ -25,17 +25,17 @@ const digest = (contents: string) => ({
 })
 
 async function fixture(target: 'mac-arm64' | 'mac-x64' | 'win-x64' = 'mac-arm64',
-  preset: 'production' | 'test' = 'production', channel: 'stable' = 'stable') {
+  preset: 'production' | 'test' = 'production', channel: 'nightly' | 'stable' | 'develop' = 'nightly') {
   const root = await mkdtemp(join(tmpdir(), 'desktop-rollout-'))
   try {
     const directory = join(root, 'releases', '42', '1')
     await mkdir(directory, { recursive: true })
     const version = '0.2.2-rc.1'
-    const payload = `vega-harness-${version}-${target}.${target === 'win-x64' ? 'exe' : 'zip'}`
+    const payload = `deepseek-harness-${version}-${target}.${target === 'win-x64' ? 'exe' : 'zip'}`
     const contents = dump({ version, files: [{ url: payload, ...digest('installer') }],
       path: payload, sha512: digest('installer').sha512, releaseDate: '2026-11-04T00:00:00.000Z' })
     const filename = `${channel}${target === 'win-x64' ? '' : '-mac'}.yml`
-    const installer = `vega-harness-${version}-${target}.${target === 'win-x64' ? 'exe' : 'dmg'}`
+    const installer = `deepseek-harness-${version}-${target}.${target === 'win-x64' ? 'exe' : 'dmg'}`
     const manifest: DesktopRetainedManifest = { schemaVersion: 1, source: {
       repository: 'owner/repo', runId: '42', attempt: '1', commit: 'a'.repeat(40), workflowCommit: 'b'.repeat(40),
       sourceRef: 'dsh-v0.2.2-rc.1', runnerName: 'runner', target, preset, channel,
@@ -75,8 +75,9 @@ function transport(contents: string) {
 }
 
 it.each([
-  ['mac-arm64', 'production', 'stable'], ['win-x64', 'production', 'stable'],
-  ['mac-x64', 'production', 'stable'], ['mac-arm64', 'test', 'stable'], ['win-x64', 'test', 'stable'],
+  ['mac-arm64', 'production', 'develop'], ['win-x64', 'production', 'develop'],
+  ['mac-arm64', 'production', 'nightly'], ['win-x64', 'production', 'nightly'],
+  ['mac-x64', 'production', 'stable'], ['mac-arm64', 'test', 'nightly'], ['win-x64', 'test', 'stable'],
 ] as const)('promotes %s %s %s from 10 to 30 to 100 without installer files or binary requests', async (target, preset, channel) => {
   const f = await fixture(target, preset, channel)
   try {
@@ -138,7 +139,7 @@ it('rejects changed retained YAML before reading remote metadata', async () => {
 })
 
 it('requires initial publication evidence and prepares approval without installer or credential files', async () => {
-  const f = await fixture()
+  const f = await fixture('mac-arm64', 'production', 'stable')
   try {
     const config = join(f.root, 'config')
     await mkdir(join(config, 'publishing'), { recursive: true })
@@ -178,13 +179,13 @@ it('requires initial publication evidence and prepares approval without installe
     expect((await prepareDesktopRolloutCi({ ...env, DESKTOP_ROLLOUT_PERCENTAGE: '100' })).approval).not.toBe(context.approval)
     await expect(prepareDesktopRolloutCi({ ...env, DESKTOP_ROLLOUT_PERCENTAGE: '' })).rejects.toThrow(/percentage is required/u)
     await expect(prepareDesktopRolloutCi({ ...env, DESKTOP_ROLLOUT_NIGHTLY: 'false', DESKTOP_ROLLOUT_PERCENTAGE: '' }))
-      .rejects.toThrow(/select rollout_stable, rollout_nightly, or upload_website/u)
+      .rejects.toThrow(/select rollout_stable, rollout_develop, rollout_nightly, or upload_website/u)
     await expect(prepareDesktopRolloutCi({ ...env, DESKTOP_ROLLOUT_NIGHTLY: 'false', DESKTOP_ROLLOUT_PERCENTAGE: '30', DESKTOP_UPLOAD_WEBSITE: 'true' }))
-      .rejects.toThrow(/select rollout_stable or rollout_nightly/u)
+      .rejects.toThrow(/select rollout_stable, rollout_develop or rollout_nightly/u)
     await expect(prepareDesktopRolloutCi({
       RUNNER_NAME: 'runner', GITHUB_REPOSITORY: 'owner/repo', DSH_PACKAGING_CONFIG_DIR: config,
       DESKTOP_PUBLISH_ROUTE: JSON.stringify(route), DESKTOP_ROLLOUT_PERCENTAGE: '30',
-    })).rejects.toThrow(/select rollout_stable, rollout_nightly, or upload_website/u)
+    })).rejects.toThrow(/select rollout_stable, rollout_develop, rollout_nightly, or upload_website/u)
     await expect(prepareDesktopRolloutCi({ ...env, DESKTOP_ROLLOUT_PERCENTAGE: 'NaN' })).rejects.toThrow(/integer/u)
     await expect(prepareDesktopRolloutCi({ ...env, RUNNER_NAME: 'other' })).rejects.toThrow(/original machine/u)
   } finally { await rm(f.root, { recursive: true, force: true }) }
@@ -373,13 +374,13 @@ it('runs the real route CLI without gh and emits the selected route and preset',
 it.each(['mac-arm64', 'win-x64'] as const)('accepts %s metadata produced by the original full upload planner', async (target) => {
   const f = await fixture(target)
   try {
-    const base = `vega-harness-${f.manifest.source.version}-${target}`
+    const base = `deepseek-harness-${f.manifest.source.version}-${target}`
     const extension = target === 'win-x64' ? 'exe' : 'zip'
     await writeFile(join(f.directory, `${base}.${extension}`), 'installer')
     await writeFile(join(f.directory, `${base}.${extension}.blockmap`), 'blockmap')
     if (target !== 'win-x64') await writeFile(join(f.directory, `${base}.dmg`), 'installer')
     await writeFile(join(f.directory, desktopBuildRecordFilename(target)), JSON.stringify({
-      schemaVersion: 1, target, version: f.manifest.source.version, channel: 'stable',
+      schemaVersion: 1, target, version: f.manifest.source.version, channel: 'nightly',
       environment: 'production', publicUrl: f.plan.upload.publicUrl, commit: f.manifest.source.commit, dirty: false,
     }))
     const original = await createDesktopUploadPlan(target, { artifactsRoot: f.directory,
@@ -469,4 +470,16 @@ it('executes the master guard and keeps all rollout preflights ahead of dependen
     expect(local).toBeGreaterThanOrEqual(0)
     expect(local).toBeLessThan(job.steps.findIndex(step => step.run === 'pnpm --filter @deepseek-ai/dsh-desktop-publisher --fail-if-no-match install --prod --frozen-lockfile --ignore-scripts'))
   }
+})
+
+
+it.each(['nightly', 'develop'] as const)('rejects a %s installer before website rollout preparation', async (channel) => {
+  const f = await fixture('mac-arm64', 'production', channel)
+  try {
+    await expect(prepareDesktopRolloutCi({
+      RUNNER_NAME: 'runner', GITHUB_REPOSITORY: 'owner/repo', DSH_PACKAGING_CONFIG_DIR: join(f.root, 'config'),
+      DESKTOP_PUBLISH_ROUTE: JSON.stringify({ ...f.manifest.source, runnerLabel: 'dsh-runner' }),
+      DESKTOP_UPLOAD_WEBSITE: 'true',
+    })).rejects.toThrow('installer must be built for stable')
+  } finally { await rm(f.root, { recursive: true, force: true }) }
 })

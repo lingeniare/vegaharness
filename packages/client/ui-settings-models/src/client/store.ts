@@ -307,7 +307,7 @@ export class ModelsSettingsStore {
       }
     })
     if (rows.some(row => row.entry.accountManaged === true)) {
-      const catalog = await this.ctx.remote.session.modelCatalog()
+      const catalog = await this.ctx.remote.models.catalog()
       for (const row of rows) {
         if (row.entry.accountManaged === true) row.accountAvailable = catalog.ok
           && catalog.value.groups.some(group => group.id === row.entry.provider && group.models.length > 0)

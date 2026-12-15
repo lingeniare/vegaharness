@@ -6,7 +6,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { launchRemoteConnectionFixture, type RemoteConnectionFixture } from './remote-connection-fixture.ts'
-import { openSettings, RU_BROWSER_LOCALE } from './support.ts'
+import { credentialOnboardingStarted, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/remote-connection', import.meta.url))
 const MODE = webSnapshotMode()
@@ -16,14 +16,42 @@ const EXTENSION_FIXTURE = fileURLToPath(new URL('./fixtures/plugins/fixture-remo
 const REPLACEMENT_OVERLAY = fileURLToPath(new URL('./remote-connection-replacement.overlay.yml', import.meta.url))
 const UNTRUSTED_OVERLAY = fileURLToPath(new URL('./remote-connection-untrusted.overlay.yml', import.meta.url))
 
+/**
+ * Wait until startup navigation opens the default Workspace's blank Session,
+ * whose live composer replaces the Workspace trigger. Navigation selects that
+ * Session only after the first Session-list pull lands; on the same pull the
+ * Settings onboarding coordinator mounts its first-run steps and closes a
+ * Settings panel that is already open (#9234).
+ * @param page - application page of a Remote fixture, whose CLI starts with a default Workspace.
+ */
+async function startupSession(page: Page): Promise<void> {
+  await page.locator('[data-composer-input][data-placeholder="描述你想要构建的内容, / 调用指令, @ 文件或对话"]')
+    .waitFor({ state: 'attached' })
+}
+
+/**
+ * Open Remote connection settings on a Remote fixture page once startup navigation has settled.
+ * @param page - application page of a Remote fixture.
+ * @returns the Remote connection section.
+ */
 async function remoteSettings(page: Page): Promise<Locator> {
-  await openSettings(page, 'ru')
-  await page.getByRole('dialog', { name: 'Настройки', exact: true })
-    .getByRole('button', { name: 'Удалённое подключение', exact: true }).click()
-  const section = page.getByRole('region', { name: 'Удалённое подключение', exact: true })
+  await startupSession(page)
+  return openRemoteSettings(page)
+}
+
+/**
+ * Open Settings on the Remote connection page and wait for its address card.
+ * @param page - application page whose first Session-list pull has landed.
+ * @returns the Remote connection section.
+ */
+async function openRemoteSettings(page: Page): Promise<Locator> {
+  await openSettings(page, 'zh')
+  await page.getByRole('dialog', { name: '设置', exact: true })
+    .getByRole('button', { name: '远程连接', exact: true }).click()
+  const section = page.getByRole('region', { name: '远程连接', exact: true })
   await section.waitFor()
-  const link = section.getByRole('region', { name: 'Адрес доступа', exact: true })
-  await expect.poll(() => link.getByRole('button', { name: 'Копировать ссылку', exact: true }).isEnabled()).toBe(true)
+  const link = section.getByRole('region', { name: '访问地址', exact: true })
+  await expect.poll(() => link.getByRole('button', { name: '复制链接', exact: true }).isEnabled()).toBe(true)
   await assertAddressLayout(section, true)
   return section
 }
@@ -34,9 +62,9 @@ async function assertAddressLayout(section: Locator, available: boolean): Promis
     const style = getComputedStyle(element)
     return { fontSize: style.fontSize, lineHeight: style.lineHeight, fontWeight: style.fontWeight }
   })).toEqual({ fontSize: '16px', lineHeight: '24px', fontWeight: '500' })
-  const address = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+  const address = section.getByRole('region', { name: '访问地址', exact: true })
   if (available) {
-    const intro = section.getByText('Используйте указанные ниже способы для входа в VEGA Harness с другого устройства.', { exact: true })
+    const intro = section.getByText('通过以下方式，在其他设备上登录并使用 DeepSeek Harness。', { exact: true })
     expect(await intro.evaluate((element) => {
       const style = getComputedStyle(element)
       return { fontSize: style.fontSize, lineHeight: style.lineHeight }
@@ -57,7 +85,7 @@ async function assertAddressLayout(section: Locator, available: boolean): Promis
   expect(codeBox).not.toBeNull()
   expect(fieldBox!.height).toBe(28)
   expect(Math.abs(codeBox!.y + codeBox!.height / 2 - fieldBox!.y - fieldBox!.height / 2)).toBeLessThanOrEqual(1)
-  const copyBox = await address.getByRole('button', { name: 'Копировать ссылку', exact: true }).boundingBox()
+  const copyBox = await address.getByRole('button', { name: '复制链接', exact: true }).boundingBox()
   expect(copyBox).not.toBeNull()
   if (copyBox!.y > fieldBox!.y + fieldBox!.height) {
     expect(copyBox!.x).toBe(fieldBox!.x)
@@ -65,7 +93,7 @@ async function assertAddressLayout(section: Locator, available: boolean): Promis
   } else {
     expect(copyBox!.y).toBe(fieldBox!.y)
   }
-  const qr = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
+  const qr = section.getByRole('region', { name: '二维码登录', exact: true })
   const buttons = [...await address.getByRole('button').all(), ...await qr.getByRole('button').all()]
   for (const button of buttons) {
     const geometry = await button.evaluate((element) => {
@@ -81,17 +109,17 @@ async function assertAddressLayout(section: Locator, available: boolean): Promis
 }
 
 async function assertQrDetails(section: Locator): Promise<void> {
-  const qr = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
-  const code = await qr.getByRole('img', { name: 'Одноразовый QR-код для входа' }).boundingBox()
+  const qr = section.getByRole('region', { name: '二维码登录', exact: true })
+  const code = await qr.getByRole('img', { name: '一次性登录二维码' }).boundingBox()
   const timer = qr.getByRole('timer')
   const timerBox = await timer.boundingBox()
   const detailsBox = await timer.locator('..').boundingBox()
-  const bannerBox = await qr.getByText('Не делитесь этим кодом', { exact: true }).locator('..').locator('..').boundingBox()
+  const bannerBox = await qr.getByText('请勿分享登录二维码', { exact: true }).locator('..').locator('..').boundingBox()
   expect(code).not.toBeNull()
   expect(timerBox).not.toBeNull()
   expect(detailsBox).not.toBeNull()
   expect(bannerBox).not.toBeNull()
-  expect(await qr.getByText('Отсканируйте для прямого входа.', { exact: true }).count()).toBe(0)
+  expect(await qr.getByText('扫码后直接登录', { exact: true }).count()).toBe(0)
   expect(timerBox!.y).toBeGreaterThan(code!.y + code!.height)
   expect(Math.abs(timerBox!.x + timerBox!.width / 2 - code!.x - code!.width / 2)).toBeLessThanOrEqual(1)
   expect(await timer.locator('..').evaluate(element => getComputedStyle(element).marginBottom)).toBe('16px')
@@ -116,7 +144,7 @@ async function headingTypography(heading: Locator, introGap: number) {
 
 async function createCode(page: Page, section: Locator): Promise<string> {
   const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/create')
-  await section.getByRole('button', { name: /^(Создать QR-код|Создать заново)$/ }).click()
+  await section.getByRole('button', { name: /^(生成二维码|重新生成)$/ }).click()
   const response = await created
   expect(response.status()).toBe(200)
   const envelope = await response.json() as { result: { ok: boolean; value: { url: string } } }
@@ -126,26 +154,33 @@ async function createCode(page: Page, section: Locator): Promise<string> {
   expect(parsed.pathname).toBe('/')
   expect(parsed.search).toBe('?login=qr')
   expect(parsed.hash).toMatch(/^#[A-Za-z0-9_-]{43}$/)
-  await section.getByRole('img', { name: 'Одноразовый QR-код для входа' }).waitFor()
+  await section.getByRole('img', { name: '一次性登录二维码' }).waitFor()
   return url
 }
 
 async function waitForPairingList(pairing: Locator): Promise<void> {
   await pairing.waitFor()
-  await pairing.getByRole('status', { name: 'Загрузка запросов на сопряжение', exact: true }).waitFor({ state: 'hidden' })
+  await pairing.getByRole('status', { name: '正在加载配对申请', exact: true }).waitFor({ state: 'hidden' })
   expect(await pairing.getByRole('alert').count()).toBe(0)
 }
 
 async function snapshot(page: Page, fixture: RemoteConnectionFixture, name: string, addressUrl = fixture.authenticatedUrl): Promise<void> {
-  await waitForPairingList(page.getByRole('region', { name: 'Запросы на сопряжение', exact: true }))
-  await expect.poll(() => page.getByRole('region', { name: 'Адрес доступа', exact: true }).locator('code').textContent()).toBe(addressUrl)
-  const section = page.getByRole('region', { name: 'Удалённое подключение', exact: true })
+  await waitForPairingList(page.getByRole('region', { name: '配对申请', exact: true }))
+  await expect.poll(() => page.getByRole('region', { name: '访问地址', exact: true }).locator('code').textContent()).toBe(addressUrl)
+  const section = page.getByRole('region', { name: '远程连接', exact: true })
   await assertAddressLayout(section, true)
-  if (await section.getByRole('img', { name: 'Одноразовый QR-код для входа' }).count() > 0) await assertQrDetails(section)
-  const aria = await captureStableAria(page, 'section[aria-label="Удалённое подключение"]', fixture.root, {
+  if (await section.getByRole('img', { name: '一次性登录二维码' }).count() > 0) await assertQrDetails(section)
+  const aria = await captureStableAria(page, 'section[aria-label="远程连接"]', fixture.root, {
     replacements: [[fixture.authenticatedUrl, '{{access-address}}?token={{login-token}}'], [fixture.url, '{{access-address}}']],
   })
-  await compareOrRefreshGolden(join(EXPECTED, `${name}.expected.md`), aria.replace(/Истекает через \d+ с/gu, 'Истекает через {{seconds}} с'), MODE)
+  await compareOrRefreshGolden(join(EXPECTED, `${name}.expected.md`), aria.replace(/\d+ 秒后过期/gu, '{{seconds}} 秒后过期'), MODE)
+}
+
+async function snapshotDisabledAddress(page: Page, fixture: RemoteConnectionFixture): Promise<void> {
+  const aria = await captureStableAria(page, 'section[aria-label="访问地址"]', fixture.root, {
+    replacements: [[new URL(fixture.url).origin, '{{current-origin}}']],
+  })
+  await compareOrRefreshGolden(join(EXPECTED, 'address-copy-disabled.expected.md'), aria, MODE)
 }
 
 describe('web e2e: one-use QR browser login', () => {
@@ -174,7 +209,7 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('shows the Remote-owned anonymous page, rejects an invalid Token in place, and signs in with the independent Token URL', async () => {
     const phone = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light', hasTouch: true,
+      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light', hasTouch: true,
     })
     try {
       const page = await phone.newPage()
@@ -187,9 +222,9 @@ describe('web e2e: one-use QR browser login', () => {
       const body = await response!.text()
       expect(body).not.toContain(startupToken)
       expect(body).not.toContain('__DSH_BOOT__')
-      await page.getByRole('heading', { name: 'Подключение к этому Host', exact: true }).waitFor()
+      await page.getByRole('heading', { name: '连接到此 Host', exact: true }).waitFor()
       const input = page.locator('#token')
-      const submit = page.getByRole('button', { name: 'Продолжить', exact: true })
+      const submit = page.getByRole('button', { name: '继续', exact: true })
       await input.waitFor()
       const applicationUrl = new URL(secure.url)
       const tokenPlaceholder = `${applicationUrl.origin}${applicationUrl.pathname}?token=xxx`
@@ -220,9 +255,9 @@ describe('web e2e: one-use QR browser login', () => {
         expect(appearance.placeholder).not.toBe(appearance.foreground)
       }
       await expectPlaceholderColor('rgb(173, 178, 184)')
-      expect(await page.locator('#token-hint').innerText()).toBe('На вошедшем устройстве скопируйте ссылку из «Настройки → Удалённое подключение» и вставьте её сюда.')
-      const tokenHeading = page.getByRole('heading', { name: 'Введите токен входа или ссылку', level: 2, exact: true })
-      const pairingHeading = page.getByRole('heading', { name: 'Сопряжение этого устройства', level: 2, exact: true })
+      expect(await page.locator('#token-hint').innerText()).toBe('在已登录设备的「设置 → 远程连接」中复制链接，粘贴到此处')
+      const tokenHeading = page.getByRole('heading', { name: '输入登录令牌或链接', level: 2, exact: true })
+      const pairingHeading = page.getByRole('heading', { name: '配对此设备', level: 2, exact: true })
       await pairingHeading.waitFor()
       const methodLayout = (heading: Locator) => heading.evaluate((title) => {
         const hint = title.nextElementSibling!
@@ -245,7 +280,7 @@ describe('web e2e: one-use QR browser login', () => {
         title: { size: '14px', height: '21px', weight: '500' },
         description: { size: '14px', height: '21px', weight: '400' }, titleGap: 12, controlGap: 12,
       })
-      expect(await page.getByRole('button', { name: 'Меню аккаунта', exact: true }).count()).toBe(0)
+      expect(await page.getByRole('button', { name: '账号菜单', exact: true }).count()).toBe(0)
       expect(await page.evaluate(async () => {
         const reply = await fetch('./', { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', redirect: 'manual' })
         return { status: reply.status, body: await reply.text() }
@@ -291,7 +326,7 @@ describe('web e2e: one-use QR browser login', () => {
       await input.fill(invalidToken)
       await submit.click()
       expect((await rejected).status()).toBe(401)
-      await page.getByRole('alert').filter({ hasText: 'Токен входа недействителен или истёк. Вставьте актуальный токен и попробуйте снова.' }).waitFor()
+      await page.getByRole('alert').filter({ hasText: '此登录令牌无效或已过期，请粘贴新的令牌后重试' }).waitFor()
       await input.focus()
       expect(page.url()).toBe(secure.url)
       expect(await input.getAttribute('aria-invalid')).toBe('true')
@@ -318,7 +353,7 @@ describe('web e2e: one-use QR browser login', () => {
 
       await input.fill(secure.authenticatedUrl)
       await submit.click()
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(page.url()).toBe(secure.url)
       expect((await phone.cookies()).filter(cookie => cookie.name.startsWith('dsh-auth-'))).toHaveLength(1)
       expect((await phone.cookies()).filter(cookie => cookie.name.startsWith('dsh-remote-'))).toEqual([])
@@ -327,7 +362,7 @@ describe('web e2e: one-use QR browser login', () => {
         return { status: reply.status, body: await reply.text() }
       })).toEqual({ status: 200, body: '' })
       await page.reload()
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(console.pageErrors).toEqual([])
     } finally {
       await phone.close()
@@ -335,7 +370,7 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it.each([
-    { language: 'ru', locale: RU_BROWSER_LOCALE, limited: 'Слишком много запросов. Скоро повторим…', creating: 'Запрос одобрения…', again: 'Запросить снова' },
+    { language: 'zh', locale: ZH_BROWSER_LOCALE, limited: '请求过于频繁，稍后自动重试…', creating: '正在申请配对…', again: '重新申请' },
     { language: 'en', locale: 'en-US', limited: 'Too many requests. Retrying shortly…', creating: 'Requesting approval…', again: 'Request again' },
   ])('keeps the pairing action readable during rate-limit recovery in $language', async ({ language, locale, limited, creating, again }) => {
     const fixture = await launchRemoteConnectionFixture(true)
@@ -422,12 +457,15 @@ describe('web e2e: one-use QR browser login', () => {
   it.each([
     {
       name: 'unreachable', hostname: '127.0.0.1', options: {},
-      warning: 'Этот адрес нельзя использовать для входа с другого устройства; настройте доступный адрес, например доступный адрес LAN или уже настроенный публичный адрес либо адрес VPN.',
-      steps: [],
+      warning: '当前地址无法用于跨设备登录。请用另一台设备能访问的地址重新启动服务。',
+      steps: [
+        '两台设备在同一局域网时，可用局域网 IP。',
+        '通过 VPN 或公网访问时，可用已开通访问的 VPN 地址或公网 IP。',
+      ],
     },
     {
       name: 'untrusted', hostname: 'untrusted-remote.test', options: { extraOverlayPath: UNTRUSTED_OVERLAY },
-      warning: 'Добавьте этот адрес в доверенные хосты Host, прежде чем использовать любой из двух способов входа.',
+      warning: '请先将此访问地址加入 Host 的可信主机配置，才能使用下方的登录方式',
       steps: [],
     },
   ])('explains unavailable address prerequisites before sign-in methods for $name', async ({ name, hostname, options, warning, steps }) => {
@@ -445,38 +483,41 @@ describe('web e2e: one-use QR browser login', () => {
       [MOBILE, 'dark', 'mobile-dark'],
     ] as const) {
       const context = await localBrowser.newContext({
-        locale: RU_BROWSER_LOCALE, viewport, colorScheme, permissions: ['clipboard-read', 'clipboard-write'],
+        locale: ZH_BROWSER_LOCALE, viewport, colorScheme, permissions: ['clipboard-read', 'clipboard-write'],
       })
       try {
         const page = await context.newPage()
         const console = watchConsole(page)
+        // The scaffold starts without a Workspace, so startup navigation opens no Session to wait for.
+        const onboarding = credentialOnboardingStarted(page)
         await page.goto(scaffold.authenticatedUrl)
-        await openSettings(page, 'ru')
-        await page.getByRole('dialog', { name: 'Настройки', exact: true })
-          .getByRole('button', { name: 'Удалённое подключение', exact: true }).click()
-        const section = page.getByRole('region', { name: 'Удалённое подключение', exact: true })
-        const address = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+        await onboarding
+        await openSettings(page, 'zh')
+        await page.getByRole('dialog', { name: '设置', exact: true })
+          .getByRole('button', { name: '远程连接', exact: true }).click()
+        const section = page.getByRole('region', { name: '远程连接', exact: true })
+        const address = section.getByRole('region', { name: '访问地址', exact: true })
         await expect.poll(async () => await address.locator('code').textContent() === expectedAddress).toBe(true)
         const notice = section.getByRole('status').filter({ hasText: warning })
         await notice.getByText(warning, { exact: true }).waitFor()
         expect(await notice.getByRole('listitem').allTextContents()).toEqual(steps)
-        const pairing = section.getByRole('region', { name: 'Запросы на сопряжение', exact: true })
+        const pairing = section.getByRole('region', { name: '配对申请', exact: true })
         await waitForPairingList(pairing)
         expect(await section.getByRole('region').count()).toBe(2)
-        expect(await section.getByRole('heading', { level: 3 }).allTextContents()).toEqual(['Адрес доступа', 'Запросы на сопряжение'])
+        expect(await section.getByRole('heading', { level: 3 }).allTextContents()).toEqual(['访问地址', '配对申请'])
         expect(await address.getByText(warning, { exact: true }).count()).toBe(0)
         expect(await pairing.getByText(warning, { exact: true }).count()).toBe(0)
-        expect(await section.getByRole('region', { name: 'Вход по QR-коду', exact: true }).count()).toBe(0)
+        expect(await section.getByRole('region', { name: '二维码登录', exact: true }).count()).toBe(0)
         expect(await section.getByRole('img').count()).toBe(0)
-        const copy = address.getByRole('button', { name: 'Копировать ссылку', exact: true })
+        const copy = address.getByRole('button', { name: '复制链接', exact: true })
         expect(await address.getByRole('button').count()).toBe(1)
         await copy.click()
-        await page.getByText('Ссылка скопирована', { exact: true }).waitFor()
+        await page.getByText('链接已复制', { exact: true }).waitFor()
         const copiedAddress = await page.evaluate(() => navigator.clipboard.readText())
         expect(copiedAddress === expectedAddress).toBe(true)
         expect(await copy.isEnabled()).toBe(true)
-        expect(await section.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(loopback ? 1 : 0)
-        expect(await section.getByText('Не делитесь этим кодом', { exact: true }).count()).toBe(0)
+        expect(await section.getByText('请勿公开分享登录链接', { exact: true }).count()).toBe(loopback ? 1 : 0)
+        expect(await section.getByText('请勿分享登录二维码', { exact: true }).count()).toBe(0)
         expect(Boolean(new URL(copiedAddress).searchParams.get('token'))).toBe(loopback)
         const titleBox = await section.getByRole('heading', { level: 2 }).boundingBox()
         const noticeBox = await notice.boundingBox()
@@ -491,7 +532,7 @@ describe('web e2e: one-use QR browser login', () => {
         expect(noticeBox!.x).toBeGreaterThanOrEqual(0)
         expect(noticeBox!.x + noticeBox!.width).toBeLessThanOrEqual(viewport.width)
         await compareOrRefreshGolden(join(EXPECTED, `${name}-${suffix}.expected.md`),
-          await captureStableAria(page, 'section[aria-label="Удалённое подключение"]', scaffold.workspaceCwd, {
+          await captureStableAria(page, 'section[aria-label="远程连接"]', scaffold.workspaceCwd, {
             replacements: [[scaffold.authenticatedUrl, '{{access-address}}?token={{login-token}}'], [plainUrl, '{{access-address}}']],
           }), MODE)
         const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
@@ -500,10 +541,10 @@ describe('web e2e: one-use QR browser login', () => {
           await page.screenshot({ path: join(screenshots, `${name}-${suffix}.png`), mask: loopback ? [address.locator('code')] : [] })
         }
         if (loopback && suffix === 'desktop') {
-          const guest = await localBrowser.newPage({ locale: RU_BROWSER_LOCALE })
+          const guest = await localBrowser.newPage({ locale: ZH_BROWSER_LOCALE })
           try {
             await guest.goto(copiedAddress)
-            await guest.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+            await guest.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
             expect(guest.url() === new URL(plainUrl).href).toBe(true)
             expect((await guest.context().cookies()).some(cookie => cookie.name.startsWith('dsh-auth-'))).toBe(true)
           } finally {
@@ -511,20 +552,27 @@ describe('web e2e: one-use QR browser login', () => {
           }
 
           await page.route('**/api/remoteConnection/status', route => route.abort('failed'))
+          const reloadedOnboarding = credentialOnboardingStarted(page)
           await page.reload()
-          await openSettings(page, 'ru')
-          await page.getByRole('dialog', { name: 'Настройки', exact: true })
-            .getByRole('button', { name: 'Удалённое подключение', exact: true }).click()
+          await reloadedOnboarding
+          await openSettings(page, 'zh')
+          await page.getByRole('dialog', { name: '设置', exact: true })
+            .getByRole('button', { name: '远程连接', exact: true }).click()
           const failure = address.getByRole('alert')
           await failure.waitFor()
-          expect(await failure.textContent()).toBe('Не удалось загрузить настройки удалённого подключения. Повторите попытку.')
-          const retry = address.getByRole('button', { name: 'Повтор', exact: true })
+          expect(await failure.textContent()).toBe('无法加载远程连接设置，请重试')
+          const retry = address.getByRole('button', { name: '重试', exact: true })
           expect(await retry.isEnabled()).toBe(true)
           expect((await retry.boundingBox())!.height).toBe(28)
-          expect(await section.getByRole('region', { name: 'Вход по QR-коду', exact: true }).count()).toBe(0)
+          expect(await section.getByRole('region', { name: '二维码登录', exact: true }).count()).toBe(0)
           await waitForPairingList(pairing)
+          const origin = new URL(scaffold.baseUrl).origin
+          expect(await address.locator('code').textContent()).toBe(origin)
+          expect(await address.getByRole('button', { name: '复制链接', exact: true }).isDisabled()).toBe(true)
           await compareOrRefreshGolden(join(EXPECTED, 'unreachable-load-failed.expected.md'),
-            await captureStableAria(page, 'section[aria-label="Удалённое подключение"]', scaffold.workspaceCwd), MODE)
+            await captureStableAria(page, 'section[aria-label="远程连接"]', scaffold.workspaceCwd, {
+              replacements: [[origin, '{{current-origin}}']],
+            }), MODE)
           if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'unreachable-load-failed.png') })
           await page.unroute('**/api/remoteConnection/status')
           await retry.click()
@@ -541,13 +589,14 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('matches Models heading typography across Remote connection and Agent presets', async () => {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
     try {
       const page = await context.newPage()
       const console = watchConsole(page)
       await page.goto(secure.authenticatedUrl)
-      await openSettings(page, 'ru')
-      const dialog = page.getByRole('dialog', { name: 'Настройки', exact: true })
+      await startupSession(page)
+      await openSettings(page, 'zh')
+      const dialog = page.getByRole('dialog', { name: '设置', exact: true })
       for (const [viewport, colorScheme, suffix] of [
         [{ width: 1200, height: 1000 }, 'light', 'desktop-light'],
         [{ width: 1200, height: 1000 }, 'dark', 'desktop-dark'],
@@ -557,8 +606,8 @@ describe('web e2e: one-use QR browser login', () => {
         await page.setViewportSize(viewport)
         await page.emulateMedia({ colorScheme })
         await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(colorScheme)
-        await dialog.getByRole('button', { name: 'Модель', exact: true }).click()
-        const modelsHeading = dialog.getByRole('heading', { name: 'Модель', level: 2, exact: true })
+        await dialog.getByRole('button', { name: '模型', exact: true }).click()
+        const modelsHeading = dialog.getByRole('heading', { name: '模型', level: 2, exact: true })
         await modelsHeading.locator('..').locator('..').locator(':scope > ul').waitFor({ state: 'attached' })
         const models = await headingTypography(modelsHeading, 4)
         expect(models.title).toMatchObject({ fontSize: '16px', lineHeight: '24px', fontWeight: '500' })
@@ -568,14 +617,14 @@ describe('web e2e: one-use QR browser login', () => {
           await mkdir(screenshots, { recursive: true })
           await page.screenshot({ path: join(screenshots, `typography-models-${suffix}.png`) })
         }
-        await dialog.getByRole('button', { name: 'Режимы агента', exact: true }).click()
+        await dialog.getByRole('button', { name: 'Agent 预设', exact: true }).click()
         await dialog.locator('[data-agent-preset-id]').first().waitFor()
-        expect(await headingTypography(dialog.getByRole('heading', { name: 'Режимы агента', level: 2, exact: true }), 4)).toEqual(models)
+        expect(await headingTypography(dialog.getByRole('heading', { name: 'Agent 预设', level: 2, exact: true }), 4)).toEqual(models)
         if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, `typography-presets-${suffix}.png`) })
-        await dialog.getByRole('button', { name: 'Удалённое подключение', exact: true }).click()
-        const section = dialog.getByRole('region', { name: 'Удалённое подключение', exact: true })
-        await section.getByText('Используйте указанные ниже способы для входа в VEGA Harness с другого устройства.', { exact: true }).waitFor()
-        expect(await headingTypography(section.getByRole('heading', { name: 'Удалённое подключение', level: 2, exact: true }), 12)).toEqual(models)
+        await dialog.getByRole('button', { name: '远程连接', exact: true }).click()
+        const section = dialog.getByRole('region', { name: '远程连接', exact: true })
+        await section.getByText('通过以下方式，在其他设备上登录并使用 DeepSeek Harness。', { exact: true }).waitFor()
+        expect(await headingTypography(section.getByRole('heading', { name: '远程连接', level: 2, exact: true }), 12)).toEqual(models)
         await assertAddressLayout(section, true)
         if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, `typography-remote-${suffix}.png`) })
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
@@ -588,10 +637,10 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('copies the plain address after a failed read and restores the credential link on reload', async () => {
     const desktop = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 },
+      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 },
       permissions: ['clipboard-read', 'clipboard-write'], colorScheme: 'light',
     })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const page = await desktop.newPage()
       const console = watchConsole(page)
@@ -610,8 +659,8 @@ describe('web e2e: one-use QR browser login', () => {
       await page.goto(secure.authenticatedUrl)
       const section = await remoteSettings(page)
       await rejected
-      const qrSection = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
-      const linkSection = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+      const qrSection = section.getByRole('region', { name: '二维码登录', exact: true })
+      const linkSection = section.getByRole('region', { name: '访问地址', exact: true })
       expect(await qrSection.count()).toBe(1)
       expect(await linkSection.count()).toBe(1)
       for (const card of [qrSection, linkSection]) {
@@ -629,15 +678,15 @@ describe('web e2e: one-use QR browser login', () => {
       expect(await linkSection.getByRole('button').count()).toBe(1)
       expect(await linkSection.locator('code').textContent()).toBe(secure.url)
       expect(await section.getByRole('alert').count()).toBe(0)
-      expect(await section.getByRole('button', { name: 'Повтор', exact: true }).count()).toBe(0)
-      expect(await section.getByText('Не удалось получить ссылку для входа. Повторите попытку.', { exact: true }).count()).toBe(0)
+      expect(await section.getByRole('button', { name: '重试', exact: true }).count()).toBe(0)
+      expect(await section.getByText('无法获取登录链接，请重试', { exact: true }).count()).toBe(0)
       await snapshot(page, secure, 'address-token-unavailable', secure.url)
       const readsBeforeCopy = reads
-      await linkSection.getByRole('button', { name: 'Копировать ссылку', exact: true }).click()
-      await page.getByText('Ссылка скопирована', { exact: true }).waitFor()
+      await linkSection.getByRole('button', { name: '复制链接', exact: true }).click()
+      await page.getByText('链接已复制', { exact: true }).waitFor()
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secure.url)
       expect(reads).toBe(readsBeforeCopy)
-      expect(await linkSection.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(0)
+      expect(await linkSection.getByText('请勿公开分享登录链接', { exact: true }).count()).toBe(0)
       await snapshot(page, secure, 'address-plain-copied', secure.url)
       rejectLinkRead = false
       await page.reload()
@@ -645,51 +694,51 @@ describe('web e2e: one-use QR browser login', () => {
       await expect.poll(() => linkSection.locator('code').textContent()).toBe(secure.authenticatedUrl)
       expect(await linkSection.getByRole('button').count()).toBe(1)
       const desktopLinkField = await linkSection.locator('code').locator('..').boundingBox()
-      const desktopCopy = await linkSection.getByRole('button', { name: 'Копировать ссылку', exact: true }).boundingBox()
+      const desktopCopy = await linkSection.getByRole('button', { name: '复制链接', exact: true }).boundingBox()
       expect(desktopLinkField).not.toBeNull()
       expect(desktopCopy).not.toBeNull()
       expect(desktopLinkField!.height).toBe(desktopCopy!.height)
       expect(Math.abs(desktopLinkField!.y - desktopCopy!.y)).toBeLessThanOrEqual(1)
-      expect(await section.getByText('Не делитесь этим кодом', { exact: true }).count()).toBe(0)
-      expect(await section.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(0)
+      expect(await section.getByText('请勿分享登录二维码', { exact: true }).count()).toBe(0)
+      expect(await section.getByText('请勿公开分享登录链接', { exact: true }).count()).toBe(0)
       await snapshot(page, secure, 'link-ready')
-      await linkSection.getByRole('button', { name: 'Копировать ссылку', exact: true }).click()
-      await page.getByText('Ссылка скопирована', { exact: true }).waitFor()
+      await linkSection.getByRole('button', { name: '复制链接', exact: true }).click()
+      await page.getByText('链接已复制', { exact: true }).waitFor()
       const copiedUrl = await page.evaluate(() => navigator.clipboard.readText())
       expect(copiedUrl).toBe(secure.authenticatedUrl)
       const token = new URL(copiedUrl).searchParams.get('token')!
       expect(token).not.toBe('')
       expect(await linkSection.locator('code').textContent()).toBe(copiedUrl)
       expect(await linkSection.locator('code').evaluate(element => getComputedStyle(element).maskImage)).not.toBe('none')
-      await linkSection.getByText('Не публикуйте ссылку для входа', { exact: true }).waitFor()
-      expect(await qrSection.getByText('Не делитесь этим кодом', { exact: true }).count()).toBe(0)
+      await linkSection.getByText('请勿公开分享登录链接', { exact: true }).waitFor()
+      expect(await qrSection.getByText('请勿分享登录二维码', { exact: true }).count()).toBe(0)
       await snapshot(page, secure, 'link-copied')
       const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
       if (screenshots !== undefined) {
         await mkdir(screenshots, { recursive: true })
-        await page.getByText('Ссылка скопирована', { exact: true }).waitFor({ state: 'hidden' })
+        await page.getByText('链接已复制', { exact: true }).waitFor({ state: 'hidden' })
         await page.screenshot({ path: join(screenshots, 'link-desktop-light.png') })
       }
 
       const phonePage = await phone.newPage()
       await phonePage.goto(copiedUrl)
-      await phonePage.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await phonePage.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(phonePage.url()).toBe(secure.url)
       expect((await phone.cookies()).filter(cookie => cookie.name.startsWith('dsh-auth-'))).toHaveLength(1)
       await phonePage.reload()
-      await phonePage.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await phonePage.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
 
       await page.setViewportSize(MOBILE)
       await snapshot(page, secure, 'link-mobile-light')
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(MOBILE.width)
-      const copyBox = await linkSection.getByRole('button', { name: 'Копировать ссылку', exact: true }).boundingBox()
+      const copyBox = await linkSection.getByRole('button', { name: '复制链接', exact: true }).boundingBox()
       expect(copyBox).not.toBeNull()
       expect(copyBox!.x).toBeGreaterThanOrEqual(0)
       expect(copyBox!.x + copyBox!.width).toBeLessThanOrEqual(MOBILE.width)
       const mobileLinkField = await linkSection.locator('code').locator('..').boundingBox()
       expect(mobileLinkField).not.toBeNull()
       expect(mobileLinkField!.height).toBe(copyBox!.height)
-      expect(await qrSection.getByRole('button', { name: 'Создать QR-код', exact: true }).boundingBox())
+      expect(await qrSection.getByRole('button', { name: '生成二维码', exact: true }).boundingBox())
         .toMatchObject({ x: copyBox!.x, width: copyBox!.width })
       expect(mobileLinkField!.y + mobileLinkField!.height).toBeLessThan(copyBox!.y)
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'link-mobile-light.png') })
@@ -700,72 +749,64 @@ describe('web e2e: one-use QR browser login', () => {
       await page.setViewportSize({ width: 1200, height: 1000 })
       await page.emulateMedia({ colorScheme: 'light' })
       await createCode(page, section)
-      await qrSection.getByText('Не делитесь этим кодом', { exact: true }).waitFor()
-      await linkSection.getByText('Не публикуйте ссылку для входа', { exact: true }).waitFor()
+      await qrSection.getByText('请勿分享登录二维码', { exact: true }).waitFor()
+      await linkSection.getByText('请勿公开分享登录链接', { exact: true }).waitFor()
       await snapshot(page, secure, 'both-active')
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'both-desktop-light.png') })
-      await linkSection.getByRole('button', { name: 'Копировать ссылку', exact: true }).click()
-      await page.getByText('Ссылка скопирована', { exact: true }).waitFor()
-      await page.getByRole('dialog', { name: 'Настройки', exact: true }).getByRole('button', { name: 'Закрыть', exact: true }).click()
-      expect(await page.getByRole('dialog', { name: 'Настройки', exact: true }).count()).toBe(0)
-      expect(await page.getByText('Ссылка скопирована', { exact: true }).count()).toBe(1)
+      await linkSection.getByRole('button', { name: '复制链接', exact: true }).click()
+      await page.getByText('链接已复制', { exact: true }).waitFor()
+      await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click()
+      expect(await page.getByRole('dialog', { name: '设置', exact: true }).count()).toBe(0)
+      expect(await page.getByText('链接已复制', { exact: true }).count()).toBe(1)
       await remoteSettings(page)
-      expect(await linkSection.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(0)
+      expect(await linkSection.getByText('请勿公开分享登录链接', { exact: true }).count()).toBe(0)
       expect(await linkSection.locator('code').textContent()).toBe(copiedUrl)
       expect(await qrSection.getByRole('img').count()).toBe(1)
-      expect(await qrSection.getByText('Не делитесь этим кодом', { exact: true }).count()).toBe(1)
+      expect(await qrSection.getByText('请勿分享登录二维码', { exact: true }).count()).toBe(1)
       await snapshot(page, secure, 'link-reopened')
       if (screenshots !== undefined) {
-        await page.getByRole('dialog', { name: 'Настройки', exact: true }).screenshot({ path: join(screenshots, 'link-reopened-desktop.png') })
+        await page.getByRole('dialog', { name: '设置', exact: true }).screenshot({ path: join(screenshots, 'link-reopened-desktop.png') })
       }
-      await linkSection.getByRole('button', { name: 'Копировать ссылку', exact: true }).click()
-      await linkSection.getByText('Не публикуйте ссылку для входа', { exact: true }).waitFor()
+      await linkSection.getByRole('button', { name: '复制链接', exact: true }).click()
+      await linkSection.getByText('请勿公开分享登录链接', { exact: true }).waitFor()
       expect(console.pageErrors).toEqual([])
     } finally {
       await Promise.all([desktop.close(), phone.close()])
     }
   })
 
-  it('keeps copying busy while a Token read finishes and only warns after a credential copy', async () => {
+  it('enables copying after the current settings visit receives its login link', async () => {
     const context = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE,
-      viewport: { width: 1200, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'],
+      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, permissions: ['clipboard-read', 'clipboard-write'],
     })
-    let releaseRead!: () => void
-    const gate = new Promise<void>((resolve) => { releaseRead = resolve })
-    const pendingReads: Promise<void>[] = []
-    const deployment = Promise.withResolvers<undefined>()
-    let readStarted!: () => void
-    const started = new Promise<void>((resolve) => { readStarted = resolve })
+    onTestFinished(() => context.close())
+    const page = await context.newPage()
+    const started = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    await page.route('**/api/remoteConnection/loginUrl', async (route) => {
+      started.resolve(undefined)
+      await release.promise
+      await route.continue()
+    })
     try {
-      const page = await context.newPage()
-      const console = watchConsole(page)
-      let initialDeploymentRead = true
-      // Initial connection readiness reloads deployment; keep the pre-connect reply from starting a Token read.
-      await page.route('**/api/remoteConnection/status', (route) => {
-        if (initialDeploymentRead) initialDeploymentRead = false
-        else deployment.resolve(undefined)
-        const reading = deployment.promise.then(() => route.continue())
-        pendingReads.push(reading)
-        return reading
-      })
-      await page.route('**/api/remoteConnection/loginUrl', (route) => {
-        readStarted()
-        const reading = gate.then(() => route.continue())
-        pendingReads.push(reading)
-        return reading
-      })
       await page.goto(secure.authenticatedUrl)
-      const section = await remoteSettings(page)
-      await started
-      const address = section.getByRole('region', { name: 'Адрес доступа', exact: true })
-      expect(await address.locator('code').textContent()).toBe(secure.url)
+      await startupSession(page)
+      await openSettings(page, 'zh')
+      await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '远程连接', exact: true }).click()
+      await started.promise
+      const address = page.getByRole('region', { name: '访问地址', exact: true })
+      const copy = address.getByRole('button', { name: '复制链接', exact: true })
+      expect(await copy.isDisabled()).toBe(true)
+      const origin = new URL(secure.url).origin
+      expect(await address.locator('code').textContent()).toBe(origin)
+      await snapshotDisabledAddress(page, secure)
+      release.resolve(undefined)
+      await expect.poll(() => copy.isEnabled()).toBe(true)
       await page.evaluate(() => {
         const write = navigator.clipboard.writeText.bind(navigator.clipboard)
         Object.defineProperty(navigator.clipboard, 'writeText', {
           configurable: true,
           value: async (text: string) => {
-            Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: write })
             const released = new Promise<void>((resolve) => {
               document.addEventListener('fixture-release-clipboard', () => { resolve() }, { once: true })
             })
@@ -774,51 +815,72 @@ describe('web e2e: one-use QR browser login', () => {
           },
         })
       })
-      const copy = address.getByRole('button', { name: 'Копировать ссылку', exact: true })
       await copy.click()
-      await expect.poll(() => copy.isEnabled()).toBe(false)
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secure.url)
-      releaseRead()
-      await expect.poll(() => address.locator('code').textContent()).toBe(secure.authenticatedUrl)
-      expect(await copy.isEnabled()).toBe(false)
-      expect(await address.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(0)
+      await expect.poll(() => copy.isDisabled()).toBe(true)
       await snapshot(page, secure, 'address-copying-after-token-load')
-      const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
-      if (screenshots !== undefined) {
-        await mkdir(screenshots, { recursive: true })
-        await page.screenshot({ path: join(screenshots, 'address-copying-after-token-load.png') })
-      }
       await page.evaluate(() => document.dispatchEvent(new Event('fixture-release-clipboard')))
-      await page.getByText('Ссылка скопирована', { exact: true }).waitFor()
-      expect(await copy.isEnabled()).toBe(true)
-      expect(await address.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(0)
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secure.url)
-      await snapshot(page, secure, 'address-plain-copied-after-token-load')
-      if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'address-plain-copied-after-token-load.png') })
-      await copy.click()
-      await address.getByText('Не публикуйте ссылку для входа', { exact: true }).waitFor()
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secure.authenticatedUrl)
-      expect(await copy.isEnabled()).toBe(true)
-      expect(console.pageErrors).toEqual([])
+      await address.getByText('请勿公开分享登录链接', { exact: true }).waitFor()
+      expect(await page.evaluate(async url => (await navigator.clipboard.readText()) === url, secure.authenticatedUrl)).toBe(true)
     } finally {
-      deployment.resolve(undefined)
-      releaseRead()
-      try {
-        await Promise.all(pendingReads)
-      } finally {
-        await context.close()
-      }
+      release.resolve(undefined)
     }
   })
 
+  it('withdraws the cached login link when an open settings page receives HTTP 401', async () => {
+    const context = await browser.newContext({
+      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, permissions: ['clipboard-read', 'clipboard-write'],
+    })
+    onTestFinished(() => context.close())
+    const page = await context.newPage()
+    const [socket] = await Promise.all([
+      page.waitForEvent('websocket', socket => new URL(socket.url()).pathname === '/api/remote.mux'),
+      page.goto(secure.authenticatedUrl),
+    ])
+    const section = await remoteSettings(page)
+    const address = section.getByRole('region', { name: '访问地址', exact: true })
+    const preview = address.locator('code')
+    const copy = address.getByRole('button', { name: '复制链接', exact: true })
+    const hasLoginLink = async () => await preview.textContent() === secure.authenticatedUrl
+    await expect.poll(hasLoginLink).toBe(true)
+    await page.evaluate(() => navigator.clipboard.writeText('before logout'))
+
+    await context.clearCookies()
+    expect(socket.isClosed()).toBe(false)
+    const [denied, check] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/create'),
+      page.waitForResponse(response => response.request().method() === 'HEAD' && response.url() === secure.url),
+      section.getByRole('button', { name: '生成二维码', exact: true }).click(),
+    ])
+    expect(denied.status()).toBe(401)
+    expect(check.status()).toBe(401)
+    expect(socket.isClosed()).toBe(false)
+    const origin = new URL(secure.url).origin
+    await expect.poll(async () => await preview.textContent() === origin).toBe(true)
+    expect(await copy.isDisabled()).toBe(true)
+    await snapshotDisabledAddress(page, secure)
+    await copy.evaluate((button) => { (button as HTMLButtonElement).click() })
+    expect(await page.getByText('链接已复制', { exact: true }).count()).toBe(0)
+    expect(await page.evaluate(async () => (await navigator.clipboard.readText()) === 'before logout')).toBe(true)
+    expect(await page.evaluate(async () => (await fetch('api/remoteConnection/loginUrl', { method: 'POST' })).status)).toBe(401)
+
+    const signIn = await context.newPage()
+    await signIn.goto(secure.authenticatedUrl)
+    await signIn.close()
+    await page.bringToFront()
+    await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click()
+    await openRemoteSettings(page)
+    await expect.poll(hasLoginLink).toBe(true)
+    expect(await copy.isEnabled()).toBe(true)
+  })
+
   it('keeps the address and copy label after both clipboard methods reject the write', async () => {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
     try {
       const page = await context.newPage()
       const console = watchConsole(page)
       await page.goto(secure.authenticatedUrl)
       const section = await remoteSettings(page)
-      const address = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+      const address = section.getByRole('region', { name: '访问地址', exact: true })
       await expect.poll(() => address.locator('code').textContent()).toBe(secure.authenticatedUrl)
       await page.evaluate(() => {
         Object.defineProperty(navigator.clipboard, 'writeText', {
@@ -826,17 +888,17 @@ describe('web e2e: one-use QR browser login', () => {
         })
         Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false })
       })
-      const copy = address.getByRole('button', { name: 'Копировать ссылку', exact: true })
+      const copy = address.getByRole('button', { name: '复制链接', exact: true })
       const originalButton = await copy.elementHandle()
       expect(originalButton).not.toBeNull()
       await copy.click()
-      await page.getByText('Не удалось скопировать ссылку. Проверьте разрешения буфера обмена и повторите попытку.', { exact: true }).waitFor()
+      await page.getByText('无法复制登录链接，请检查剪贴板权限后重试', { exact: true }).waitFor()
       expect(await copy.isEnabled()).toBe(true)
       expect(await copy.evaluate((element, original) => element === original, originalButton)).toBe(true)
       await copy.focus()
       expect(await copy.evaluate(element => document.activeElement === element)).toBe(true)
       expect(await address.locator('code').textContent()).toBe(secure.authenticatedUrl)
-      expect(await address.getByText('Не публикуйте ссылку для входа', { exact: true }).count()).toBe(0)
+      expect(await address.getByText('请勿公开分享登录链接', { exact: true }).count()).toBe(0)
       expect(await section.getByRole('alert').count()).toBe(0)
       await snapshot(page, secure, 'address-clipboard-denied')
       const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
@@ -854,7 +916,7 @@ describe('web e2e: one-use QR browser login', () => {
     const fixture = tls ? secure : await launchRemoteConnectionFixture(false)
     if (!tls) onTestFinished(() => fixture.close())
     const desktop = await browser.newContext({
-      ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 800 },
+      ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 800 },
       permissions: ['clipboard-read', 'clipboard-write'], colorScheme: 'light',
     })
     try {
@@ -862,17 +924,17 @@ describe('web e2e: one-use QR browser login', () => {
       await page.goto(fixture.authenticatedUrl)
       const section = await remoteSettings(page)
       await createCode(page, section)
-      const qr = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
-      const link = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+      const qr = section.getByRole('region', { name: '二维码登录', exact: true })
+      const link = section.getByRole('region', { name: '访问地址', exact: true })
       await expect.poll(() => link.locator('code').textContent()).toBe(fixture.authenticatedUrl)
-      const copy = link.getByRole('button', { name: 'Копировать ссылку', exact: true })
+      const copy = link.getByRole('button', { name: '复制链接', exact: true })
       await copy.scrollIntoViewIfNeeded()
       const beforeSection = await section.boundingBox()
       const beforeQr = await qr.boundingBox()
       const beforeLink = await link.boundingBox()
       const beforeField = await link.locator('code').locator('..').boundingBox()
       const beforeCopy = await copy.boundingBox()
-      const scrollport = page.getByRole('dialog', { name: 'Настройки', exact: true }).locator('[data-slot="settings.section"]').locator('..')
+      const scrollport = page.getByRole('dialog', { name: '设置', exact: true }).locator('[data-slot="settings.section"]').locator('..')
       const beforeGutter = await scrollport.evaluate(element => element.getBoundingClientRect().width - element.clientWidth)
       const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
       if (screenshots !== undefined) {
@@ -880,8 +942,8 @@ describe('web e2e: one-use QR browser login', () => {
         await page.screenshot({ path: join(screenshots, 'copy-short-panel-before.png') })
       }
       await copy.click()
-      await link.getByText('Не публикуйте ссылку для входа', { exact: true }).waitFor()
-      await page.getByText('Ссылка скопирована', { exact: true }).waitFor()
+      await link.getByText('请勿公开分享登录链接', { exact: true }).waitFor()
+      await page.getByText('链接已复制', { exact: true }).waitFor()
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'copy-short-panel-after.png') })
       expect(beforeSection).not.toBeNull()
       expect(beforeQr).not.toBeNull()
@@ -899,7 +961,7 @@ describe('web e2e: one-use QR browser login', () => {
         ...beforeQr!, y: beforeQr!.y + afterLink!.height - beforeLink!.height, width: beforeQr!.width - gutterChange,
       })
       expect(await link.locator('code').locator('..').boundingBox()).toEqual({ ...beforeField!, width: beforeField!.width - gutterChange })
-      expect(await link.getByRole('button', { name: 'Копировать ссылку', exact: true }).boundingBox()).toEqual({ ...beforeCopy!, x: beforeCopy!.x - gutterChange })
+      expect(await link.getByRole('button', { name: '复制链接', exact: true }).boundingBox()).toEqual({ ...beforeCopy!, x: beforeCopy!.x - gutterChange })
       expect(await qr.getByRole('img').count()).toBe(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1200)
     } finally {
@@ -908,18 +970,18 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('signs in a separate phone browser once, preserves its login, and reports use without desktop approval', async () => {
-    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light' })
-    const stranger = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE, colorScheme: 'light' })
+    const stranger = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const desktopPage = await desktop.newPage()
       await desktopPage.goto(secure.authenticatedUrl)
       const desktopSection = await remoteSettings(desktopPage)
       const qrUrl = await createCode(desktopPage, desktopSection)
       expect(new URL(qrUrl).origin).toBe(new URL(secure.url).origin)
-      const desktopCode = await desktopSection.getByRole('img', { name: 'Одноразовый QR-код для входа' }).boundingBox()
-      const desktopAction = await desktopSection.getByRole('button', { name: 'Создать заново', exact: true }).boundingBox()
-      const desktopTitle = await desktopSection.getByRole('heading', { name: 'Вход по QR-коду', exact: true }).boundingBox()
+      const desktopCode = await desktopSection.getByRole('img', { name: '一次性登录二维码' }).boundingBox()
+      const desktopAction = await desktopSection.getByRole('button', { name: '重新生成', exact: true }).boundingBox()
+      const desktopTitle = await desktopSection.getByRole('heading', { name: '二维码登录', exact: true }).boundingBox()
       expect(desktopCode).not.toBeNull()
       expect(desktopAction).not.toBeNull()
       expect(desktopTitle).not.toBeNull()
@@ -935,7 +997,7 @@ describe('web e2e: one-use QR browser login', () => {
         && response.request().method() === 'POST')
       await phonePage.goto(qrUrl)
       expect((await exchanged).status()).toBe(204)
-      await phonePage.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await phonePage.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(phonePage.url()).toBe(secure.url)
       expect((await phone.cookies()).filter(cookie => cookie.name.startsWith('dsh-remote-'))).toEqual([
         expect.objectContaining({ httpOnly: true, secure: true, sameSite: 'Strict', domain: 'qr-login.test' }),
@@ -945,8 +1007,8 @@ describe('web e2e: one-use QR browser login', () => {
         method: 'HEAD', credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
       })).status)).toBe(200)
       await phonePage.reload()
-      await phonePage.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
-      await desktopSection.getByText('Код использован. Проверьте на телефоне, выполнен ли вход.', { exact: true }).waitFor()
+      await phonePage.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await desktopSection.getByText('二维码已使用，请在手机上确认是否已登录', { exact: true }).waitFor()
       expect(await desktopSection.getByRole('img').count()).toBe(0)
       await snapshot(desktopPage, secure, 'used')
       await desktopPage.close()
@@ -954,10 +1016,10 @@ describe('web e2e: one-use QR browser login', () => {
       await phonePage.close()
       const returning = await phone.newPage()
       await returning.goto(secure.url)
-      await returning.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await returning.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(returning.url()).toBe(secure.url)
       const mobileSection = await remoteSettings(returning)
-      await mobileSection.getByRole('button', { name: 'Создать QR-код', exact: true }).waitFor()
+      await mobileSection.getByRole('button', { name: '生成二维码', exact: true }).waitFor()
       await createCode(returning, mobileSection)
       await snapshot(returning, secure, 'mobile-light')
       expect(await returning.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(MOBILE.width)
@@ -965,19 +1027,19 @@ describe('web e2e: one-use QR browser login', () => {
       expect(box).not.toBeNull()
       expect(box!.x).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(MOBILE.width)
-      const qrBox = await mobileSection.getByRole('img', { name: 'Одноразовый QR-код для входа' }).boundingBox()
+      const qrBox = await mobileSection.getByRole('img', { name: '一次性登录二维码' }).boundingBox()
       expect(qrBox).not.toBeNull()
       expect(qrBox!.x).toBeGreaterThanOrEqual(0)
       expect(qrBox!.x + qrBox!.width).toBeLessThanOrEqual(MOBILE.width)
-      const mobileAction = await mobileSection.getByRole('button', { name: 'Создать заново', exact: true }).boundingBox()
-      const mobileTitle = await mobileSection.getByRole('heading', { name: 'Вход по QR-коду', exact: true }).boundingBox()
+      const mobileAction = await mobileSection.getByRole('button', { name: '重新生成', exact: true }).boundingBox()
+      const mobileTitle = await mobileSection.getByRole('heading', { name: '二维码登录', exact: true }).boundingBox()
       expect(mobileAction).not.toBeNull()
       expect(mobileTitle).not.toBeNull()
       expect(mobileAction!.y).toBeGreaterThan(mobileTitle!.y + mobileTitle!.height)
       expect(mobileAction!.x).toBe(mobileTitle!.x)
       expect(mobileAction!.width).toBe(mobileTitle!.width)
       expect(mobileAction!.y + mobileAction!.height).toBeLessThan(qrBox!.y)
-      const mobileCancel = await mobileSection.getByRole('button', { name: 'Отмена', exact: true }).boundingBox()
+      const mobileCancel = await mobileSection.getByRole('button', { name: '取消', exact: true }).boundingBox()
       expect(mobileCancel).not.toBeNull()
       expect(mobileCancel!.y).toBeGreaterThan(mobileAction!.y + mobileAction!.height)
       expect(mobileCancel!.x).toBe(mobileAction!.x)
@@ -992,9 +1054,9 @@ describe('web e2e: one-use QR browser login', () => {
       await expect.poll(() => returning.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark')
       await snapshot(returning, secure, 'mobile-dark')
       if (screenshots !== undefined) await returning.screenshot({ path: join(screenshots, 'qr-mobile-dark.png') })
-      await mobileSection.getByRole('button', { name: 'Отмена', exact: true }).click()
-      await mobileSection.getByRole('button', { name: 'Отмена', exact: true }).waitFor({ state: 'detached' })
-      expect(await mobileSection.getByRole('region', { name: 'Вход по QR-коду', exact: true }).getByRole('status').count()).toBe(0)
+      await mobileSection.getByRole('button', { name: '取消', exact: true }).click()
+      await mobileSection.getByRole('button', { name: '取消', exact: true }).waitFor({ state: 'detached' })
+      expect(await mobileSection.getByRole('region', { name: '二维码登录', exact: true }).getByRole('status').count()).toBe(0)
       expect(await mobileSection.getByRole('img').count()).toBe(0)
 
       const reusedPage = await stranger.newPage()
@@ -1004,7 +1066,7 @@ describe('web e2e: one-use QR browser login', () => {
       expect((await refused).status()).toBe(410)
       await expect.poll(() => new URL(reusedPage.url()).hash).toBe('')
       expect((await stranger.cookies()).filter(cookie => cookie.name.startsWith('dsh-remote-'))).toEqual([])
-      expect(await reusedPage.getByRole('button', { name: 'Меню аккаунта', exact: true }).count()).toBe(0)
+      expect(await reusedPage.getByRole('button', { name: '账号菜单', exact: true }).count()).toBe(0)
       expect(pageErrors).toEqual([])
     } finally {
       await Promise.all([desktop.close(), phone.close(), stranger.close()])
@@ -1012,8 +1074,8 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('keeps ordinary login choices after rejected QR exchanges and signs in through the Token form', async () => {
-    const invalidMessage = 'QR-код недействителен, истёк или уже использован. Создайте новый код на вошедшем устройстве или войдите другим способом.'
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const invalidMessage = '此二维码无效、已过期或已使用，请在已登录的设备上生成新的二维码，或使用其他登录方式'
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
     try {
       const page = await phone.newPage()
       const invalid = new URL(secure.url)
@@ -1025,9 +1087,9 @@ describe('web e2e: one-use QR browser login', () => {
       expect((await refused).status()).toBe(410)
       await page.locator('#qr-notice[data-state="error"]').waitFor()
       await page.getByRole('alert').filter({ hasText: invalidMessage }).waitFor()
-      await page.getByRole('heading', { name: 'Подключение к этому Host', exact: true }).waitFor()
+      await page.getByRole('heading', { name: '连接到此 Host', exact: true }).waitFor()
       const input = page.locator('#token')
-      const submit = page.getByRole('button', { name: 'Продолжить', exact: true })
+      const submit = page.getByRole('button', { name: '继续', exact: true })
       expect(await input.isEnabled()).toBe(true)
       expect(await submit.isEnabled()).toBe(true)
       expect(new URL(page.url()).hash).toBe('')
@@ -1048,7 +1110,7 @@ describe('web e2e: one-use QR browser login', () => {
       }
       await input.fill(new URL(secure.authenticatedUrl).searchParams.get('token')!)
       await submit.click()
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(page.url()).toBe(secure.url)
       expect((await phone.cookies()).some(cookie => cookie.name.startsWith('dsh-auth-'))).toBe(true)
     } finally {
@@ -1057,30 +1119,30 @@ describe('web e2e: one-use QR browser login', () => {
 
     const expired = await launchRemoteConnectionFixture(false, 5000)
     onTestFinished(() => expired.close())
-    const desktop = await browser.newContext({ locale: RU_BROWSER_LOCALE })
-    const applicant = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ locale: ZH_BROWSER_LOCALE })
+    const applicant = await browser.newContext({ locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const owner = await desktop.newPage()
       await owner.goto(expired.authenticatedUrl)
       const settings = await remoteSettings(owner)
       const invitation = await createCode(owner, settings)
-      await settings.getByText('Срок действия кода истёк. Создайте новый код для входа.', { exact: true }).waitFor()
+      await settings.getByText('二维码已过期，请生成新二维码登录', { exact: true }).waitFor()
       const page = await applicant.newPage()
       const refused = page.waitForResponse(response => new URL(response.url()).pathname === '/' && new URL(response.url()).search === '?login=qr'
         && response.request().method() === 'POST')
       await page.goto(invitation)
       expect((await refused).status()).toBe(410)
       await page.getByRole('alert').filter({ hasText: invalidMessage }).waitFor()
-      await page.getByRole('heading', { name: 'Подключение к этому Host', exact: true }).waitFor()
+      await page.getByRole('heading', { name: '连接到此 Host', exact: true }).waitFor()
       const input = page.locator('#token')
-      const submit = page.getByRole('button', { name: 'Продолжить', exact: true })
+      const submit = page.getByRole('button', { name: '继续', exact: true })
       expect(await input.isEnabled()).toBe(true)
       expect(await submit.isEnabled()).toBe(true)
       const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'expired-qr-mobile-light.png') })
       await input.fill(new URL(expired.authenticatedUrl).searchParams.get('token')!)
       await submit.click()
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(page.url()).toBe(expired.url)
       expect((await applicant.cookies()).some(cookie => cookie.name.startsWith('dsh-auth-'))).toBe(true)
     } finally {
@@ -1089,8 +1151,8 @@ describe('web e2e: one-use QR browser login', () => {
   })
 
   it('redeems a QR invitation at the root when the phone already has a Token login', async () => {
-    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const owner = await desktop.newPage()
       await owner.goto(secure.authenticatedUrl)
@@ -1098,17 +1160,17 @@ describe('web e2e: one-use QR browser login', () => {
       const qrUrl = await createCode(owner, settings)
       const page = await phone.newPage()
       await page.goto(secure.authenticatedUrl)
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect((await phone.cookies()).some(cookie => cookie.name.startsWith('dsh-auth-'))).toBe(true)
       expect((await phone.cookies()).some(cookie => cookie.name.startsWith('dsh-remote-'))).toBe(false)
       const exchanged = page.waitForResponse(response => new URL(response.url()).pathname === '/' && new URL(response.url()).search === '?login=qr'
         && response.request().method() === 'POST')
       await page.goto(qrUrl)
       expect((await exchanged).status()).toBe(204)
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(page.url()).toBe(secure.url)
       expect((await phone.cookies()).some(cookie => cookie.name.startsWith('dsh-remote-'))).toBe(true)
-      await settings.getByText('Код использован. Проверьте на телефоне, выполнен ли вход.', { exact: true }).waitFor()
+      await settings.getByText('二维码已使用，请在手机上确认是否已登录', { exact: true }).waitFor()
     } finally {
       await Promise.all([desktop.close(), phone.close()])
     }
@@ -1116,14 +1178,14 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('keeps both cards in place while regenerating a QR with a local spinner', async () => {
     for (const viewport of [{ width: 1200, height: 1000 }, MOBILE]) {
-      const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE, viewport })
+      const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE, viewport })
       try {
         const page = await desktop.newPage()
         await page.goto(secure.authenticatedUrl)
         const section = await remoteSettings(page)
         await createCode(page, section)
-        const qr = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
-        const link = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+        const qr = section.getByRole('region', { name: '二维码登录', exact: true })
+        const link = section.getByRole('region', { name: '访问地址', exact: true })
         const qrBox = await qr.boundingBox()
         const linkBox = await link.boundingBox()
         const symbol = await qr.getByRole('img').boundingBox()
@@ -1137,15 +1199,15 @@ describe('web e2e: one-use QR browser login', () => {
         })
         const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/create')
         try {
-          await qr.getByRole('button', { name: 'Создать заново', exact: true }).click()
-          const loading = qr.getByRole('status', { name: 'Создание кода для входа', exact: true })
+          await qr.getByRole('button', { name: '重新生成', exact: true }).click()
+          const loading = qr.getByRole('status', { name: '正在生成登录二维码', exact: true })
           await loading.waitFor()
           expect(await qr.getByRole('img').count()).toBe(0)
           expect(await qr.getByRole('timer').isVisible()).toBe(true)
-          expect(await qr.getByText('Не делитесь этим кодом', { exact: true }).isVisible()).toBe(true)
+          expect(await qr.getByText('请勿分享登录二维码', { exact: true }).isVisible()).toBe(true)
           expect(await qr.boundingBox()).toEqual(qrBox)
           expect(await link.boundingBox()).toEqual(linkBox)
-          expect(await link.getByRole('button', { name: 'Копировать ссылку', exact: true }).isEnabled()).toBe(true)
+          expect(await link.getByRole('button', { name: '复制链接', exact: true }).isEnabled()).toBe(true)
           const spinner = await loading.boundingBox()
           expect(spinner).not.toBeNull()
           expect(Math.abs(spinner!.x + spinner!.width / 2 - symbol!.x - symbol!.width / 2)).toBeLessThanOrEqual(1)
@@ -1174,21 +1236,21 @@ describe('web e2e: one-use QR browser login', () => {
     const fixture = await launchRemoteConnectionFixture(false, 5000)
     onTestFinished(() => fixture.close())
     const desktop = await browser.newContext({
-      locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 }, colorScheme: 'light',
+      locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 1000 }, colorScheme: 'light',
     })
     try {
       const page = await desktop.newPage()
       await page.goto(fixture.authenticatedUrl)
       const section = await remoteSettings(page)
       const first = await createCode(page, section)
-      const qr = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
+      const qr = section.getByRole('region', { name: '二维码登录', exact: true })
       const notice = qr.getByRole('status')
-      await notice.getByText('Срок действия кода истёк. Создайте новый код для входа.', { exact: true }).waitFor()
+      await notice.getByText('二维码已过期，请生成新二维码登录', { exact: true }).waitFor()
       expect(await notice.evaluate(element => Number.parseFloat(getComputedStyle(element).borderLeftWidth))).toBeGreaterThan(0)
       expect(await qr.getByRole('img').count()).toBe(0)
       expect(await qr.getByRole('timer').count()).toBe(0)
-      expect(await qr.getByRole('button', { name: 'Создать заново', exact: true }).isEnabled()).toBe(true)
-      const header = await qr.getByRole('heading', { name: 'Вход по QR-коду', exact: true }).locator('..').boundingBox()
+      expect(await qr.getByRole('button', { name: '重新生成', exact: true }).isEnabled()).toBe(true)
+      const header = await qr.getByRole('heading', { name: '二维码登录', exact: true }).locator('..').boundingBox()
       const desktopNotice = await notice.boundingBox()
       expect(header).not.toBeNull()
       expect(desktopNotice).not.toBeNull()
@@ -1205,9 +1267,9 @@ describe('web e2e: one-use QR browser login', () => {
       await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark')
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'expired-desktop-dark.png') })
       await page.setViewportSize(MOBILE)
-      const mobileTitle = await qr.getByRole('heading', { name: 'Вход по QR-коду', exact: true }).boundingBox()
+      const mobileTitle = await qr.getByRole('heading', { name: '二维码登录', exact: true }).boundingBox()
       const mobileNotice = await notice.boundingBox()
-      const mobileAction = await qr.getByRole('button', { name: 'Создать заново', exact: true }).boundingBox()
+      const mobileAction = await qr.getByRole('button', { name: '重新生成', exact: true }).boundingBox()
       expect(mobileTitle).not.toBeNull()
       expect(mobileNotice).not.toBeNull()
       expect(mobileAction).not.toBeNull()
@@ -1221,32 +1283,32 @@ describe('web e2e: one-use QR browser login', () => {
       await snapshot(page, fixture, 'expired-mobile-dark')
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'expired-mobile-dark.png') })
       expect(await createCode(page, section)).not.toBe(first)
-      expect(await qr.getByText('Срок действия кода истёк. Создайте новый код для входа.', { exact: true }).count()).toBe(0)
+      expect(await qr.getByText('二维码已过期，请生成新二维码登录', { exact: true }).count()).toBe(0)
     } finally {
       await desktop.close()
     }
   })
 
   it('cancels an unused code without logging out an existing browser', async () => {
-    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
-    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: RU_BROWSER_LOCALE })
+    const desktop = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
+    const phone = await browser.newContext({ ignoreHTTPSErrors: true, locale: ZH_BROWSER_LOCALE })
     try {
       const page = await desktop.newPage()
       await page.goto(secure.authenticatedUrl)
       const section = await remoteSettings(page)
       const qrUrl = await createCode(page, section)
-      await section.getByRole('button', { name: 'Отмена', exact: true }).click()
-      await section.getByRole('button', { name: 'Отмена', exact: true }).waitFor({ state: 'detached' })
-      const qr = section.getByRole('region', { name: 'Вход по QR-коду', exact: true })
+      await section.getByRole('button', { name: '取消', exact: true }).click()
+      await section.getByRole('button', { name: '取消', exact: true }).waitFor({ state: 'detached' })
+      const qr = section.getByRole('region', { name: '二维码登录', exact: true })
       expect(await qr.getByRole('status').count()).toBe(0)
-      expect(await qr.getByRole('button', { name: 'Создать QR-код', exact: true }).isEnabled()).toBe(true)
-      expect(await qr.getByRole('button', { name: 'Создать заново', exact: true }).count()).toBe(0)
+      expect(await qr.getByRole('button', { name: '生成二维码', exact: true }).isEnabled()).toBe(true)
+      expect(await qr.getByRole('button', { name: '重新生成', exact: true }).count()).toBe(0)
       expect(await section.getByRole('img').count()).toBe(0)
       await snapshot(page, secure, 'cancelled')
       const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
       if (screenshots !== undefined) {
         await mkdir(screenshots, { recursive: true })
-        await page.getByRole('dialog', { name: 'Настройки', exact: true }).screenshot({ path: join(screenshots, 'cancelled-desktop.png') })
+        await page.getByRole('dialog', { name: '设置', exact: true }).screenshot({ path: join(screenshots, 'cancelled-desktop.png') })
       }
       const other = await phone.newPage()
       const refused = other.waitForResponse(response => new URL(response.url()).pathname === '/' && new URL(response.url()).search === '?login=qr'
@@ -1256,7 +1318,7 @@ describe('web e2e: one-use QR browser login', () => {
       expect((await phone.cookies()).filter(cookie => cookie.name.startsWith('dsh-remote-'))).toEqual([])
       expect(await createCode(page, section)).not.toBe(qrUrl)
       await page.reload()
-      await page.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await page.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
     } finally {
       await Promise.all([desktop.close(), phone.close()])
     }
@@ -1268,13 +1330,19 @@ describe('web e2e: one-use QR browser login', () => {
       extraInstallAnchors: [join(REPLACEMENT_FIXTURE, 'package.json'), join(EXTENSION_FIXTURE, 'package.json')],
     })
     onTestFinished(() => scaffold.close())
-    const desktop = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: { width: 1200, height: 1200 }, colorScheme: 'light' })
+    const desktop = await browser.newContext({
+      locale: ZH_BROWSER_LOCALE, viewport: { width: 1200, height: 1200 }, colorScheme: 'light',
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+    })
     try {
       const page = await desktop.newPage()
       const console = watchConsole(page)
+      // The scaffold starts without a Workspace, so startup navigation opens no Session to wait for.
+      const onboarding = credentialOnboardingStarted(page)
       await page.goto(scaffold.authenticatedUrl)
-      const section = await remoteSettings(page)
-      const extension = page.getByRole('region', { name: 'Remote connection options', exact: true })
+      await onboarding
+      const section = await openRemoteSettings(page)
+      const extension = page.getByRole('region', { name: '连接选项', exact: true })
       const additional = await scaffold.ctx.loader.create({ name: '@fixture/remote-connection-extension' })
       await extension.waitFor()
       const screenshots = process.env['DSH_REMOTE_CONNECTION_SCREENSHOTS']
@@ -1286,36 +1354,40 @@ describe('web e2e: one-use QR browser login', () => {
       await createCode(page, section)
       const initial = await (await created).json() as { result: { value: { id: string } } }
       const invitationId = initial.result.value.id
-      const svg = section.getByRole('img', { name: 'Одноразовый QR-код для входа' })
+      const svg = section.getByRole('img', { name: '一次性登录二维码' })
       const initialSvg = await svg.innerHTML()
-      const nav = page.getByRole('dialog', { name: 'Настройки', exact: true })
-        .getByRole('button', { name: 'Удалённое подключение', exact: true })
-      const custom = page.getByRole('region', { name: 'Custom remote connection', exact: true })
-      const linkCard = section.getByRole('region', { name: 'Адрес доступа', exact: true })
+      const nav = page.getByRole('dialog', { name: '设置', exact: true })
+        .getByRole('button', { name: '远程连接', exact: true })
+      const custom = page.getByRole('region', { name: '自定义远程连接', exact: true })
+      const linkCard = section.getByRole('region', { name: '访问地址', exact: true })
       await expect.poll(() => linkCard.locator('code').textContent()).toBe(scaffold.authenticatedUrl)
       expect(await nav.count()).toBe(1)
       expect(await svg.innerHTML()).toBe(initialSvg)
-      expect(await section.getByRole('button', { name: 'Копировать ссылку', exact: true }).isEnabled()).toBe(true)
-      const details = extension.getByRole('checkbox', { name: 'Show invitation details', exact: true })
-      await extension.getByText('View the current invitation status and ID in this browser', { exact: true }).waitFor()
-      expect(await extension.getByRole('status', { name: 'Invitation ID in additional options' }).count()).toBe(0)
+      expect(await section.getByRole('button', { name: '复制链接', exact: true }).isEnabled()).toBe(true)
+      const details = extension.getByRole('checkbox', { name: '显示邀请详情', exact: true })
+      await extension.getByText('在此浏览器查看当前邀请的状态和编号', { exact: true }).waitFor()
+      expect(await extension.getByRole('status', { name: '附加选项中的邀请编号' }).count()).toBe(0)
       await details.check()
-      expect(await extension.getByRole('status', { name: 'Invitation ID in additional options' }).textContent()).toBe(invitationId)
+      expect(await extension.getByRole('status', { name: '附加选项中的邀请编号' }).textContent()).toBe(invitationId)
       expect(await extension.locator('dl dt').count()).toBe(2)
       expect(await extension.locator('dl dd').count()).toBe(2)
       expect(await extension.locator('dl code').textContent()).toBe(invitationId)
       const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/status')
-      await extension.getByRole('button', { name: 'Refresh connection status', exact: true }).click()
+      await extension.getByRole('button', { name: '刷新连接状态', exact: true }).click()
       expect((await refreshed).status()).toBe(200)
-      await extension.getByRole('status').filter({ hasText: 'Waiting for scan' }).waitFor()
+      await extension.getByRole('status').filter({ hasText: '等待扫码' }).waitFor()
       expect(await svg.innerHTML()).toBe(initialSvg)
-      const loginUrl = await section.getByRole('region', { name: 'Адрес доступа', exact: true }).locator('code').textContent()
+      const loginUrl = await section.getByRole('region', { name: '访问地址', exact: true }).locator('code').textContent()
       expect(loginUrl).not.toBeNull()
-      await waitForPairingList(section.getByRole('region', { name: 'Запросы на сопряжение', exact: true }))
+      await waitForPairingList(section.getByRole('region', { name: '配对申请', exact: true }))
+      const devices = page.getByRole('region', { name: '设备管理', exact: true })
+      const device = devices.getByRole('listitem', { name: 'Windows 上的 Chrome' })
+      await device.getByText('当前设备', { exact: true }).waitFor()
+      const lastLogin = await device.locator('time').innerText()
       const extendedAria = await captureStableAria(page, '[data-slot="settings.section"]', scaffold.workspaceCwd, {
-        replacements: [[loginUrl!, '{{access-address}}?token={{login-token}}'], [invitationId, '{{invitation-id}}']],
+        replacements: [[loginUrl!, '{{access-address}}?token={{login-token}}'], [invitationId, '{{invitation-id}}'], [lastLogin, '{{last-login}}']],
       })
-      await compareOrRefreshGolden(join(EXPECTED, 'extensions.expected.md'), extendedAria.replace(/Истекает через \d+ с/gu, 'Истекает через {{seconds}} с'), MODE)
+      await compareOrRefreshGolden(join(EXPECTED, 'extensions.expected.md'), extendedAria.replace(/\d+ 秒后过期/gu, '{{seconds}} 秒后过期'), MODE)
       for (const viewport of [{ width: 1200, height: 1200 }, MOBILE]) {
         await page.setViewportSize(viewport)
         for (const colorScheme of ['light', 'dark'] as const) {
@@ -1372,22 +1444,22 @@ describe('web e2e: one-use QR browser login', () => {
       await custom.waitFor()
       expect(await nav.count()).toBe(1)
       expect(await section.count()).toBe(0)
-      expect(await page.getByRole('region', { name: 'Запросы на сопряжение', exact: true }).count()).toBe(0)
+      expect(await page.getByRole('region', { name: '配对申请', exact: true }).count()).toBe(0)
       expect(await details.isChecked()).toBe(true)
-      expect(await extension.getByRole('status', { name: 'Invitation ID in additional options' }).textContent()).toBe(invitationId)
-      expect(await custom.getByRole('status', { name: 'Invitation ID' }).textContent()).toBe(invitationId)
-      await custom.getByText('Invitation state: pending', { exact: true }).waitFor()
+      expect(await extension.getByRole('status', { name: '附加选项中的邀请编号' }).textContent()).toBe(invitationId)
+      expect(await custom.getByRole('status', { name: '邀请编号' }).textContent()).toBe(invitationId)
+      await custom.getByText('邀请状态: pending', { exact: true }).waitFor()
       await compareOrRefreshGolden(join(EXPECTED, 'replacement.expected.md'),
-        await captureStableAria(page, 'section[aria-label="Custom remote connection"]', scaffold.workspaceCwd, {
+        await captureStableAria(page, 'section[aria-label="自定义远程连接"]', scaffold.workspaceCwd, {
           replacements: [[`${scaffold.baseUrl}/`, '{{access-address}}'], [invitationId, '{{invitation-id}}']],
         }), MODE)
 
-      await custom.getByRole('button', { name: 'Перезагрузить', exact: true }).click()
-      await custom.getByText('Invitation state: pending', { exact: true }).waitFor()
-      expect(await custom.getByRole('status', { name: 'Invitation ID' }).textContent()).toBe(invitationId)
+      await custom.getByRole('button', { name: '重新读取', exact: true }).click()
+      await custom.getByText('邀请状态: pending', { exact: true }).waitFor()
+      expect(await custom.getByRole('status', { name: '邀请编号' }).textContent()).toBe(invitationId)
       scaffold.ctx.loader.remove(replacement)
       await svg.waitFor()
-      await section.getByRole('region', { name: 'Запросы на сопряжение', exact: true }).waitFor()
+      await section.getByRole('region', { name: '配对申请', exact: true }).waitFor()
       expect(await nav.count()).toBe(1)
       expect(await custom.count()).toBe(0)
       expect(await svg.innerHTML()).toBe(initialSvg)
@@ -1397,23 +1469,23 @@ describe('web e2e: one-use QR browser login', () => {
       await expect.poll(() => page.locator('style[data-plugin="@fixture/remote-connection-extension"]').count()).toBe(0)
       expect(await nav.count()).toBe(1)
       expect(await svg.innerHTML()).toBe(initialSvg)
-      expect(await section.getByRole('button', { name: 'Копировать ссылку', exact: true }).isEnabled()).toBe(true)
+      expect(await section.getByRole('button', { name: '复制链接', exact: true }).isEnabled()).toBe(true)
 
       const nextReplacement = await scaffold.ctx.loader.create({ name: '@fixture/remote-connection' })
       await custom.waitFor()
-      await custom.getByRole('button', { name: 'Cancel invitation', exact: true }).click()
-      await custom.getByText('Invitation state: cancelled', { exact: true }).waitFor()
-      expect(await custom.getByRole('status', { name: 'Invitation ID' }).textContent()).toBe('')
+      await custom.getByRole('button', { name: '取消邀请', exact: true }).click()
+      await custom.getByText('邀请状态: cancelled', { exact: true }).waitFor()
+      expect(await custom.getByRole('status', { name: '邀请编号' }).textContent()).toBe('')
       const recreated = page.waitForResponse(response => new URL(response.url()).pathname === '/api/remoteConnection/create')
-      await custom.getByRole('button', { name: 'Create invitation', exact: true }).click()
+      await custom.getByRole('button', { name: '生成新邀请', exact: true }).click()
       const response = await recreated
       expect(response.status()).toBe(200)
       const next = await response.json() as { result: { ok: boolean; value: { id: string } } }
       expect(next.result.ok).toBe(true)
       expect(next.result.value.id).not.toBe(invitationId)
-      await expect.poll(() => custom.getByRole('status', { name: 'Invitation ID' }).textContent()).toBe(next.result.value.id)
-      await custom.getByRole('button', { name: 'Close settings', exact: true }).click()
-      expect(await page.getByRole('dialog', { name: 'Настройки', exact: true }).count()).toBe(0)
+      await expect.poll(() => custom.getByRole('status', { name: '邀请编号' }).textContent()).toBe(next.result.value.id)
+      await custom.getByRole('button', { name: '关闭设置', exact: true }).click()
+      expect(await page.getByRole('dialog', { name: '设置', exact: true }).count()).toBe(0)
       scaffold.ctx.loader.remove(nextReplacement)
       expect(console.pageErrors).toEqual([])
     } finally {
@@ -1423,25 +1495,25 @@ describe('web e2e: one-use QR browser login', () => {
 
   it('signs in over HTTP and preserves the phone login after the desktop closes without allowing code reuse', async () => {
     const fixture = await launchRemoteConnectionFixture(false)
-    const desktop = await browser.newContext({ locale: RU_BROWSER_LOCALE })
-    const phone = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: MOBILE })
-    const stranger = await browser.newContext({ locale: RU_BROWSER_LOCALE, viewport: MOBILE })
+    const desktop = await browser.newContext({ locale: ZH_BROWSER_LOCALE })
+    const phone = await browser.newContext({ locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
+    const stranger = await browser.newContext({ locale: ZH_BROWSER_LOCALE, viewport: MOBILE })
     try {
       const desktopPage = await desktop.newPage()
       await desktopPage.goto(fixture.authenticatedUrl)
       const section = await remoteSettings(desktopPage)
-      await section.getByRole('button', { name: 'Создать QR-код', exact: true }).waitFor()
+      await section.getByRole('button', { name: '生成二维码', exact: true }).waitFor()
       await snapshot(desktopPage, fixture, 'http-ready')
       const qrUrl = await createCode(desktopPage, section)
       expect(new URL(qrUrl).protocol).toBe('http:')
       expect(new URL(qrUrl).origin).toBe(new URL(fixture.url).origin)
       await snapshot(desktopPage, fixture, 'http-active')
       expect(await desktopPage.evaluate(() => window.isSecureContext)).toBe(false)
-      await section.getByRole('button', { name: 'Копировать ссылку', exact: true }).click()
-      await desktopPage.getByText('Ссылка скопирована', { exact: true }).waitFor()
-      await section.getByText('Не публикуйте ссылку для входа', { exact: true }).waitFor()
-      expect(await section.getByText('HTTP передаёт учётные данные без шифрования. Используйте только доверенную сеть.', { exact: true }).count()).toBe(2)
-      expect(await section.getByRole('img', { name: 'Одноразовый QR-код для входа' }).count()).toBe(1)
+      await section.getByRole('button', { name: '复制链接', exact: true }).click()
+      await desktopPage.getByText('链接已复制', { exact: true }).waitFor()
+      await section.getByText('请勿公开分享登录链接', { exact: true }).waitFor()
+      expect(await section.getByText('HTTP 会明文传输登录凭据，请仅在可信网络中使用', { exact: true }).count()).toBe(2)
+      expect(await section.getByRole('img', { name: '一次性登录二维码' }).count()).toBe(1)
       await snapshot(desktopPage, fixture, 'http-link-copied')
 
       const phonePage = await phone.newPage()
@@ -1449,7 +1521,7 @@ describe('web e2e: one-use QR browser login', () => {
         && response.request().method() === 'POST')
       await phonePage.goto(qrUrl)
       expect((await exchanged).status()).toBe(204)
-      await phonePage.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await phonePage.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(phonePage.url()).toBe(fixture.url)
       expect((await phone.cookies()).filter(cookie => cookie.name.startsWith('dsh-remote-'))).toEqual([
         expect.objectContaining({ httpOnly: true, secure: false, sameSite: 'Strict', domain: 'qr-login.test' }),
@@ -1463,7 +1535,7 @@ describe('web e2e: one-use QR browser login', () => {
       await phonePage.close()
       const returning = await phone.newPage()
       await returning.goto(fixture.url)
-      await returning.getByRole('button', { name: 'Меню аккаунта', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+      await returning.getByRole('button', { name: '账号菜单', exact: true, includeHidden: true }).waitFor({ state: 'attached' })
       expect(returning.url()).toBe(fixture.url)
 
       const reusedPage = await stranger.newPage()
@@ -1473,7 +1545,7 @@ describe('web e2e: one-use QR browser login', () => {
       expect((await refused).status()).toBe(410)
       await expect.poll(() => new URL(reusedPage.url()).hash).toBe('')
       expect((await stranger.cookies()).filter(cookie => cookie.name.startsWith('dsh-remote-'))).toEqual([])
-      expect(await reusedPage.getByRole('button', { name: 'Меню аккаунта', exact: true }).count()).toBe(0)
+      expect(await reusedPage.getByRole('button', { name: '账号菜单', exact: true }).count()).toBe(0)
     } finally {
       try {
         await Promise.all([desktop.close(), phone.close(), stranger.close()])

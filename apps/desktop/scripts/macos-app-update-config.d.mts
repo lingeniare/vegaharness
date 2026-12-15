@@ -3,13 +3,13 @@ export type MacOSAppUpdateFeed =
   | {
       readonly provider: 'generic'
       readonly publicUrl: string
-      readonly channel?: 'stable'
+      readonly channel?: 'nightly' | 'stable' | 'develop'
     }
   | {
       readonly provider: 'github'
       readonly owner: string
       readonly repo: string
-      readonly channel?: 'stable'
+      readonly channel?: 'nightly' | 'stable' | 'develop'
     }
 
 /** Packaged electron-updater configuration for macOS. */
@@ -17,7 +17,7 @@ export type MacOSAppUpdateConfig =
   | {
       readonly provider: 'generic'
       readonly url: string
-      readonly channel: 'stable'
+      readonly channel: 'nightly' | 'stable' | 'develop'
       readonly updaterCacheDirName: string
     }
   | {
@@ -25,7 +25,7 @@ export type MacOSAppUpdateConfig =
       readonly owner: string
       readonly repo: string
       readonly vPrefixedTagName: true
-      readonly channel: 'stable'
+      readonly channel: 'nightly' | 'stable' | 'develop'
       readonly updaterCacheDirName: string
     }
 

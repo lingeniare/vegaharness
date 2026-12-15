@@ -3,42 +3,18 @@
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'job'
 
-/** English dictionary (the key-set source of truth). */
 
-/** English dictionary. */
-export const en = {
-  'count.live.one': '{count} background job running',
-  'count.live.other': '{count} background jobs running',
-  'count.idle.one': '{count} background job',
-  'count.idle.other': '{count} background jobs',
-  'section.live': 'Running',
-  'duration.title.live': 'Running for {duration}',
-  'duration.title.done': 'Took {duration}',
-
+/** English dictionary, key-identical to the Chinese source of truth. */
+export const en: Record<JobKey, string> = {
   'list.aria': 'Background jobs',
-  'indicator.running': 'Background jobs running: {count}',
-  'section.settledCount': 'Finished {count}',
-  'section.clear': 'Clear',
-  'live.more': 'Show {count} more running',
-  'live.foldName': '{label} (running background jobs)',
-  'settled.more': 'Show {count} more finished',
-  'settled.foldName': '{label} (finished background jobs)',
-  'fold.less': 'Show less',
-  'row.expandAria': 'Show live output of {label}',
-  'row.collapseAria': 'Hide live output of {label}',
-  'kill.stop': 'Stop task',
-  'kill.stopAria': 'Stop task {label}',
-  'kill.confirm': 'Click again to confirm',
-  'kill.confirmAction': 'Confirm stop',
-  'kill.failed': 'Stop failed',
+  'hover.title.bash': 'Bash job',
+  'hover.title.pwsh': 'PowerShell job',
+  'hover.title.other': '{kind} job',
   'status.running': 'running',
   'status.stopping': 'stopping',
   'status.completed': 'completed',
   'status.killed': 'cancelled',
   'status.failed': 'failed',
-  'duration.seconds': '{seconds}s',
-  'duration.minutes': '{minutes}m {seconds}s',
-  'duration.hours': '{hours}h {minutes}m',
   'output.gap': '… earlier output dropped …',
   'output.error': 'live output stream interrupted: {error}',
   'terminal.signal': 'signal {signal}',
@@ -55,21 +31,67 @@ export const en = {
   'terminal.collapseAria': 'Collapse output',
   'terminal.expand': 'Show {n} more lines',
   'terminal.expandAria': 'Expand {n} collapsed output lines',
+  'count.live.one': '{count} background job running',
+  'count.live.other': '{count} background jobs running',
+  'count.idle.one': '{count} background job',
+  'count.idle.other': '{count} background jobs',
+  'section.live': 'Running',
+  'duration.title.live': 'Running for {duration}',
+  'duration.title.done': 'Took {duration}',
+  'indicator.running': 'Background jobs running: {count}',
+  'section.settledCount': 'Finished {count}',
+  'section.clear': 'Clear',
+  'live.more': 'Show {count} more running',
+  'live.foldName': '{label} (running background jobs)',
+  'settled.more': 'Show {count} more finished',
+  'settled.foldName': '{label} (finished background jobs)',
+  'fold.less': 'Show less',
+  'row.expandAria': 'Show live output of {label}',
+  'row.collapseAria': 'Hide live output of {label}',
+  'kill.stop': 'Stop task',
+  'kill.stopAria': 'Stop task {label}',
+  'kill.confirm': 'Click again to confirm',
+  'kill.confirmAction': 'Confirm stop',
+  'kill.failed': 'Stop failed',
+  'duration.seconds': '{seconds}s',
+  'duration.minutes': '{minutes}m {seconds}s',
+  'duration.hours': '{hours}h {minutes}m',
 }
 
 /** Key domain of the `job` namespace (zh is the source of truth). */
-export type JobKey = keyof typeof en
+export type JobKey = keyof typeof zh
 
-/** Japanese copy. */
 
-/** Spanish dictionary. */
 
-/** French dictionary. */
 
-/** German dictionary. */
 
-/** Russian dictionary. */
+/** Russian dictionary, checked against the English keys. */
 export const ru = {
+  'list.aria': 'Фоновые задания',
+  'hover.title.bash': 'Задание Bash',
+  'hover.title.pwsh': 'Задание PowerShell',
+  'hover.title.other': 'Задание {kind}',
+  'status.running': 'бег',
+  'status.stopping': 'остановка',
+  'status.completed': 'завершено',
+  'status.killed': 'отменен',
+  'status.failed': 'не удалось',
+  'output.gap': '… ранее объемы производства упали …',
+  'output.error': 'поток вывода в реальном времени прерван: {error}',
+  'terminal.signal': 'сигнал {signal}',
+  'terminal.exitCode': 'выход {code}',
+  'terminal.noExitCode': 'нет кода выхода',
+  'terminal.commandLine': 'Командная строка {n}',
+  'terminal.running': 'бег',
+  'terminal.failed': 'не удалось',
+  'terminal.done': 'сделано',
+  'terminal.copy': 'Копировать',
+  'terminal.copied': 'Скопировано',
+  'terminal.noOutput': '(нет вывода)',
+  'terminal.collapse': 'Свернуть',
+  'terminal.collapseAria': 'Свернуть вывод',
+  'terminal.expand': 'Показать {n} больше строк',
+  'terminal.expandAria': 'Развернуть свернутые выходные строки {n}',
   'count.live.one': 'Выполняется {count} фоновая задача',
   'count.live.other': 'Выполняется фоновых задач: {count}',
   'count.idle.one': '{count} фоновая задача',
@@ -77,8 +99,6 @@ export const ru = {
   'section.live': 'Выполняются',
   'duration.title.live': 'Выполняется {duration}',
   'duration.title.done': 'Заняло {duration}',
-
-  'list.aria': 'Фоновые задачи',
   'indicator.running': 'Выполняется фоновых заданий: {count}',
   'section.settledCount': 'Завершено: {count}',
   'section.clear': 'Очистить',
@@ -94,30 +114,7 @@ export const ru = {
   'kill.confirm': 'Нажмите ещё раз для подтверждения',
   'kill.confirmAction': 'Подтвердить остановку',
   'kill.failed': 'Не удалось остановить',
-  'status.running': 'выполняется',
-  'status.stopping': 'останавливается',
-  'status.completed': 'завершена',
-  'status.killed': 'отменена',
-  'status.failed': 'не выполнена',
   'duration.seconds': '{seconds} с',
   'duration.minutes': '{minutes} мин {seconds} с',
   'duration.hours': '{hours} ч {minutes} мин',
-  'output.gap': '… более ранний вывод пропущен …',
-  'output.error': 'поток вывода в реальном времени прерван: {error}',
-  'terminal.signal': 'сигнал {signal}',
-  'terminal.exitCode': 'код завершения {code}',
-  'terminal.noExitCode': 'нет кода завершения',
-  'terminal.commandLine': 'Командная строка {n}',
-  'terminal.running': 'выполняется',
-  'terminal.failed': 'не выполнено',
-  'terminal.done': 'завершено',
-  'terminal.copy': 'Копировать',
-  'terminal.copied': 'Скопировано',
-  'terminal.noOutput': '(нет вывода)',
-  'terminal.collapse': 'Свернуть',
-  'terminal.collapseAria': 'Свернуть вывод',
-  'terminal.expand': 'Показать ещё {n} строк',
-  'terminal.expandAria': 'Развернуть {n} свёрнутых строк вывода',
 } satisfies Record<keyof typeof en, string>
-
-/** Portuguese dictionary. */

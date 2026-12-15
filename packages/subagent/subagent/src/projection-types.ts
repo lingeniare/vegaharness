@@ -71,6 +71,11 @@ export interface SubagentTimingProjection {
   lastTurnCompleted?: boolean
   /** Latest closed post-descriptor turn's outcome and short result excerpt. */
   outcome?: SubagentOutcomeProjection
+  /**
+   * Epoch ms when the latest closed turn after the child's own descriptor
+   * ended; absent while a turn is open or before one closes.
+   */
+  lastTurnEndedAt?: number
 }
 
 /**

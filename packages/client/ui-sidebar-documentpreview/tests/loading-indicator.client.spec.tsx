@@ -8,10 +8,10 @@ afterEach(cleanup)
 
 describe('LoadingIndicator', () => {
   it('shows the localized document status with a larger spinner', () => {
-    const { getByRole } = render(<LoadingIndicator label="Отрисовка документа…" />)
-    const status = getByRole('status', { name: 'Отрисовка документа…' })
-    expect(status.textContent).toBe('Отрисовка документа…')
-    expect(status.querySelector('svg')?.getAttribute('width')).toBe('28')
+    const { getByRole } = render(<LoadingIndicator label="文档渲染中..." />)
+    const status = getByRole('status', { name: '文档渲染中...' })
+    expect(status.textContent).toBe('文档渲染中...')
+    expect((status.querySelector('[data-state="ongoing"]') as HTMLElement).style.width).toBe('28px')
   })
 
   it('keeps additional-page loading compact and accessible', () => {
