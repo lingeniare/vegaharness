@@ -50,6 +50,7 @@ async function buildModelCatalog(ctx: Context): Promise<ModelCatalog> {
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
           ...(model.badge === undefined ? {} : { badge: model.badge }),
+          ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
         }
       }))
       return {

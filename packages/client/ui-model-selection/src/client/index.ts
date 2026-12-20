@@ -28,6 +28,7 @@ import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
 import { en, ru, type ModelKey } from './locales.ts'
 import { orderModelProviders } from './provider-order.ts'
+import { formatOutputPricePer1k, stripProviderPrefix } from './pricing.ts'
 
 export { ModelDirectory } from './directory.ts'
 export type { ModelDirectoryState } from './directory.ts'
@@ -48,14 +49,16 @@ function rowId(providerId: string, modelId: string): string {
 }
 
 /** Flatten the directory into popup rows; failure rows are listed for visibility but never selectable. */
-function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): SelectOption[] {
+function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>, locale: string): SelectOption[] {
   const rows: SelectOption[] = []
   for (const group of orderModelProviders(directory.groups)) {
     const name = group.accountManaged === true ? t('provider.account') : group.name
     for (const model of group.models) {
+      const detail = formatOutputPricePer1k(model.pricing, locale)
       rows.push({
         id: rowId(group.id, model.id),
-        label: model.name,
+        label: stripProviderPrefix(model.name),
+        ...(detail === undefined ? {} : { detail }),
         group: { name: group.id, label: name },
         ...(directory.current !== null
           && directory.current.provider === group.id
@@ -141,12 +144,13 @@ export function apply(ctx: ClientContext): void {
           placeholder: t('search.placeholder'),
           empty: t('empty.models'),
           noResults: t('search.empty'),
+          columns: { label: t('menu.model'), detail: t('menu.output') },
         }),
         options: async (session) => {
           if (!available(session.sessionId)) {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
-          return optionsOf(await models.directoryFor(session.sessionId).load(), t)
+          return optionsOf(await models.directoryFor(session.sessionId).load(), t, ctx.locale.getLocale().active)
         },
         onSelect: async (option, session) => {
           if (!available(session.sessionId)) {
@@ -189,6 +193,7 @@ export function apply(ctx: ClientContext): void {
             if (available) directory.load().catch(() => { /* surfaced on the store */ })
           },
           resolveText: text => ctx.locale.resolveText(text),
+          getLocale: () => ctx.locale.getLocale().active,
           select: (selection: ModelSelection) => available
             ? directory.select(selection)
             : Promise.resolve(undefined),

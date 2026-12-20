@@ -30,6 +30,8 @@ export interface VegaAdapterOptions extends Omit<PiAiAdapterOptions, 'resolveApi
   readonly catalogView: (signal?: AbortSignal) => Promise<void>
   /** Server-declared reasoning effort a model uses when the caller does not choose. */
   readonly defaultReasoning: (model: string) => keyof PiAiReasoningEfforts | undefined
+  /** Account-scoped VEGA pricing per model id from `GET /pricing`. */
+  readonly pricing?: () => ReadonlyMap<string, import('@deepseek-ai/dsh-llm').LlmModelPricing>
   /** Account credential source and rejection sink. */
   readonly account: VegaAccountBinding
 }
@@ -106,12 +108,43 @@ export class VegaAdapter extends PiAiAdapter {
    */
   override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
     await this.vega.catalogView()
-    return super.listModels(provider)
+    const models = await super.listModels(provider)
+    const pricing = this.vega.pricing?.()
+    if (pricing === undefined || pricing.size === 0) return models
+    return models.map((model) => {
+      const entryPricing = pricing.get(model.id)
+      if (entryPricing === undefined) return model
+      return {
+        ...model,
+        pricing: {
+          ...model.pricing,
+          ...entryPricing,
+        },
+      }
+    })
+  }
+
+  /**
+   * Merge the `/pricing` rates into a resolved model so every catalog read
+   * carries them, not only `listModels`.
+   * @param info - resolved model info from the pi-ai transport.
+   * @returns the same info with VEGA output pricing merged when published.
+   */
+  private withPricing(info: LlmResolvedModelInfo): LlmResolvedModelInfo {
+    const entryPricing = this.vega.pricing?.().get(info.id)
+    if (entryPricing === undefined) return info
+    return {
+      ...info,
+      pricing: {
+        ...info.pricing,
+        ...entryPricing,
+      },
+    }
   }
 
   override async resolveModel(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo> {
     await this.vega.catalogView(signal)
-    return this.withDefaultReasoning(await super.resolveModel(provider, model, signal), model)
+    return this.withPricing(this.withDefaultReasoning(await super.resolveModel(provider, model, signal), model))
   }
 
   override stream(options: GenerateOptions): AsyncIterable<StreamChunk> {

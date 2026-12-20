@@ -391,6 +391,14 @@ export interface LlmModelBadge {
   tone: LlmModelBadgeTone
 }
 
+/** Per-1M-token output pricing for selector display. */
+export interface LlmModelPricing {
+  /** Output price in USD per 1M tokens. */
+  readonly outputUsdPer1m?: number
+  /** Output price in RUB per 1M tokens. */
+  readonly outputRubPer1m?: number
+}
+
 /** One adapter-discovered model; catalog membership is advisory, not request validation. */
 export interface LlmModelInfo {
   /** Provider route that owns this model entry. */
@@ -408,6 +416,8 @@ export interface LlmModelInfo {
    * omits it, and no model request or Session event carries it.
    */
   badge?: LlmModelBadge
+  /** Optional per-1M-token output pricing for selector display. */
+  pricing?: LlmModelPricing
 }
 
 /** Provider-owned context capacity for one exact provider/model route. */

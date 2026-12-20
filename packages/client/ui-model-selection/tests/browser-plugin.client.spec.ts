@@ -281,8 +281,8 @@ describe('ui-model-selection dual entry', () => {
     expect(options[0]?.active).toBe(true)
     expect(options[1]?.active).toBeUndefined()
     expect(b.popup().searchLabels?.()).toEqual(locale === 'ru'
-      ? { placeholder: 'Поиск моделей…', empty: 'Нет доступных моделей.', noResults: 'Подходящие модели не найдены.' }
-      : { placeholder: 'Search models…', empty: 'No models available.', noResults: 'No matching models.' })
+      ? { placeholder: 'Поиск моделей…', empty: 'Нет доступных моделей.', noResults: 'Подходящие модели не найдены.', columns: { label: 'Модель', detail: 'Выход за 1К' } }
+      : { placeholder: 'Search models…', empty: 'No models available.', noResults: 'No matching models.', columns: { label: 'Model', detail: 'Output for 1K' } })
   })
 
   it('orders popup provider groups account-first while retaining third-party catalog order', async () => {

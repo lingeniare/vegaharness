@@ -178,13 +178,13 @@ describe('ModelSelect catalog badges', () => {
     render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(badged())}
       load={vi.fn()} resolveText={chinese} select={vi.fn()} t={t} />)
     const trigger = screen.getByRole('button', { name: 'Выбрать модель. Текущая: DeepSeek-V4.1-Flash' })
-    expect(trigger.textContent).toBe('新 DeepSeek-V4.1-Flash')
+    expect(trigger.querySelector('[data-model-id]')?.textContent).toBe('新 DeepSeek-V4.1-Flash')
     expect(screen.getByText('新').getAttribute('data-tone')).toBe('info')
     fireEvent.click(trigger)
     const current = screen.getByRole('menuitem', { name: /^Модель/ })
     expect(current.textContent).toContain('DeepSeek-V4.1-Flash 新')
     fireEvent.click(current)
-    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['DeepSeek-V4.1-Flash 新', 'DeepSeek-V4-Pro'])
+    expect(screen.getAllByRole('menuitemradio').map(row => row.querySelector('[data-model-id]')?.textContent)).toEqual(['DeepSeek-V4.1-Flash 新', 'DeepSeek-V4-Pro'])
   })
 
   it('hands the badge to a label contribution, which replaces the default rendering', async () => {
@@ -205,7 +205,7 @@ describe('ModelSelect catalog badges', () => {
         name: 'conversation.input.model.label',
       }, ({ model }) => <span>{model.name} [{model.badge?.tone ?? 'none'}]</span>))
     } })
-    expect(screen.getByRole('button', { name: 'Выбрать модель. Текущая: DeepSeek-V4.1-Flash' }).textContent)
+    expect(screen.getByRole('button', { name: 'Выбрать модель. Текущая: DeepSeek-V4.1-Flash' }).querySelector('[data-model-id]')?.textContent)
       .toBe('DeepSeek-V4.1-Flash [info]')
     expect(screen.queryByText('新')).toBeNull()
   })
@@ -1114,7 +1114,7 @@ describe('ModelSelect search', () => {
     expect(fireEvent.keyDown(search, { key: 'ArrowDown', isComposing: true })).toBe(true)
     expect(document.activeElement).toBe(search)
     fireEvent.change(search, { target: { value: '  GMFL  ' } })
-    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Gemini Flash'])
+    expect(screen.getAllByRole('menuitemradio').map(row => row.querySelector('[data-model-id]')?.textContent)).toEqual(['Gemini Flash'])
     expect(screen.getByRole('searchbox')).toBe(search)
     expect(document.activeElement).toBe(search)
     expect(screen.queryByRole('group', { name: 'DeepSeek' })).toBeNull()
@@ -1179,7 +1179,7 @@ it('places account and official models before third-party models', async () => {
   render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
     resolveText={resolveText} select={vi.fn()} t={t} />)
   fireEvent.click(screen.getByRole('button', { name: 'Выбрать модель' }))
-  const names = screen.getAllByRole('menuitemradio').map(row => row.textContent)
+  const names = screen.getAllByRole('menuitemradio').map(row => row.querySelector('[data-model-id]')?.textContent ?? row.textContent)
   expect(names).toEqual([
     'deepseek-account-1', 'deepseek-account-2', 'deepseek-official-1', 'deepseek-official-2',
     'custom-1', 'custom-2', 'another-1', 'another-2',
@@ -1210,11 +1210,11 @@ it('restores the account model name after login without changing the saved route
   const directory = createSnapshotStore(state({ current: selected, groups, retainedEffort: 'High' }))
   render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
     resolveText={resolveText} select={vi.fn()} t={t} />)
-  expect(screen.getByRole('button', { name: /Выбрать модель. Текущая:/ }).textContent).toBe('DeepSeek FlashHigh')
+  expect(screen.getByRole('button', { name: /Выбрать модель. Текущая:/ }).textContent).toContain('DeepSeek FlashHigh')
   act(() => { directory.update((snapshot) => { snapshot.groups = []; snapshot.routable = false }) })
   expect(screen.getByRole('button', { name: 'Выбрать модель' }).textContent).toBe('Выбрать модель')
   act(() => { directory.update((snapshot) => { snapshot.groups = groups; snapshot.routable = true }) })
-  expect(screen.getByRole('button', { name: /Выбрать модель. Текущая:/ }).textContent).toBe('DeepSeek FlashHigh')
+  expect(screen.getByRole('button', { name: /Выбрать модель. Текущая:/ }).textContent).toContain('DeepSeek FlashHigh')
   expect(directory.getSnapshot().current).toEqual(selected)
 })
 
@@ -1233,4 +1233,62 @@ it('dismisses contributed options with focus on the trigger before opening anoth
     expect(document.activeElement).toBe(trigger)
   })
   expect(screen.queryByRole('menu')).toBeNull()
+})
+
+describe('ModelSelect brand icons, stripped provider prefix, and output pricing', () => {
+  const priced = () => state({
+    current: { provider: 'api-vega', model: 'openai/gpt-6.2-sol-pro' },
+    groups: [{
+      id: 'api-vega',
+      name: 'VEGA',
+      accountManaged: true,
+      models: [
+        {
+          id: 'openai/gpt-6.2-sol-pro',
+          name: 'OpenAI: GPT-6.2 Sol Pro',
+          pricing: { outputUsdPer1m: 15, outputRubPer1m: 1500 },
+        },
+        {
+          id: 'anthropic/claude-opus-4',
+          name: 'Anthropic: Claude Opus 4',
+          pricing: { outputUsdPer1m: 75, outputRubPer1m: 7500 },
+        },
+      ],
+    }],
+  })
+
+  it('strips provider prefixes, renders colored brand icons, and shows RUB/1K for ru locale', () => {
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available
+      directory={createSnapshotStore(priced())} load={vi.fn()} resolveText={resolveText}
+      getLocale={() => 'ru'} select={vi.fn()} t={t} />)
+    const trigger = screen.getByRole('button', { name: 'Выбрать модель. Текущая: GPT-6.2 Sol Pro' })
+    expect(trigger.querySelector('[data-model-id]')?.textContent).toBe('GPT-6.2 Sol Pro')
+    expect(trigger.querySelector('svg')).toBeTruthy()
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Модель/ }))
+    const rows = screen.getAllByRole('menuitemradio')
+    expect(rows.map(row => row.querySelector('[data-model-id]')?.textContent)).toEqual([
+      'GPT-6.2 Sol Pro',
+      'Claude Opus 4',
+    ])
+    expect(rows[0]!.textContent).toContain('1,5 ₽')
+    expect(rows[1]!.textContent).toContain('7,5 ₽')
+    expect(screen.getByText('Выход за 1К')).toBeTruthy()
+    expect(screen.getAllByText('Модель').length).toBeGreaterThan(0)
+    expect(rows[0]!.querySelector('svg')).toBeTruthy()
+    expect(rows[1]!.querySelector('svg')).toBeTruthy()
+  })
+
+  it('shows USD for non-ru locales', () => {
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available
+      directory={createSnapshotStore(priced())} load={vi.fn()} resolveText={resolveText}
+      getLocale={() => 'en'} select={vi.fn()} t={(key, params) => key === 'menu.output' ? 'Output for 1K' : t(key, params)} />)
+    const trigger = screen.getByRole('button', { name: 'Выбрать модель. Текущая: GPT-6.2 Sol Pro' })
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Модель/ }))
+    const rows = screen.getAllByRole('menuitemradio')
+    expect(rows[0]!.textContent).toContain('$0.015')
+    expect(rows[1]!.textContent).toContain('$0.075')
+    expect(screen.getByText('Output for 1K')).toBeTruthy()
+  })
 })

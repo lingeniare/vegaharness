@@ -64,7 +64,8 @@ it('releases IPC after the Windows main window has already been destroyed', () =
   Object.defineProperty(window, 'webContents', { get() { throw new Error('Object has been destroyed') } })
   expect(() => { ui!.sync(); ui!.focus() }).not.toThrow()
   expect(() => { ui!.dispose() }).not.toThrow()
-  expect(native.handlers.size).toBe(0)
+  // Status is owned by main.ts for the whole app lifetime; the window releases only its action handler.
+  expect(native.handlers.has(MANDATORY_IPC.action)).toBe(false)
   expect(() => { ui!.dispose() }).not.toThrow()
 })
 
@@ -104,7 +105,7 @@ it('defers without dismissing, and cancels pending approval on policy clearance 
   const disposed = ui!.confirm('1.0.1-nightly.1', false)
   ui!.dispose()
   expect(await disposed).toBe(false)
-  expect(native.handlers.size).toBe(0)
+  expect(native.handlers.has(MANDATORY_IPC.action)).toBe(false)
 })
 
 it('offers copy immediately while browser opening is pending and keeps navigation failures separate', async () => {

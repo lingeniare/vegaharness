@@ -16,9 +16,9 @@
   /* Never wider than the composer card (the overlay anchor's width): long
      rows truncate instead of pushing the card past the composer's edge. */
   max-width: 100%;
-  /* Height cap: the 320px design maximum, clamped at runtime to the space
-   * above the composer (inline max-height set in PopupSelectView.tsx). */
-  max-height: 320px;
+  /* Height cap: clamped at runtime to the space above the composer
+   * (inline max-height set in PopupSelectView.tsx) so the full list fits. */
+  max-height: calc(100dvh - 24px);
   overflow: hidden;
   /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens
      (see ui-theme styles/scrollbar.css for the rebinding contract). */
@@ -79,13 +79,48 @@
 }
 
 .detail {
-  flex: 1;
+  flex: 0 0 auto;
+  margin-left: auto;
   min-width: 0;
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.columns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px 2px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.columnLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.columnDetail {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.columnCheck {
+  flex: none;
+  width: 14px;
 }
 
 .check {

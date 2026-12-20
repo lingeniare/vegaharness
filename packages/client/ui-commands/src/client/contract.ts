@@ -50,6 +50,8 @@ export interface PopupSearchLabels {
   readonly empty: string
   /** Nonempty catalog with no matching rows. */
   readonly noResults: string
+  /** Optional column headings for the two-column row layout; omitted hides the header row. */
+  readonly columns?: { readonly label: string; readonly detail: string }
 }
 
 /**

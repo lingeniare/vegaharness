@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { decodeVegaModel, requestVegaListing } from '../src/listing.ts'
+import { decodeVegaModel, requestVegaListing, requestVegaPricing } from '../src/listing.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -58,4 +58,24 @@ it('decodes reasoning controls and supported request parameters', () => {
 it('uses the smaller published output limit', () => {
   expect(decodeVegaModel({ id: 'example/model', top_provider: { max_completion_tokens: 300_000 }, per_request_limits: { completion_tokens: 262_144 } }))
     .toMatchObject({ capabilities: { facts: { maxOutputTokens: 262_144 } } })
+})
+
+it('decodes VEGA /pricing output rates in RUB and USD per 1M tokens', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({
+    data: [
+      { id: 'openai/gpt-6.2-sol-pro', completion_rub_per_1m: 1500, completion_usd_per_1m: 15 },
+      { model: 'anthropic/claude-opus-4', completion_rub_per_1m: '7500', completion_usd_per_1m: '75', input_cache_read_rub_per_1m: null },
+      { id: 'example/no-price', completion_rub_per_1m: null, completion_usd_per_1m: null },
+    ],
+    pagination: { total_pages: 1 },
+  }))
+  vi.stubGlobal('fetch', fetch)
+  const result = await requestVegaPricing(
+    'https://api.vega.chat/api/v1/pricing',
+    { authorization: 'Bearer sk-apivega-test' },
+    new AbortController().signal,
+  )
+  expect(result.get('openai/gpt-6.2-sol-pro')).toEqual({ outputUsdPer1m: 15, outputRubPer1m: 1500 })
+  expect(result.get('anthropic/claude-opus-4')).toEqual({ outputUsdPer1m: 75, outputRubPer1m: 7500 })
+  expect(result.has('example/no-price')).toBe(false)
 })

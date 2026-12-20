@@ -23,8 +23,8 @@ import { groupOptions } from './option-groups.ts'
 import type { PopupSelectController } from './popup.ts'
 import css from './PopupSelectView.module.css'
 
-/** Design cap on the card height (same MenuDropdown family as the slash menu). */
-const MAX_HEIGHT = 320
+/** Design cap on the card height; the anchored clamp keeps it inside the viewport. */
+const MAX_HEIGHT = 100000
 
 /** Injected business face of the popupSelect overlay entry. */
 export interface PopupSelectInjected {
@@ -186,6 +186,13 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
           {state.status === 'pending' && <div className={css.status}>{t('status.loading')}</div>}
           {state.submitting && <div className={css.status}>{t('status.applying')}</div>}
           {state.status === 'ready' && rows.length === 0 && <div className={css.status}>{emptyLabel}</div>}
+          {state.status === 'ready' && state.searchLabels?.columns !== undefined && (
+            <div className={css.columns} aria-hidden="true">
+              <span className={css.columnLabel}>{state.searchLabels.columns.label}</span>
+              <span className={css.columnDetail}>{state.searchLabels.columns.detail}</span>
+              <span className={css.columnCheck} />
+            </div>
+          )}
           {state.status === 'ready' && (
             <div ref={viewportRef} role="listbox" aria-label={t('listbox.aria', { command: String(state.command) })} className={css.viewport}>
               {groups.map(({ group, rows: groupRows }) => group === undefined

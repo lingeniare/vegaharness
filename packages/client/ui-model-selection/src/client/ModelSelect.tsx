@@ -46,6 +46,8 @@ import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectI
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { orderModelProviders } from './provider-order.ts'
+import { ModelBrandIcon } from './model-icon.tsx'
+import { formatOutputPricePer1k, stripProviderPrefix } from './pricing.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
 type Pane =
@@ -79,8 +81,8 @@ interface EffortChoice {
  * @returns the trigger and, while open, the two-level menu.
  */
 export function ModelSelect(
-  { locked, available, directory, load, select, resolveText, t, renderSlot, useMobile, useDocumentPortal }:
-  ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useMobile' | 'useDocumentPortal'> & PropsLocale<'model'>
+  { locked, available, directory, load, select, resolveText, getLocale = () => 'en', t, renderSlot, useMobile, useDocumentPortal }:
+  Omit<ModelSelectInjected, 'getLocale'> & { getLocale?: ModelSelectInjected['getLocale'] } & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useMobile' | 'useDocumentPortal'> & PropsLocale<'model'>
     & Omit<PropsRenderSlots<'conversation.input.model.label' | 'conversation.input.model.options' | 'conversation.input.model.pane'>, 'SessionProvider'>,
 ) {
   const state = useSyncExternalStore(
@@ -134,7 +136,11 @@ export function ModelSelect(
     }))), [groups])
   const showSearch = choices.length > 4
   const groupIndexes = useMemo(() => groups.map(group => ({
-    group, index: new TextSearchIndex(group.models, model => ({ fuzzy: [model.name, model.id], substring: [model.description] })),
+    group,
+    index: new TextSearchIndex(group.models, model => ({
+      fuzzy: [stripProviderPrefix(model.name), model.id],
+      substring: [model.description],
+    })),
   })), [groups])
   const filteredGroups = useMemo(() => groupIndexes.map(({ group, index }) => ({
     ...group, models: index.search(showSearch ? query : ''),
@@ -454,11 +460,13 @@ export function ModelSelect(
     submit(selection)
   }
 
+  const locale = getLocale()
   const waiting = currentChoice === undefined && state.status === 'loading'
   const modelLabel = waiting
     ? t('trigger.loading')
-    : currentChoice?.model.name
-      ?? t('trigger.fallback')
+    : currentChoice !== undefined
+      ? stripProviderPrefix(currentChoice.model.name)
+      : t('trigger.fallback')
   const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
   const triggerAria = waiting
     ? t('trigger.loading')
@@ -470,21 +478,24 @@ export function ModelSelect(
   const renderModelLabel = (
     provider: ModelLabelOwner['provider'], model: ModelLabelOwner['model'],
     placement: ModelLabelOwner['placement'], selected: boolean,
-  ) => (
-    <span data-provider-id={provider.id} data-model-id={model.id}>
-      {renderSlot('conversation.input.model.label', {
-        provider, model, placement, selected,
-      }, {
-        fallback: model.badge === undefined ? model.name : (
-          <span className={css.badgedName}>
-            {placement === 'trigger' ? <><Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag>{' '}</> : null}
-            <span className={css.badgedNameText}>{model.name}</span>
-            {placement === 'trigger' ? null : <>{' '}<Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag></>}
-          </span>
-        ),
-      })}
-    </span>
-  )
+  ) => {
+    const displayName = stripProviderPrefix(model.name)
+    return (
+      <span data-provider-id={provider.id} data-model-id={model.id}>
+        {renderSlot('conversation.input.model.label', {
+          provider, model: { ...model, name: displayName }, placement, selected,
+        }, {
+          fallback: model.badge === undefined ? displayName : (
+            <span className={css.badgedName}>
+              {placement === 'trigger' ? <><Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag>{' '}</> : null}
+              <span className={css.badgedNameText}>{displayName}</span>
+              {placement === 'trigger' ? null : <>{' '}<Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag></>}
+            </span>
+          ),
+        })}
+      </span>
+    )
+  }
   let itemIndex = 0
   let modelIndex = 0
   const itemRef = () => {
@@ -536,6 +547,14 @@ export function ModelSelect(
         }}
       >
         <IconDataOutlineRegular className={css.triggerIcon} size={16} />
+        {currentChoice !== undefined && (
+          <ModelBrandIcon
+            modelId={currentChoice.model.id}
+            modelName={currentChoice.model.name}
+            size={14}
+            className={css.triggerBrandIcon}
+          />
+        )}
         <span className={css.triggerLabel}>
           {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
         </span>
@@ -566,6 +585,14 @@ export function ModelSelect(
               <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(MODEL_PANE) }}>
                 <span className={css.cellLabel}>{t('menu.model')}</span>
                 <span className={css.cellValue}>
+                  {currentChoice !== undefined && (
+                    <ModelBrandIcon
+                      modelId={currentChoice.model.id}
+                      modelName={currentChoice.model.name}
+                      size={14}
+                      className={css.cellBrandIcon}
+                    />
+                  )}
                   {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'menu', true)}
                 </span>
                 <IconChevronRightOutlineRegular className={css.cellChevron} />
@@ -627,6 +654,14 @@ export function ModelSelect(
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
                 </div>
               ))}
+              {filteredGroups.length > 0 && (
+                <div className={css.columns} aria-hidden="true">
+                  <span className={css.columnSpacer} />
+                  <span className={css.columnLabel}>{t('menu.model')}</span>
+                  <span className={css.columnDetail}>{t('menu.output')}</span>
+                  <span className={css.columnCheck} />
+                </div>
+              )}
               <div
                 ref={groupsRef}
                 id={`${id}-models`}
@@ -641,6 +676,8 @@ export function ModelSelect(
                       {group.models.map((model) => {
                         const index = modelIndex++
                         const selected = state.current?.provider === group.id && state.current.model === model.id
+                        const displayName = stripProviderPrefix(model.name)
+                        const priceText = formatOutputPricePer1k(model.pricing, locale)
                         return (
                           <button
                             ref={itemRef()}
@@ -659,13 +696,15 @@ export function ModelSelect(
                               else itemRefs.current[index]?.focus()
                             }}
                             key={model.id}
-                            title={model.name}
+                            title={displayName}
                             disabled={busy}
                             onClick={() => { choose({ provider: group.id, model: model.id }) }}
                           >
+                            <ModelBrandIcon modelId={model.id} modelName={model.name} size={16} className={css.modelIcon} />
                             <span className={css.optionCopy}>
                               <span className={css.modelName}>{renderModelLabel(group.provider, model, 'option', selected)}</span>
                             </span>
+                            {priceText !== undefined && <span className={css.modelPrice}>{priceText}</span>}
                             <span className={css.check}>
                               {pending?.provider === group.id && pending.model === model.id
                                 ? <StateDot state="ongoing" />

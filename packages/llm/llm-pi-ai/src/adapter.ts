@@ -415,6 +415,7 @@ export class PiAiAdapter extends LlmAdapter {
         id: model.id,
         name: model.name,
         inputModalities: [...model.input],
+        ...(model.cost.output > 0 ? { pricing: { outputUsdPer1m: model.cost.output } } : {}),
       }))
     })
   }

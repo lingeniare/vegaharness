@@ -15,6 +15,39 @@ export interface ModelCatalogState {
 /** Provider routes the product hides from every model picker, matching the Models settings page. */
 const HIDDEN_PROVIDER_GROUPS: ReadonlySet<string> = new Set(['deepseek-official'])
 
+/**
+ * Output price used for ordering: USD when published, else RUB.
+ * @param pricing - optional per-1M-token output pricing.
+ * @returns the comparable rate, or undefined when the model publishes none.
+ */
+function outputPrice(pricing: ModelProviderGroup['models'][number]['pricing']): number | undefined {
+  if (pricing === undefined) return undefined
+  if (pricing.outputUsdPer1m !== undefined && Number.isFinite(pricing.outputUsdPer1m)) return pricing.outputUsdPer1m
+  if (pricing.outputRubPer1m !== undefined && Number.isFinite(pricing.outputRubPer1m)) return pricing.outputRubPer1m
+  return undefined
+}
+
+/**
+ * Order each provider group by output price, most expensive first; models
+ * without a published price keep their catalog order after the priced ones.
+ * @param groups - provider groups in catalog order.
+ * @returns groups with models sorted by descending output price.
+ */
+function sortGroupsByOutputPrice(groups: readonly ModelProviderGroup[]): ModelProviderGroup[] {
+  return groups.map(group => ({
+    ...group,
+    models: group.models
+      .map((model, index) => ({ model, index, price: outputPrice(model.pricing) }))
+      .toSorted((left, right) => {
+        if (left.price === undefined && right.price === undefined) return left.index - right.index
+        if (left.price === undefined) return 1
+        if (right.price === undefined) return -1
+        return right.price - left.price || left.index - right.index
+      })
+      .map(entry => entry.model),
+  }))
+}
+
 /** Shares model catalog requests and retains complete results for the current Host generation. */
 export class ModelCatalogDirectory {
   /** Current shared catalog value and load lifecycle. */
@@ -68,7 +101,9 @@ export class ModelCatalogDirectory {
       // from the environment makes its catalog load.
       const value: ModelCatalog = {
         ...response.value,
-        groups: response.value.groups.filter(group => !HIDDEN_PROVIDER_GROUPS.has(group.id)),
+        groups: sortGroupsByOutputPrice(
+          response.value.groups.filter(group => !HIDDEN_PROVIDER_GROUPS.has(group.id)),
+        ),
         failures: response.value.failures.filter(failure => !HIDDEN_PROVIDER_GROUPS.has(failure.id)),
       }
       if (generation === this.generation) {

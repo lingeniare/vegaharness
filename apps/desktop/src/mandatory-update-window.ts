@@ -74,7 +74,8 @@ export class DesktopMandatoryUpdateWindow {
     this.attention = new DesktopUpdateAttention(options.locale)
     this.embeddedParent = this.embedded ? options.parent() : undefined
     this.embeddedParent?.webContents.on('did-finish-load', this.publishEmbedded)
-    ipcMain.handle(MANDATORY_IPC.status, (event) => { this.assertSender(event); return this.view() })
+    // Status is served by main.ts so the overlay preload never hits a missing handler before this window exists.
+    ipcMain.handle(MANDATORY_IPC.status, event => this.status(event))
     ipcMain.handle(MANDATORY_IPC.action, (event, action: unknown, version: unknown, confirmationRevision: unknown) => {
       this.assertSender(event)
       if (!this.options.policy().blocking) throw new Error('desktop policy: no mandatory decision is active')
@@ -113,6 +114,12 @@ export class DesktopMandatoryUpdateWindow {
 
   /** Active modal used as the owner of shell installation-confirmation dialogs. */
   get confirmationWindow(): BrowserWindow | undefined { return this.embedded ? this.options.parent() : this.surfaceParent }
+
+  /** @param event - IPC sender checked against the owning window before the view is returned. */
+  status(event: IpcMainInvokeEvent): MandatoryUpdateView {
+    this.assertSender(event)
+    return this.view()
+  }
 
   /**
    * @param version - Updater-owned target, already downloaded and verified.
@@ -244,7 +251,6 @@ export class DesktopMandatoryUpdateWindow {
     this.finishConfirmation(false)
     this.attention.reset()
     this.clearNavigation()
-    ipcMain.removeHandler(MANDATORY_IPC.status)
     ipcMain.removeHandler(MANDATORY_IPC.action)
     if (this.embeddedParent !== undefined && !this.embeddedParent.isDestroyed()) {
       this.embeddedParent.webContents.off('did-finish-load', this.publishEmbedded)

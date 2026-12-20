@@ -104,6 +104,8 @@ export interface ModelSelectInjected {
    * @returns the text to display.
    */
   resolveText: (text: NonNullable<ModelCatalogModel['badge']>['text']) => string
+  /** Read the active BCP 47 locale id for currency formatting. */
+  getLocale: () => string
   /**
    * Select a complete provider/model/reasoning selection.
    * @param selection - model selection and optional adapter-owned effort.

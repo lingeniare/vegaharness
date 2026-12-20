@@ -105,10 +105,12 @@ describe('PopupSelectView', () => {
   })
 
   it('uses command-owned search copy and resets to generic copy for the next popup', async () => {
-    const labels = { placeholder: 'Поиск моделей…', empty: '没有可用的模型。', noResults: 'Подходящие модели не найдены.' }
+    const labels = { placeholder: 'Поиск моделей…', empty: '没有可用的模型。', noResults: 'Подходящие модели не найдены.', columns: { label: 'Модель', detail: 'Выход за 1К' } }
     const searchLabels = vi.fn(() => labels)
     const { popup, search } = await mountOpen({ searchLabels })
     expect(search.getAttribute('placeholder')).toBe(labels.placeholder)
+    expect(screen.getByText(labels.columns.label)).toBeTruthy()
+    expect(screen.getByText(labels.columns.detail)).toBeTruthy()
     fireEvent.change(search, { target: { value: 'no-match' } })
     expect(screen.getByText(labels.noResults)).toBeTruthy()
     expect(screen.queryByText(labels.empty)).toBeNull()
@@ -263,10 +265,10 @@ describe('PopupSelectView', () => {
     expect(scrollIntoView.mock.instances.at(-1)).toBe(options[2])
   })
 
-  it('caps the card height at the design maximum when the composer sits low enough', async () => {
+  it('sizes the card to the full list within the space above the composer', async () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 800 } as DOMRect)
     await mountOpen()
-    expect(screen.getByLabelText('Параметры /theme').style.maxHeight).toBe('320px')
+    expect(screen.getByLabelText('Параметры /theme').style.maxHeight).toBe('788px')
   })
 
   it('clamps the card height to the space above the composer minus the safe margin', async () => {
