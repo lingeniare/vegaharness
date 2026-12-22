@@ -1,9 +1,21 @@
-/** VEGA (api.vega.chat) `GET /models` listing: OpenRouter rows decoded into catalog entries. */
+/** VEGA (api.vega.chat) `GET /models?include_pricing=1` listing: OpenRouter rows decoded into catalog entries. */
 import { attributionHeaders, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmModelPricing, ModelModality } from '@deepseek-ai/dsh-llm'
 import type { ListedReasoning, ListingEntry, ListingPricing, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
 
 const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelModality[]
+
+/** One VEGA listing entry carrying the selector rates decoded from its `vega_pricing` object. */
+export interface VegaListingEntry extends ListingEntry {
+  /** VEGA-marked output rates per 1M tokens for model selectors; absent when `vega_pricing` is `null` or has no completion rate. */
+  readonly selectorPricing?: LlmModelPricing
+}
+
+/** Decoded VEGA listing whose entries retain their selector pricing. */
+export interface VegaModelListing extends ModelListing {
+  /** Entries in server order. */
+  readonly entries: readonly VegaListingEntry[]
+}
 
 type Fields = Readonly<Record<string, unknown>>
 
@@ -20,31 +32,50 @@ function stringList(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
-/** An OpenRouter price rate: per-token USD written as a decimal string; `undefined` when absent or unparsable. */
-function priceRate(value: unknown): number | undefined {
-  if (typeof value !== 'string') return undefined
-  const parsed = Number(value)
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+function nonNegativeNumber(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : undefined
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+  }
+  return undefined
+}
+
+interface DecodedVegaPricing {
+  readonly cost?: ListingPricing
+  readonly display?: LlmModelPricing
 }
 
 /**
- * Decode the row's `pricing` object. The rates are facts the gateway publishes
- * about its own billing; a row without a parsable prompt/completion pair
- * discloses nothing, and absent cache rates stay absent rather than guessed.
+ * Decode the row's VEGA client pricing. `null` leaves the model without a
+ * local tariff: cost and selector rates stay absent rather than falling back
+ * to the raw OpenRouter `pricing` field or substituting zero.
+ * @param fields - one listing row.
+ * @returns per-token USD cost rates and per-1M selector rates, each present when published.
  */
-function decodePricing(fields: Fields): ListingPricing | undefined {
-  const pricing = fieldsOf(fields.pricing)
-  if (pricing === undefined) return undefined
-  const input = priceRate(pricing.prompt)
-  const output = priceRate(pricing.completion)
-  if (input === undefined || output === undefined) return undefined
-  const cacheRead = priceRate(pricing.input_cache_read)
-  const cacheWrite = priceRate(pricing.input_cache_write)
+function decodeVegaPricing(fields: Fields): DecodedVegaPricing {
+  const pricing = fieldsOf(fields.vega_pricing)
+  if (pricing === undefined) return {}
+  const inputUsdPer1m = nonNegativeNumber(pricing.prompt_usd_per_1m)
+  const outputUsdPer1m = nonNegativeNumber(pricing.completion_usd_per_1m)
+  const outputRubPer1m = nonNegativeNumber(pricing.completion_rub_per_1m)
+  const cacheReadUsdPer1m = nonNegativeNumber(pricing.input_cache_read_usd_per_1m)
+  const cacheWriteUsdPer1m = nonNegativeNumber(pricing.input_cache_write_usd_per_1m)
+  // ListingPricing carries USD per token; VEGA publishes USD per million.
+  // Undisclosed cache rates bill at the input rate.
+  const cost = inputUsdPer1m === undefined || outputUsdPer1m === undefined ? undefined : {
+    input: inputUsdPer1m / 1e6,
+    output: outputUsdPer1m / 1e6,
+    cacheRead: (cacheReadUsdPer1m ?? inputUsdPer1m) / 1e6,
+    cacheWrite: (cacheWriteUsdPer1m ?? inputUsdPer1m) / 1e6,
+  }
+  const display = outputUsdPer1m === undefined && outputRubPer1m === undefined ? undefined : {
+    ...outputUsdPer1m === undefined ? {} : { outputUsdPer1m },
+    ...outputRubPer1m === undefined ? {} : { outputRubPer1m },
+  }
   return {
-    input,
-    output,
-    ...cacheRead === undefined ? {} : { cacheRead },
-    ...cacheWrite === undefined ? {} : { cacheWrite },
+    ...cost === undefined ? {} : { cost },
+    ...display === undefined ? {} : { display },
   }
 }
 
@@ -63,12 +94,12 @@ function decodeReasoning(value: unknown): ListedReasoning | undefined {
 }
 
 /**
- * Decode one OpenRouter `/models` row. Rows that cannot serve a text request —
+ * Decode one OpenRouter `/models?include_pricing=1` row. Rows that cannot serve a text request —
  * no usable id, no text output, no text input — are skipped, not listed.
  * @param row - one `data[]` member.
  * @returns the catalog entry, or `undefined` when the row is not a text model.
  */
-export function decodeVegaModel(row: unknown): ListingEntry | undefined {
+export function decodeVegaModel(row: unknown): VegaListingEntry | undefined {
   const fields = fieldsOf(row)
   if (fields === undefined || typeof fields.id !== 'string' || fields.id.length === 0) return undefined
   const architecture = fieldsOf(fields.architecture)
@@ -84,14 +115,15 @@ export function decodeVegaModel(row: unknown): ListingEntry | undefined {
   const caps = [capacity(topProvider?.max_completion_tokens), capacity(limits?.completion_tokens)]
     .filter((value): value is number => value !== undefined)
   const maxOutputTokens = caps.length === 0 ? undefined : Math.min(...caps)
-  const pricing = decodePricing(fields)
+  const { cost, display } = decodeVegaPricing(fields)
   const reasoning = decodeReasoning(fields.reasoning)
   const supportedParameters = Array.isArray(fields.supported_parameters) ? stringList(fields.supported_parameters) : undefined
   return {
     id: fields.id,
     ...name === undefined ? {} : { name },
     requirement: { kind: 'none' },
-    ...pricing === undefined ? {} : { pricing },
+    ...cost === undefined ? {} : { pricing: cost },
+    ...display === undefined ? {} : { selectorPricing: display },
     capabilities: {
       usable: true,
       facts: {
@@ -106,15 +138,17 @@ export function decodeVegaModel(row: unknown): ListingEntry | undefined {
 }
 
 /**
- * Fetch and decode the account-scoped model whitelist.
- * @param url - listing endpoint (`<baseURL>/models`).
+ * Fetch and decode the account-scoped model whitelist with its VEGA pricing.
+ * @param url - listing endpoint (`<baseURL>/models?include_pricing=1`).
  * @param headers - credential headers the account released for this endpoint.
  * @param signal - request deadline from the listing cache.
  * @returns decoded entries in server order and the count of unusable rows.
  */
 export async function requestVegaListing(url: string, headers: Readonly<Record<string, string>>,
-  signal: AbortSignal): Promise<ModelListing> {
-  const response = await fetch(url, {
+  signal: AbortSignal): Promise<VegaModelListing> {
+  const endpoint = new URL(url)
+  endpoint.searchParams.set('include_pricing', '1')
+  const response = await fetch(endpoint.href, {
     headers: { ...headers, ...attributionHeaders() },
     redirect: 'error', signal,
   }).catch((error: unknown) => { throw new LlmError(`vega model listing request failed: ${String(error)}`, 'DISCOVERY_FAILED', { cause: error }) })
@@ -127,7 +161,7 @@ export async function requestVegaListing(url: string, headers: Readonly<Record<s
   })
   const data = fieldsOf(payload)?.data
   if (!Array.isArray(data)) throw new LlmError('vega model listing payload is not a model array', 'DISCOVERY_FAILED')
-  const entries: ListingEntry[] = []
+  const entries: VegaListingEntry[] = []
   const seen = new Set<string>()
   let skipped = 0
   for (const row of data) {
@@ -137,99 +171,4 @@ export async function requestVegaListing(url: string, headers: Readonly<Record<s
     entries.push(entry)
   }
   return { entries, skipped }
-}
-
-const PRICING_PAGE_LIMIT = 500
-const MAX_PRICING_PAGES = 20
-
-function nonNegativeNumber(value: unknown): number | undefined {
-  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : undefined
-  if (typeof value === 'string' && value.trim().length > 0) {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
-  }
-  return undefined
-}
-
-function pricingRowsOf(payload: unknown): readonly unknown[] | undefined {
-  if (Array.isArray(payload)) return payload as readonly unknown[]
-  const fields = fieldsOf(payload)
-  if (fields === undefined) return undefined
-  for (const key of ['data', 'models', 'items', 'pricing'] as const) {
-    const candidate = fields[key]
-    if (Array.isArray(candidate)) return candidate as readonly unknown[]
-  }
-  return undefined
-}
-
-function hasMorePricingPages(payload: unknown, page: number, rowCount: number): boolean {
-  if (rowCount === 0) return false
-  const fields = fieldsOf(payload)
-  const pagination = fieldsOf(fields?.pagination) ?? fields
-  if (typeof pagination?.has_more === 'boolean') return pagination.has_more
-  if (typeof pagination?.has_next === 'boolean') return pagination.has_next
-  const totalPages = nonNegativeNumber(pagination?.total_pages)
-  if (totalPages !== undefined) return page < totalPages
-  return rowCount >= PRICING_PAGE_LIMIT
-}
-
-/**
- * Fetch and decode VEGA `GET /pricing` output rates (USD and RUB per 1M tokens).
- * @param url - pricing endpoint (`<baseURL>/pricing`).
- * @param headers - credential headers the account released for this endpoint.
- * @param signal - request deadline from the listing cache.
- * @returns map of model id to output pricing rates.
- * @throws when the endpoint answers with an error status or a non-JSON body, so
- * the caller can log the failure instead of silently showing no prices.
- */
-export async function requestVegaPricing(
-  url: string,
-  headers: Readonly<Record<string, string>>,
-  signal: AbortSignal,
-): Promise<ReadonlyMap<string, LlmModelPricing>> {
-  const result = new Map<string, LlmModelPricing>()
-  const endpoint = new URL(url)
-  for (let page = 1; page <= MAX_PRICING_PAGES; page++) {
-    endpoint.searchParams.set('limit', String(PRICING_PAGE_LIMIT))
-    endpoint.searchParams.set('page', String(page))
-    const response = await fetch(endpoint.href, {
-      headers: { ...headers, ...attributionHeaders() },
-      redirect: 'error',
-      signal,
-    }).catch((error: unknown) => {
-      throw new LlmError(`vega pricing request failed: ${String(error)}`, 'DISCOVERY_FAILED', { cause: error })
-    })
-    if (!response.ok) {
-      await response.body?.cancel()
-      throw new LlmError(`vega pricing failed with HTTP ${response.status}`, 'DISCOVERY_FAILED')
-    }
-    const payload: unknown = await response.json().catch((error: unknown) => {
-      throw new LlmError('vega pricing response is not valid JSON', 'DISCOVERY_FAILED', { cause: error })
-    })
-    const rows = pricingRowsOf(payload)
-    if (rows === undefined) break
-    let added = 0
-    for (const row of rows) {
-      const fields = fieldsOf(row)
-      if (fields === undefined) continue
-      const id = typeof fields.id === 'string' && fields.id.length > 0
-        ? fields.id
-        : typeof fields.model === 'string' && fields.model.length > 0
-          ? fields.model
-          : typeof fields.model_id === 'string' && fields.model_id.length > 0
-            ? fields.model_id
-            : undefined
-      if (id === undefined) continue
-      const outputUsdPer1m = nonNegativeNumber(fields.completion_usd_per_1m)
-      const outputRubPer1m = nonNegativeNumber(fields.completion_rub_per_1m)
-      if (outputUsdPer1m === undefined && outputRubPer1m === undefined) continue
-      if (!result.has(id)) added++
-      result.set(id, {
-        ...(outputUsdPer1m === undefined ? {} : { outputUsdPer1m }),
-        ...(outputRubPer1m === undefined ? {} : { outputRubPer1m }),
-      })
-    }
-    if (!hasMorePricingPages(payload, page, rows.length) || added === 0) break
-  }
-  return result
 }

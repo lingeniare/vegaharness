@@ -21,7 +21,7 @@ it.each([
       supported_parameters: ['max_tokens', 'reasoning'],
       reasoning: { mandatory: true, default_enabled: true, supported_efforts: ['max', 'high'], default_effort: 'max' },
     }
-    if (url.endsWith('/models')) return Response.json({ data: [model] })
+    if (url.includes('/models?')) return Response.json({ data: [model] })
     if (url.endsWith('/chat/completions')) {
       if (typeof init?.body !== 'string') throw new Error('chat completion request body is not text')
       requests.push(JSON.parse(init.body) as Record<string, unknown>)

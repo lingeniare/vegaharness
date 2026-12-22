@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type { Context } from '@deepseek-ai/cordis'
 import { resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
-import type { LlmConfigurableProvider, LlmModelPricing, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
+import type { LlmConfigurableProvider, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
 import type { Config } from './config.ts'
 import { createModelListingCache, resolveListingTiming } from '@deepseek-ai/dsh-llm-deepseek'
 import type { ListedReasoning, ListingEntry, ListingSettings, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
@@ -23,7 +23,8 @@ import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import { credentialRef, resolveCredentialRef } from '@deepseek-ai/dsh-credentials'
 import { VegaAdapter } from './adapter.ts'
 import type { VegaAccountBinding } from './adapter.ts'
-import { requestVegaListing, requestVegaPricing } from './listing.ts'
+import { requestVegaListing } from './listing.ts'
+import type { VegaListingEntry } from './listing.ts'
 
 export const name = 'llm-vega-account'
 export const inject = ['llm']
@@ -52,6 +53,10 @@ const WIRE_REASONING_LEVELS = new Map<string, ReasoningLevel>([
 ])
 
 const ALL_WIRE_EFFORTS = ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']
+
+function showsVegaPricing(entry: ListingEntry): entry is VegaListingEntry {
+  return 'selectorPricing' in entry
+}
 
 /** Select the server-declared default in harness reasoning-level vocabulary. */
 function defaultReasoningLevel(reasoning: ListedReasoning | undefined): ReasoningLevel | undefined {
@@ -111,7 +116,8 @@ function toPiModel(entry: ListingEntry, defaultMaxTokens: number): PiAiModelProf
     ...input === undefined || input.length === 0 ? {} : { input },
     ...reasoningEfforts === false ? {} : { reasoningEfforts },
     ...compat === undefined ? {} : { compat },
-    // The listing publishes USD per token; pi-ai rates are USD per million.
+    // The listing decodes VEGA's USD-per-1M rates into per-token ListingPricing;
+    // pi-ai model cost is USD per million.
     // Undisclosed cache rates bill at the input rate, the gateway's own floor.
     ...pricing === undefined ? {} : {
       cost: {
@@ -131,8 +137,6 @@ export function apply(ctx: Context, config: Config): void {
   const settingsNs = ctx.fiber.entry?.options.id ?? name
   const baseURL = new URL(resolved.baseURL).href.replace(/\/+$/, '')
   const listingURL = `${baseURL}/models`
-  const pricingURL = `${baseURL}/pricing`
-  let latestPricing: ReadonlyMap<string, LlmModelPricing> = new Map()
   const settings = (): ListingSettings => ({
     url: listingURL,
     ...resolveListingTiming({
@@ -159,17 +163,7 @@ export function apply(ctx: Context, config: Config): void {
   const cache = createModelListingCache(ctx, name, PROVIDER, {
     settings: () => settings(),
     credential: url => account.credential(url).then(credential => credential === undefined ? undefined : { authorization: `Bearer ${credential.token}` }),
-    load: async (url, headers, signal) => {
-      const listing = await requestVegaListing(url, headers, signal)
-      // Prices ride their own request so a pricing failure never blocks the
-      // catalog; the failure is logged and the next listing refresh retries.
-      try {
-        latestPricing = await requestVegaPricing(pricingURL, headers, signal)
-      } catch (error) {
-        ctx.logger.warn(`llm-vega-account: pricing load failed (${String(error)}); model prices stay hidden until the next refresh`)
-      }
-      return listing
-    },
+    load: (url, headers, signal) => requestVegaListing(url, headers, signal),
   })
 
   // The profile's static half, re-materialized when deployment config changes;
@@ -217,7 +211,10 @@ export function apply(ctx: Context, config: Config): void {
       const entry = cache.current().listing?.entries.find(listed => listed.id === model)
       return defaultReasoningLevel(entry?.capabilities.usable === true ? entry.capabilities.facts.reasoning : undefined)
     },
-    pricing: () => latestPricing,
+    pricing: (model) => {
+      const entry = cache.current().listing?.entries.find(listed => listed.id === model)
+      return entry !== undefined && showsVegaPricing(entry) ? entry.selectorPricing : undefined
+    },
     auth: PiAiAdapter.authFrom(ctx),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(

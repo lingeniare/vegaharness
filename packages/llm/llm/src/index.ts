@@ -19,6 +19,7 @@ import type {
   LlmModelContext,
   LlmModelDiscoveryRequest,
   LlmModelInfo,
+  LlmModelPricing,
   LlmResolvedModelInfo,
   LlmProviderInfo,
   ModelModality,
@@ -690,6 +691,11 @@ export class LlmRuntime extends TypertRemoteService {
     return modalities === undefined ? undefined : [...modalities]
   }
 
+  /** Detach adapter-owned selector pricing so callers cannot mutate adapter metadata. */
+  private detachedPricing(pricing: LlmModelPricing | undefined): LlmModelPricing | undefined {
+    return pricing === undefined ? undefined : { ...pricing }
+  }
+
   /**
    * Discover models advertised by one registered provider. Catalog membership
    * does not constrain core routing. Catalog-driven entry points may restrict
@@ -717,6 +723,7 @@ export class LlmRuntime extends TypertRemoteService {
       seen.add(model.id)
       const inputModalities = this.detachedModalities(model.inputModalities)
       const badge = model.badge
+      const pricing = this.detachedPricing(model.pricing)
       return {
         provider: model.provider,
         id: model.id,
@@ -726,6 +733,7 @@ export class LlmRuntime extends TypertRemoteService {
         ...badge === undefined ? {} : {
           badge: { text: typeof badge.text === 'string' ? badge.text : { ...badge.text }, tone: badge.tone },
         },
+        ...pricing === undefined ? {} : { pricing },
       }
     })
   }
@@ -824,12 +832,14 @@ export class LlmRuntime extends TypertRemoteService {
         'INVALID_MODEL_MAX_TOKENS',
       )
     }
+    const pricing = this.detachedPricing(resolved.pricing)
     const info: LlmResolvedModelInfo = {
       provider,
       id: model,
       name: resolved.name,
       ...resolved.description === undefined ? {} : { description: resolved.description },
       ...inputModalities === undefined ? {} : { inputModalities },
+      ...pricing === undefined ? {} : { pricing },
       ...context === undefined ? {} : { context: { contextWindow: context.contextWindow } },
       ...defaultMaxTokens === undefined ? {} : { defaultMaxTokens },
       ...resolved.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },

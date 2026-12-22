@@ -30,8 +30,8 @@ export interface VegaAdapterOptions extends Omit<PiAiAdapterOptions, 'resolveApi
   readonly catalogView: (signal?: AbortSignal) => Promise<void>
   /** Server-declared reasoning effort a model uses when the caller does not choose. */
   readonly defaultReasoning: (model: string) => keyof PiAiReasoningEfforts | undefined
-  /** Account-scoped VEGA pricing per model id from `GET /pricing`. */
-  readonly pricing?: () => ReadonlyMap<string, import('@deepseek-ai/dsh-llm').LlmModelPricing>
+  /** Selector pricing for one model id, decoded from `vega_pricing` in the listing. */
+  readonly pricing?: (model: string) => import('@deepseek-ai/dsh-llm').LlmModelPricing | undefined
   /** Account credential source and rejection sink. */
   readonly account: VegaAccountBinding
 }
@@ -71,7 +71,7 @@ function translateFailure(message: string, code: string): TranslatedFailure | un
 
 /**
  * pi-ai model adapter for the account-managed `api-vega` route. The account
- * service owns the credential; `GET /models` supplies the live catalog.
+ * service owns the credential; `GET /models?include_pricing=1` supplies the live catalog.
  */
 export class VegaAdapter extends PiAiAdapter {
   /** The credential the last resolution handed pi-ai, for `reject` binding. */
@@ -109,10 +109,8 @@ export class VegaAdapter extends PiAiAdapter {
   override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
     await this.vega.catalogView()
     const models = await super.listModels(provider)
-    const pricing = this.vega.pricing?.()
-    if (pricing === undefined || pricing.size === 0) return models
     return models.map((model) => {
-      const entryPricing = pricing.get(model.id)
+      const entryPricing = this.vega.pricing?.(model.id)
       if (entryPricing === undefined) return model
       return {
         ...model,
@@ -125,13 +123,13 @@ export class VegaAdapter extends PiAiAdapter {
   }
 
   /**
-   * Merge the `/pricing` rates into a resolved model so every catalog read
-   * carries them, not only `listModels`.
+   * Merge the listing's `vega_pricing` rates into a resolved model so every
+   * catalog read carries them, not only `listModels`.
    * @param info - resolved model info from the pi-ai transport.
    * @returns the same info with VEGA output pricing merged when published.
    */
   private withPricing(info: LlmResolvedModelInfo): LlmResolvedModelInfo {
-    const entryPricing = this.vega.pricing?.().get(info.id)
+    const entryPricing = this.vega.pricing?.(info.id)
     if (entryPricing === undefined) return info
     return {
       ...info,

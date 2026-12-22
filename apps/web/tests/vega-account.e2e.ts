@@ -53,7 +53,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
       else res.writeHead(401).end()
     } else if (path === '/api/v1/account') {
       reply({ id: 'fixture', name: 'VEGA User', balance: 5 })
-    } else if (path === '/api/v1/models') {
+    } else if (path === '/api/v1/models?include_pricing=1') {
       listingCredentials.push(req.headers.authorization)
       if (listingAvailable) reply({ data: [{ id: 'deepseek/deepseek-v4.1-flash-1017', name: 'VEGA Flash' }] })
       else res.writeHead(503).end()

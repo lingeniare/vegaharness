@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { decodeVegaModel, requestVegaListing, requestVegaPricing } from '../src/listing.ts'
+import { decodeVegaModel, requestVegaListing } from '../src/listing.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -23,7 +23,7 @@ it('loads the authenticated model whitelist and excludes models that cannot serv
   })
   expect(fetch).toHaveBeenCalledTimes(1)
   const [endpoint, request] = fetch.mock.calls[0]!
-  expect(endpoint).toBe(url)
+  expect(endpoint).toBe(`${url}?include_pricing=1`)
   expect(request).toMatchObject({ redirect: 'error', signal })
   expect(new Headers(request?.headers).get('authorization')).toBe(headers.authorization)
 })
@@ -60,22 +60,42 @@ it('uses the smaller published output limit', () => {
     .toMatchObject({ capabilities: { facts: { maxOutputTokens: 262_144 } } })
 })
 
-it('decodes VEGA /pricing output rates in RUB and USD per 1M tokens', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({
-    data: [
-      { id: 'openai/gpt-6.2-sol-pro', completion_rub_per_1m: 1500, completion_usd_per_1m: 15 },
-      { model: 'anthropic/claude-opus-4', completion_rub_per_1m: '7500', completion_usd_per_1m: '75', input_cache_read_rub_per_1m: null },
-      { id: 'example/no-price', completion_rub_per_1m: null, completion_usd_per_1m: null },
-    ],
-    pagination: { total_pages: 1 },
-  }))
-  vi.stubGlobal('fetch', fetch)
-  const result = await requestVegaPricing(
-    'https://api.vega.chat/api/v1/pricing',
-    { authorization: 'Bearer sk-apivega-test' },
-    new AbortController().signal,
-  )
-  expect(result.get('openai/gpt-6.2-sol-pro')).toEqual({ outputUsdPer1m: 15, outputRubPer1m: 1500 })
-  expect(result.get('anthropic/claude-opus-4')).toEqual({ outputUsdPer1m: 75, outputRubPer1m: 7500 })
-  expect(result.has('example/no-price')).toBe(false)
+it('decodes vega_pricing into per-token cost and selector output rates', () => {
+  const entry = decodeVegaModel({
+    id: 'openai/gpt-6.2-sol-pro',
+    pricing: { prompt: '0.000001', completion: '0.000002' },
+    vega_pricing: {
+      currency: 'RUB',
+      prompt_usd_per_1m: 1,
+      completion_usd_per_1m: 15,
+      completion_rub_per_1m: 1500,
+      input_cache_read_usd_per_1m: 0.1,
+      input_cache_write_usd_per_1m: null,
+    },
+  })
+  expect(entry).toMatchObject({
+    pricing: {
+      input: 1 / 1e6,
+      output: 15 / 1e6,
+      cacheRead: 0.1 / 1e6,
+      cacheWrite: 1 / 1e6,
+    },
+    selectorPricing: { outputUsdPer1m: 15, outputRubPer1m: 1500 },
+  })
+})
+
+it.each([
+  ['missing vega_pricing', {}],
+  ['null vega_pricing', { vega_pricing: null }],
+  ['a vega_pricing without completion rates', {
+    vega_pricing: { prompt_usd_per_1m: 1, completion_usd_per_1m: null, completion_rub_per_1m: null },
+  }],
+])('leaves model pricing absent for %s instead of falling back to raw pricing or zero', (_label, row) => {
+  const entry = decodeVegaModel({
+    id: 'example/model',
+    pricing: { prompt: '0.000001', completion: '0.000002' },
+    ...row,
+  })
+  expect(entry).not.toHaveProperty('pricing')
+  expect(entry).not.toHaveProperty('selectorPricing')
 })
