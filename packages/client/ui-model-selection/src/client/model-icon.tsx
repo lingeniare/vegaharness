@@ -1,79 +1,169 @@
-/** Colored AI brand icons mapped from @lobehub/icons model and provider patterns. */
-import type { ComponentType, CSSProperties } from 'react'
+/** Bundled AI brand icons resolved from model ids and names. */
 import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import ClaudeColor from '@lobehub/icons/es/Claude/components/Color.js'
-import CohereColor from '@lobehub/icons/es/Cohere/components/Color.js'
-import DeepSeekColor from '@lobehub/icons/es/DeepSeek/components/Color.js'
-import DoubaoColor from '@lobehub/icons/es/Doubao/components/Color.js'
-import GeminiColor from '@lobehub/icons/es/Gemini/components/Color.js'
-import GemmaColor from '@lobehub/icons/es/Gemma/components/Color.js'
-import GoogleColor from '@lobehub/icons/es/Google/components/Color.js'
-import GrokMono from '@lobehub/icons/es/Grok/components/Mono.js'
-import HunyuanColor from '@lobehub/icons/es/Hunyuan/components/Color.js'
-import KimiColor from '@lobehub/icons/es/Kimi/components/Color.js'
-import MetaColor from '@lobehub/icons/es/Meta/components/Color.js'
-import MinimaxColor from '@lobehub/icons/es/Minimax/components/Color.js'
-import MistralColor from '@lobehub/icons/es/Mistral/components/Color.js'
-import NovaColor from '@lobehub/icons/es/Nova/components/Color.js'
-import NvidiaColor from '@lobehub/icons/es/Nvidia/components/Color.js'
-import OpenAIMono from '@lobehub/icons/es/OpenAI/components/Mono.js'
-import PerplexityColor from '@lobehub/icons/es/Perplexity/components/Color.js'
-import QwenColor from '@lobehub/icons/es/Qwen/components/Color.js'
-import StepfunMono from '@lobehub/icons/es/Stepfun/components/Mono.js'
-import XiaomiMiMoMono from '@lobehub/icons/es/XiaomiMiMo/components/Mono.js'
-import YiColor from '@lobehub/icons/es/Yi/components/Color.js'
-import ZAIMono from '@lobehub/icons/es/ZAI/components/Mono.js'
+import css from './ModelBrandIcon.module.css'
 
-interface BrandIconProps {
-  size?: number | string
-  style?: CSSProperties
-  'aria-hidden'?: boolean | 'true' | 'false'
+/** Vendor prefixes in model ids mapped to bundled icon slugs; keep in sync with `ModelBrandIcon.module.css`. */
+const VENDOR_ICON_SLUGS: Readonly<Record<string, string>> = {
+  'anthropic': 'claude',
+  'openai': 'openai',
+  'google': 'gemini',
+  'deepseek': 'deepseek',
+  'qwen': 'qwen',
+  'z-ai': 'zai',
+  'zai': 'zai',
+  'x-ai': 'xai',
+  'xai': 'xai',
+  'mistralai': 'mistral',
+  'mistral': 'mistral',
+  'moonshotai': 'moonshot',
+  'moonshot': 'moonshot',
+  'meta-llama': 'meta',
+  'meta': 'meta',
+  'minimax': 'minimax',
+  'microsoft': 'microsoft',
+  'cohere': 'cohere',
+  'perplexity': 'perplexity',
+  'nvidia': 'nvidia',
+  'stepfun': 'stepfun',
+  'xiaomi': 'xiaomi',
+  'bytedance': 'bytedance',
+  'bytedance-seed': 'bytedance',
+  'prime-intellect': 'primeintellect',
+  'ibm-granite': 'ibm',
+  'rekaai': 'reka',
+  'aion-labs': 'aionlabs',
+  'typesafe': 'typesafeai',
+  'arcee': 'arcee',
+  'arcee-ai': 'arcee',
+  'thinkingmachines': 'thinkingmachines',
+  'inclusionai': 'inclusionai',
+  'baidu': 'baidu',
+  'amazon': 'amazon',
+  'tencent': 'tencent',
+  'liquid': 'liquid',
+  'upstage': 'upstage',
+  'nousresearch': 'nousresearch',
+  'morph': 'morph',
+  'perceptron': 'perceptron',
+  'relace': 'relace',
+  'reflection': 'reflection',
+  'fireworks': 'fireworks',
+  'writer': 'writer',
+  'inference-net': 'inferencenet',
+  'prism-ml': 'prismml',
+  'particle-ai': 'particleai',
+  'radixark': 'radixark',
+  'juice': 'juice',
+  'elorian': 'elorian',
+  'nex-agi': 'nexagi',
+  'motif-technologies': 'motiftechnologies',
+  'kt': 'kt',
+  'recursive': 'recursive',
+  'ricursiveai': 'ricursiveai',
+  'cognitivecomputations': 'cognitivecomputations',
+  'ai21': 'ai21',
+  'inception': 'inception',
+  'aws': 'aws',
 }
 
-interface BrandRule {
-  readonly pattern: RegExp
-  readonly Icon: ComponentType<BrandIconProps>
-  readonly color?: string
-}
-
-const BRAND_RULES: readonly BrandRule[] = [
-  { pattern: /\bgpt-3/i, Icon: OpenAIMono, color: '#19C37D' },
-  { pattern: /\bgpt-4/i, Icon: OpenAIMono, color: '#AB68FF' },
-  { pattern: /\bgpt-5/i, Icon: OpenAIMono, color: '#F86AA4' },
-  { pattern: /(?:^|\/|\b)(?:o1|o3|o4)(?:-|$|\b)/i, Icon: OpenAIMono, color: '#F9C322' },
-  { pattern: /(?:^|\/|\b)(?:gpt-|openai|codex)/i, Icon: OpenAIMono, color: '#10A37F' },
-  { pattern: /claude|anthropic/i, Icon: ClaudeColor },
-  { pattern: /deepseek/i, Icon: DeepSeekColor },
-  { pattern: /gemini|nano-banana/i, Icon: GeminiColor },
-  { pattern: /gemma/i, Icon: GemmaColor },
-  { pattern: /(?:^|\/)google\//i, Icon: GoogleColor },
-  { pattern: /grok|x-ai|xai/i, Icon: GrokMono, color: '#1D9BF0' },
-  { pattern: /qwen/i, Icon: QwenColor },
-  { pattern: /minimax/i, Icon: MinimaxColor },
-  { pattern: /mistral|mixtral|codestral|pixtral|magistral/i, Icon: MistralColor },
-  { pattern: /llama|meta-llama|(?:^|\/)meta\//i, Icon: MetaColor },
-  { pattern: /kimi|moonshot/i, Icon: KimiColor },
-  { pattern: /glm|zhipu|z-ai/i, Icon: ZAIMono, color: '#3859FF' },
-  { pattern: /doubao|bytedance|seed-/i, Icon: DoubaoColor },
-  { pattern: /nvidia|nemotron/i, Icon: NvidiaColor },
-  { pattern: /cohere|command|aya/i, Icon: CohereColor },
-  { pattern: /perplexity|sonar/i, Icon: PerplexityColor },
-  { pattern: /nova|amazon\//i, Icon: NovaColor },
-  { pattern: /hunyuan/i, Icon: HunyuanColor },
-  { pattern: /stepfun|(?:^|\/)step-/i, Icon: StepfunMono, color: '#0066FF' },
-  { pattern: /mimo|xiaomi/i, Icon: XiaomiMiMoMono, color: '#FF6900' },
-  { pattern: /(?:^|\/)yi-|01-ai/i, Icon: YiColor },
+/** Sub-brand overrides by model id fragment, checked before the vendor prefix. */
+const MODEL_ICON_SLUG_OVERRIDES: readonly { readonly pattern: RegExp; readonly slug: string }[] = [
+  { pattern: /(?:^|\/)(?:baidu\/)?ernie(?:\b|[-_.])/i, slug: 'wenxin' },
+  { pattern: /(?:^|\/)(?:google\/)?gemma(?:\b|[-_.])/i, slug: 'gemma' },
+  { pattern: /(?:^|\/)(?:amazon\/)?nova(?:\b|[-_.])/i, slug: 'nova' },
+  { pattern: /(?:^|\/)(?:tencent\/)?(?:hunyuan|hy\d|hy-)/i, slug: 'hunyuan' },
+  { pattern: /(?:^|\/)(?:moonshotai\/)?kimi(?:\b|[-_.])/i, slug: 'kimi' },
+  { pattern: /(?:^|\/)(?:x-ai\/)?grok(?:\b|[-_.])/i, slug: 'grok' },
+  { pattern: /(?:^|\/)(?:inclusionai\/)?lingsante/i, slug: 'inclusionai' },
+  { pattern: /(?:^|\/)(?:inclusionai\/)?ling(?:\b|[-_.])/i, slug: 'ling' },
 ]
 
-function resolveBrand(modelId: string, modelName: string): BrandRule | undefined {
-  for (const rule of BRAND_RULES) {
-    if (rule.pattern.test(modelId) || rule.pattern.test(modelName)) return rule
+/** Name rules for models without a vendor prefix (first-party, BYOK, or agent-host ids). */
+const LOBE_MODEL_ICON_RULES: readonly { readonly pattern: RegExp; readonly slug: string }[] = [
+  { pattern: /(?:^|[/\s])(?:baidu\/)?ernie(?:\b|[-_.])/i, slug: 'wenxin' },
+  { pattern: /\b(chatglm|zhipu)\b/i, slug: 'zhipu' },
+  { pattern: /\b(glm|z-ai|z\.ai)\b/i, slug: 'zai' },
+  { pattern: /\bdeepseek\b/i, slug: 'deepseek' },
+  { pattern: /\b(?:qwen|qwq)\d*\b|alibaba/i, slug: 'qwen' },
+  { pattern: /\b(google|gemini)\b/i, slug: 'gemini' },
+  { pattern: /\bgemma\b/i, slug: 'gemma' },
+  { pattern: /\b(claude|anthropic)\b/i, slug: 'claude' },
+  { pattern: /\b(gpt|chatgpt|codex|o[134])\b|openai/i, slug: 'openai' },
+  { pattern: /\bgrok\b/i, slug: 'grok' },
+  { pattern: /\bxai\b|x-ai|spacexsi/i, slug: 'xai' },
+  { pattern: /\bkimi\b/i, slug: 'kimi' },
+  { pattern: /\bmoonshot\b/i, slug: 'moonshot' },
+  { pattern: /\b(microsoft|phi|mai)\b/i, slug: 'microsoft' },
+  { pattern: /\b(llama|meta)\b/i, slug: 'meta' },
+  { pattern: /\b(mistral|mixtral|codestral|devstral|pixtral)\b/i, slug: 'mistral' },
+  { pattern: /\b(cohere|command)\b/i, slug: 'cohere' },
+  { pattern: /\b(perplexity|sonar)\b/i, slug: 'perplexity' },
+  { pattern: /\bminimax\b/i, slug: 'minimax' },
+  { pattern: /\b(xiaomi|mimo)\b/i, slug: 'xiaomi' },
+  { pattern: /\bdoubao\b/i, slug: 'doubao' },
+  { pattern: /\b(bytedance|seed)\b/i, slug: 'bytedance' },
+  { pattern: /\b(nvidia|nemotron)\b/i, slug: 'nvidia' },
+  { pattern: /\b(stepfun|step-)/i, slug: 'stepfun' },
+  { pattern: /\b(tencent|hunyuan|hy\d)\b/i, slug: 'tencent' },
+  { pattern: /\b(amazon|nova|bedrock)\b/i, slug: 'amazon' },
+  { pattern: /\b(arcee)\b/i, slug: 'arcee' },
+  { pattern: /\b(thinking\s*machines|inkling)\b/i, slug: 'thinkingmachines' },
+  { pattern: /\b(prime\s*intellect|intellect)\b/i, slug: 'primeintellect' },
+  { pattern: /\b(inclusion\s*ai|inclusionai|ling)\b/i, slug: 'inclusionai' },
+  { pattern: /\b(liquid|lfm)\b/i, slug: 'liquid' },
+  { pattern: /\b(upstage|solar[-\s](?:mini|pro))\b/i, slug: 'upstage' },
+  { pattern: /\b(nous|hermes)\b/i, slug: 'nousresearch' },
+  { pattern: /\bmorph\b/i, slug: 'morph' },
+  { pattern: /\bperceptron\b/i, slug: 'perceptron' },
+  { pattern: /\brelace\b/i, slug: 'relace' },
+  { pattern: /\breflection\b/i, slug: 'reflection' },
+  { pattern: /\bfireworks\b/i, slug: 'fireworks' },
+  { pattern: /\b(reka|rekaai)\b/i, slug: 'reka' },
+  { pattern: /\b(ibm|granite)\b/i, slug: 'ibm' },
+  { pattern: /\b(typesafe|jev-router)\b/i, slug: 'typesafeai' },
+  { pattern: /\b(ai21|jamba)\b/i, slug: 'ai21' },
+  { pattern: /\b(aion|aionlabs)\b/i, slug: 'aionlabs' },
+  { pattern: /\b(inception|mercury)\b/i, slug: 'inception' },
+]
+
+/** Strip agent-host qualifiers and OpenRouter's `~` latest-alias marker from a model id. */
+function stripModelIdQualifiers(id: string): string {
+  return id.replace(/^@[^=]+=/, '').replace(/^~+/, '')
+}
+
+/** Lowercased vendor segment before the first slash, or undefined for unnamespaced ids. */
+function vendorPrefix(id: string): string | undefined {
+  const slash = id.indexOf('/')
+  return slash > 0 ? id.slice(0, slash).toLowerCase() : undefined
+}
+
+/**
+ * Resolve the bundled icon slug for a model.
+ * @param modelId - provider-owned model id, optionally namespaced by vendor.
+ * @param modelName - display name used when the id has no vendor prefix.
+ * @returns bundled icon slug, or undefined when no brand is recognized.
+ */
+export function resolveModelBrandSlug(modelId: string, modelName: string): string | undefined {
+  const id = stripModelIdQualifiers(modelId)
+  const vendor = vendorPrefix(id)
+  if (vendor === 'openrouter') return 'openrouter'
+  for (const override of MODEL_ICON_SLUG_OVERRIDES) {
+    if (override.pattern.test(id)) return override.slug
+  }
+  if (vendor !== undefined) {
+    // The vendor prefix is authoritative: an unknown vendor must not borrow another
+    // brand from its model name.
+    return VENDOR_ICON_SLUGS[vendor]
+  }
+  if (/free\s+models\s+router/i.test(modelName)) return 'openrouter'
+  for (const rule of LOBE_MODEL_ICON_RULES) {
+    if (rule.pattern.test(modelName)) return rule.slug
   }
   return undefined
 }
 
 /**
- * Render a colored @lobehub/icons brand icon for an AI model, falling back to the generic model glyph.
+ * Render a bundled brand icon for an AI model, falling back to the generic model glyph.
  * @param props - model id/name, pixel size, and optional wrapper className.
  * @returns a decorative icon element.
  */
@@ -81,18 +171,21 @@ export function ModelBrandIcon(
   { modelId, modelName, size = 16, className }:
   { modelId: string; modelName: string; size?: number; className?: string | undefined },
 ) {
-  const brand = resolveBrand(modelId, modelName)
-  if (brand === undefined) {
+  const slug = resolveModelBrandSlug(modelId, modelName)
+  if (slug === undefined) {
     return (
       <span className={className} aria-hidden="true">
         <IconDataOutlineRegular size={size} />
       </span>
     )
   }
-  const { Icon, color } = brand
   return (
     <span className={className} aria-hidden="true">
-      <Icon size={size} aria-hidden="true" {...(color === undefined ? {} : { style: { color } })} />
+      <span
+        className={css.icon}
+        data-brand={slug}
+        style={{ width: size, height: size }}
+      />
     </span>
   )
 }

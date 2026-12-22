@@ -6271,9 +6271,6 @@ importers:
       '@deepseek-ai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values
-      '@lobehub/icons':
-        specifier: ^6.21.0
-        version: 6.21.0(@lobehub/ui@6.31.0)(lucide-react@1.92.0(@types/react@19.3.2)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1

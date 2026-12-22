@@ -9,6 +9,7 @@ import type { ComponentProps } from 'react'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ModelDirectoryState } from '../src/client/directory.ts'
 import { ModelSelect } from '../src/client/ModelSelect.tsx'
+import { resolveModelBrandSlug } from '../src/client/model-icon.tsx'
 import { en, ru } from '../src/client/locales.ts'
 import { ru as commonRu } from '@deepseek-ai/dsh-client-locale/src/locales/ru.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -1257,13 +1258,14 @@ describe('ModelSelect brand icons, stripped provider prefix, and output pricing'
     }],
   })
 
-  it('strips provider prefixes, renders colored brand icons, and shows RUB/1K for ru locale', () => {
+  it('strips provider prefixes, renders bundled brand icons, and shows RUB/1K for ru locale', () => {
     render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available
       directory={createSnapshotStore(priced())} load={vi.fn()} resolveText={resolveText}
       getLocale={() => 'ru'} select={vi.fn()} t={t} />)
     const trigger = screen.getByRole('button', { name: 'Выбрать модель. Текущая: GPT-6.2 Sol Pro' })
     expect(trigger.querySelector('[data-model-id]')?.textContent).toBe('GPT-6.2 Sol Pro')
     expect(trigger.querySelector('svg')).toBeTruthy()
+    expect(trigger.querySelector('[data-brand="openai"]')).toBeTruthy()
     fireEvent.click(trigger)
     fireEvent.click(screen.getByRole('menuitem', { name: /^Модель/ }))
     const rows = screen.getAllByRole('menuitemradio')
@@ -1275,8 +1277,31 @@ describe('ModelSelect brand icons, stripped provider prefix, and output pricing'
     expect(rows[1]!.textContent).toContain('7,5 ₽')
     expect(screen.getByText('Выход за 1К')).toBeTruthy()
     expect(screen.getAllByText('Модель').length).toBeGreaterThan(0)
-    expect(rows[0]!.querySelector('svg')).toBeTruthy()
-    expect(rows[1]!.querySelector('svg')).toBeTruthy()
+    expect(rows[0]!.querySelector('[data-brand="openai"]')).toBeTruthy()
+    expect(rows[1]!.querySelector('[data-brand="claude"]')).toBeTruthy()
+  })
+
+  it('resolves bundled brand slugs from vendor prefixes, sub-brands, and names', () => {
+    expect(resolveModelBrandSlug('~anthropic/claude-sonnet-latest', 'Anthropic: Claude Sonnet Latest')).toBe('claude')
+    expect(resolveModelBrandSlug('google/gemma-4-31b-it', 'Google: Gemma 4 31B')).toBe('gemma')
+    expect(resolveModelBrandSlug('amazon/nova-2-lite-v1', 'Amazon: Nova 2 Lite')).toBe('nova')
+    expect(resolveModelBrandSlug('amazon/ergo-1.0', 'Amazon Ergo')).toBe('amazon')
+    expect(resolveModelBrandSlug('baidu/ernie-5.5-flash-preview', 'Baidu: ERNIE-5.5-Flash-Preview')).toBe('wenxin')
+    expect(resolveModelBrandSlug('tencent/hy4', 'Tencent: Hy4')).toBe('hunyuan')
+    expect(resolveModelBrandSlug('bytedance-seed/seed-2-1-turbo', 'ByteDance Seed: Seed 2.1 Turbo')).toBe('bytedance')
+    expect(resolveModelBrandSlug('moonshotai/kimi-k2.5', 'MoonshotAI: Kimi K2.5')).toBe('kimi')
+    expect(resolveModelBrandSlug('x-ai/grok-4.5', 'xAI: Grok 4.5')).toBe('grok')
+    expect(resolveModelBrandSlug('thinkingmachines/inkling-2-mini', 'Thinking Machines: Inkling 2 Mini')).toBe('thinkingmachines')
+    expect(resolveModelBrandSlug('prime-intellect/intellect-4', 'Prime Intellect: INTELLECT-4')).toBe('primeintellect')
+    expect(resolveModelBrandSlug('inclusionai/ling-3.2-flash', 'inclusionAI: Ling 3.2 Flash')).toBe('ling')
+    expect(resolveModelBrandSlug('inclusionai/lingsante-3.1-air-vl', 'inclusionAI: Lingsante')).toBe('inclusionai')
+    expect(resolveModelBrandSlug('ibm-granite/granite-4.2-8b', 'IBM: Granite 4.2 8B')).toBe('ibm')
+    expect(resolveModelBrandSlug('openrouter/free', 'Free Models Router')).toBe('openrouter')
+    expect(resolveModelBrandSlug('custom-unknown', 'Custom Unknown')).toBeUndefined()
+    expect(resolveModelBrandSlug('mystery-vendor/claude-4', 'Mystery Claude')).toBeUndefined()
+    expect(resolveModelBrandSlug('deepseek-v4-flash', 'DeepSeek-V4-Flash')).toBe('deepseek')
+    expect(resolveModelBrandSlug('qwen3-coder', 'Qwen3 Coder')).toBe('qwen')
+    expect(resolveModelBrandSlug('model', 'Free Models Router')).toBe('openrouter')
   })
 
   it('shows USD for non-ru locales', () => {
