@@ -40,6 +40,7 @@ function fixture(): string {
  */
 function stagedDocumentation(root: string, index = true): void {
   write(join(root, 'apps/cli/docs/guide.md'), '# Guide\n')
+  write(join(root, 'apps/cli/SAFETY.md'), '# Safety\n')
   if (index) write(join(root, 'apps/cli/docs/upgrade-guide/README.md'), '# Upgrade guides\n')
 }
 /**
@@ -407,7 +408,7 @@ describe('release pack CLI', () => {
   it('validates every parallel tarball before recording the publish order', async () => {
     const root = fixture()
     packageFixture(root, 'packages/util/alpha', '@deepseek-ai/alpha')
-    packageFixture(root, 'apps/cli', '@deepseek-ai/dsh', { files: ['lib/index.js', 'src/bin.ts', 'docs'] })
+    packageFixture(root, 'apps/cli', '@deepseek-ai/dsh', { files: ['lib/index.js', 'src/bin.ts', 'docs', 'SAFETY.md'] })
     stagedDocumentation(root)
     // pnpmfile.test-fixture installs a docs tree without the generated index while the fixture packs.
     installPackedDocsWithoutIndex(root)

@@ -21,4 +21,4 @@ A row has `id`, `name` (the plugin package specifier; inserted relative paths ar
 
 ## Installable plugin packages
 
-`references/packages.md` lists every workspace package that exports a Cordis plugin, one table per package group, with whether its row takes `config`. Read it in parts with the file-read tool's offset and limit rather than whole. Plugins outside this list come from installed bundles; `plugin_manager` `list_bundles` names them.
+`references/packages.md` lists every workspace package that exports a Cordis plugin, one table per package group, with whether its row takes `config`. Read it in parts with the file-read tool's offset and limit rather than whole. The list is not an inventory of what is installed: optional, experimental, and connector packages may be absent from the running distribution, so resolve a package from the installation anchor before reading its README. Plugins outside this list come from installed bundles; `plugin_manager` `list_bundles` names them.

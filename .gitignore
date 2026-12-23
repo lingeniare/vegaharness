@@ -67,6 +67,7 @@ python/**/.pytest_cache/
 .ruff_cache/
 apps/web/dist/
 apps/cli/docs/
+apps/cli/SAFETY.md
 .artifacts/
 .dsh-build/
 .dsh-report/

@@ -59,7 +59,7 @@ flowchart TD
 - [packages/llm/llm-vega-account](./packages/llm/llm-vega-account/README.md) идёт в `api.vega.chat/api/v1` через OpenRouter-совместимый транспорт pi-ai. Маршрут стоит первым в каталоге моделей и не имеет кнопок редактирования и удаления.
 - Каталог моделей — это белый список аккаунта из `GET /models`. Оттуда же берутся цены для расчёта стоимости сессии, поддерживаемые уровни рассуждения, серверное значение по умолчанию и лимит вывода.
 - Диалект запроса — OpenRouter: лимит вывода уходит как `max_tokens`, усилие рассуждения — вложенным объектом `reasoning`, заголовок `X-OpenRouter-Title: VEGA`. Для моделей OpenAI и Anthropic сохраняются их правила developer-role и cache-control.
-- Модель по умолчанию в профилях на базе `dsh-base`: `api-vega` / `deepseek/deepseek-v4.1-flash-1017`.
+- Модель по умолчанию в профилях на базе `dsh-base`: `api-vega` / `openrouter/auto` (Auto Router).
 - Маршруты DeepSeek остаются в дереве: строка `llm-deepseek` монтирует вариант с API-ключом, `deepseek-auth` и `deepseek-llm-api-extensions` на месте. То есть форк не «выпилил» DeepSeek, а сменил маршрут по умолчанию.
 
 ### 3.3. PII-щит
@@ -106,7 +106,7 @@ flowchart TD
 |---|---|
 | «Адаптер `llm-deepseek` регистрируется на `ctx.llm`» | Так было в upstream. В форке маршрут по умолчанию — `api-vega` ([llm-vega-account](./packages/llm/llm-vega-account/README.md)); `llm-deepseek` остаётся как маршрут с API-ключом. |
 | «Базовый профиль включает подключение к DeepSeek» | Базовый профиль включает подключение к VEGA. |
-| `deepseek-flash` как модель по умолчанию | `deepseek/deepseek-v4.1-flash-1017` на маршруте `api-vega`; старый `deepseek-v4.1-flash` больше не в белом списке VEGA. |
+| `deepseek-flash` как модель по умолчанию | `openrouter/auto` (Auto Router) на маршруте `api-vega`; старый `deepseek-v4.1-flash` больше не в белом списке VEGA. |
 | «Веб-поиск и чтение URL через DeepSeek» | Через серверные инструменты VEGA; в базовом бандле выбраны `api-vega`. |
 | «Вокруг dsh сложилась экосистема оценки» | Инструменты сообщества (`dsh-eval`, `dsh-eval-harness`, `dsh-solar-bench` и другие) ориентированы на upstream CLI. Для форка их нужно проверять на совместимость с версией `0.3.2` и с маршрутом `api-vega`. |
 | «Релизы `0.2.3-alpha.*`» | Форк ведёт собственную нумерацию: `0.2.5` → `0.3.0` → `0.3.1` → `0.3.2`. |

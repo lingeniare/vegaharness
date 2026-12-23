@@ -376,9 +376,12 @@ describe('release families', () => {
     expect(() => { dsh.validatePayload(installed, ['package/lib/index.js', 'package/docs/guide.md', 'package/src/bin.ts']) })
       .toThrow(/@deepseek-ai\/dsh packed no upgrade guide index/)
     const docs = ['package/docs/guide.md', 'package/docs/upgrade-guide/README.md']
-    expect(() => { dsh.validatePayload(installed, ['package/lib/index.js', ...docs]) })
-      .toThrow(/@deepseek-ai\/dsh packed no source/)
     expect(() => { dsh.validatePayload(installed, ['package/lib/index.js', ...docs, 'package/src/bin.ts']) })
+      .toThrow(/@deepseek-ai\/dsh packed no safety notice/)
+    const staged = [...docs, 'package/SAFETY.md']
+    expect(() => { dsh.validatePayload(installed, ['package/lib/index.js', ...staged]) })
+      .toThrow(/@deepseek-ai\/dsh packed no source/)
+    expect(() => { dsh.validatePayload(installed, ['package/lib/index.js', ...staged, 'package/src/bin.ts']) })
       .not.toThrow()
   })
 

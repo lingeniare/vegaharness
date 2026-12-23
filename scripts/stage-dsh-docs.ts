@@ -7,7 +7,7 @@
  * ([decision](../.agents/notes/archived/process/2026-10-08-published-source-and-docs.md)).
  */
 
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml'
@@ -175,12 +175,15 @@ function isUpgradeGuide(path: string): boolean {
 }
 
 /**
- * Replace the staged documentation tree with the copy this build records.
+ * Replace the staged documentation tree with the copy this build records, and place
+ * the repository safety notice beside the package manifest so its relative `LICENSE`
+ * link resolves inside the installed package.
  * @param destination - Package directory to replace; defaults to `apps/cli/docs`.
  * @returns Resolves after the destination holds the current subset.
  */
 export async function stagePublishedDshDocs(destination: string = STAGED_DOCS_DIRECTORY): Promise<void> {
   await stageDshDocs(DOCS_DIRECTORY, destination)
+  await copyFile(join(REPOSITORY_ROOT, 'SAFETY.md'), join(dirname(destination), 'SAFETY.md'))
 }
 
 if (import.meta.main) await stagePublishedDshDocs()

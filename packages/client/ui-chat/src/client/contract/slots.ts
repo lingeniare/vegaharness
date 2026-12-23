@@ -329,6 +329,12 @@ export interface PerformanceUsageInjected {
   }
 }
 
+/** Active-locale source for surfaces that display money. */
+export interface CurrencyLocaleInjected {
+  /** Active UI locale id; Russian locales show ruble costs. */
+  getLocale: () => string
+}
+
 /** Business callbacks injected into the Chat view. */
 export interface ChatViewInjected {
   /** File preparation and failure callbacks owned by the file-drag plugin. */

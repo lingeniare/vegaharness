@@ -60,15 +60,21 @@ function stagedDocsMember(family: ReleaseFamily, members: readonly ReleaseMember
 }
 
 /**
- * Refuse to pack the package that publishes documentation a build stages when its tree is not staged.
+ * Refuse to pack the package that publishes documentation a build stages when its tree or safety notice is not staged.
  * @param family - Release family about to be packed.
  * @param root - Repository containing the family members.
  * @param member - The selected member that carries the staged tree.
- * @throws When the member's own `docs/` lacks the tree a complete build stages into it.
+ * @throws When the member's own `docs/` or `SAFETY.md` lacks what a complete build stages into it.
  */
 function requireBuildProducts(family: ReleaseFamily, root: string, member: ReleaseMember | undefined): void {
-  if (member === undefined || existsSync(join(root, member.directory, 'docs', 'upgrade-guide', 'README.md'))) return
-  throw new Error(`release pack: ${family.id} publishes the @deepseek-ai/dsh documentation, and no build staged it into ${resolve(root, member.directory, 'docs')}; run pnpm run build:official (or pnpm run build), then pack again`)
+  if (member === undefined) return
+  const directory = resolve(root, member.directory)
+  if (!existsSync(join(directory, 'docs', 'upgrade-guide', 'README.md'))) {
+    throw new Error(`release pack: ${family.id} publishes the @deepseek-ai/dsh documentation, and no build staged it into ${join(directory, 'docs')}; run pnpm run build:official (or pnpm run build), then pack again`)
+  }
+  if (!existsSync(join(directory, 'SAFETY.md'))) {
+    throw new Error(`release pack: ${family.id} publishes the @deepseek-ai/dsh safety notice, and no build staged it at ${join(directory, 'SAFETY.md')}; run pnpm run build:official (or pnpm run build), then pack again`)
+  }
 }
 
 /**

@@ -98,7 +98,7 @@
       name: '@deepseek-ai/dsh-agent-default-model'
       config:
         provider: api-vega
-        model: deepseek/deepseek-v4.1-flash-1017
+        model: openrouter/auto
 
     - id: jobs
       name: '@deepseek-ai/dsh-jobs-local'
@@ -318,6 +318,7 @@
       name: '@deepseek-ai/dsh-tool-fs-search'
       config:
         sampleOverCapGlobResults: false
+        timeoutMs: 60000
 
     - id: agent-instructions
       name: '@deepseek-ai/dsh-agent-instructions'
@@ -504,9 +505,9 @@
     # DEEPSEEK_API_KEY.
     # Anonymous fetch accepts only public
     # HTTP(S) destinations, resolves and validates every destination, and pins
-    # every actual connection. This composition gives web_search 60s whichever
-    # provider serves it; the provider-neutral tool default remains 30s. The Web
-    # search provider and Web fetch provider
+    # every actual connection. This composition gives web_search and web_fetch
+    # 60s whichever provider serves them; the provider-neutral tool default
+    # remains 30s. The Web search provider and Web fetch provider
     # menus on the Web search and fetch settings page select a provider for each
     # capability in place of these defaults.
     - id: web
@@ -533,6 +534,7 @@
       name: '@deepseek-ai/dsh-tool-web'
       config:
         fetch: true
+        fetchTimeoutMs: 60000
         searchTimeoutMs: 60000
 
     - id: mcp-resources

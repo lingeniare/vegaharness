@@ -12,7 +12,7 @@ import type { InjectFace, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-u
 // Type-only: merges the sessionStats key into SessionProjectionMap for useProjection.
 import type {} from '@deepseek-ai/dsh-session-stats/client'
 import type { TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
-import type { ChatViewSlotProps, PerformanceUsageInjected } from '../contract/slots.ts'
+import type { ChatViewSlotProps, CurrencyLocaleInjected, PerformanceUsageInjected } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { formatTokensPerSecond } from './message-chrome.ts'
 import { assistantStepReading } from '../contract/turn-metrics.ts'
@@ -122,7 +122,7 @@ export function billedInputTokens(usage: TokenUsageProjection): number {
 type Translate = ChatViewSlotProps['t']
 
 /** Props shared by every composer stats pill: the conversation-snapshot selector plus the projection read seat. */
-export interface StatPillProps extends InjectFace<PerformanceUsageInjected> {
+export interface StatPillProps extends InjectFace<PerformanceUsageInjected & CurrencyLocaleInjected> {
   useChat: SnapshotSelectorHook<ChatSnapshot>
   useProjection: UseProjection
   /** The owning dock's locale seat. */

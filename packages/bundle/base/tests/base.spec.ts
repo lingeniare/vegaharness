@@ -29,7 +29,7 @@ describe('dsh-base bundle', () => {
     expect(rows.length).toBeGreaterThan(50)
     expect(rows.some(row => row.id === 'agent-loop')).toBe(true)
     expect(rows.find(row => row.id === 'agent-default-model')?.config).toEqual({
-      provider: 'api-vega', model: 'deepseek/deepseek-v4.1-flash-1017',
+      provider: 'api-vega', model: 'openrouter/auto',
     })
     expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
     expect(rows.find(row => row.id === 'session-log-deepseek')?.disabled).toBe(true)
@@ -52,7 +52,10 @@ describe('dsh-base bundle', () => {
     expect(rows.find(row => row.id === 'web-search-deepseek')).toMatchObject({
       name: '@deepseek-ai/dsh-web-search-deepseek', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' },
     })
-    expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({ fetch: true })
+    expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({
+      fetch: true, fetchTimeoutMs: 60000, searchTimeoutMs: 60000,
+    })
+    expect(rows.find(row => row.id === 'tool-fs-search')?.config).toMatchObject({ timeoutMs: 60000 })
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-codex')
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-claude-code')
     expect(manifest.dependencies).toHaveProperty('@deepseek-ai/dsh-web-fetch-http')

@@ -297,8 +297,9 @@ describe('Chat apply wiring', () => {
       ...b.runtime.slots.entries('conversation.composer.dock'),
       b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-tail')!,
     ]) {
-      const injected = (entry.inject as () => Pick<PerformanceUsageRowInjected, 'hooks'>)()
+      const injected = (entry.inject as () => Pick<PerformanceUsageRowInjected, 'hooks'> & { getLocale(): string })()
       expect(injected.hooks.performanceUsage).toBe(face.hooks.performanceUsage)
+      expect(injected.getLocale()).toBe('ru')
     }
     await b.runtime.dispose()
   })

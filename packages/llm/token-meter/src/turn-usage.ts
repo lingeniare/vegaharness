@@ -24,6 +24,8 @@ export interface TurnTokenUsage {
   readonly reasoningTokens?: number
   /** Sum of provider-reported USD cost totals, present only when every attempt reported cost. */
   readonly costTotalUsd?: number
+  /** Sum of tariff-derived RUB cost totals, present only when every attempt has ruble rates. */
+  readonly costTotalRub?: number
   /** Present only when every billed attempt has provider/model attribution. */
   readonly routes?: readonly TurnTokenUsageRoute[]
 }
@@ -36,6 +38,7 @@ interface NormalizedAttempt {
   readonly cacheWriteTokens?: number
   readonly reasoningTokens?: number
   readonly costUsd?: number
+  readonly costRub?: number
   readonly route?: TurnTokenUsageRoute
 }
 
@@ -96,7 +99,7 @@ function streamUsage(stream: SessionEvent<'assistant/message'>['data']['stream']
 
 function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): NormalizedAttempt | undefined {
   const {
-    inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, totalTokens, cost,
+    inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, totalTokens, cost, costRub,
   } = usage
   if (!isCount(inputTokens) || !isCount(outputTokens)) return undefined
   if (cacheReadTokens !== undefined && !isCount(cacheReadTokens)) return undefined
@@ -104,10 +107,11 @@ function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): Normali
   if (reasoningTokens !== undefined && (!isCount(reasoningTokens) || reasoningTokens > outputTokens)) {
     return undefined
   }
-  if (cost !== undefined && (!isCost(cost.input) || !isCost(cost.output)
-    || !isCost(cost.cacheRead) || !isCost(cost.cacheWrite) || !isCost(cost.total))) {
-    return undefined
-  }
+  const validCost = (value: typeof cost): boolean => value === undefined || (
+    isCost(value.input) && isCost(value.output) && isCost(value.cacheRead)
+    && isCost(value.cacheWrite) && isCost(value.total)
+  )
+  if (!validCost(cost) || !validCost(costRub)) return undefined
 
   const knownPrompt = safeSum([
     inputTokens,
@@ -140,6 +144,7 @@ function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): Normali
     ...cacheWriteTokens === undefined ? {} : { cacheWriteTokens },
     ...reasoningTokens === undefined ? {} : { reasoningTokens },
     ...cost === undefined ? {} : { costUsd: cost.total },
+    ...costRub === undefined ? {} : { costRub: costRub.total },
     ...route === undefined ? {} : { route },
   }
 }
@@ -155,10 +160,12 @@ function aggregateAttempts(attempts: readonly NormalizedAttempt[]): TurnTokenUsa
   const cacheWrite = attempts.map(attempt => attempt.cacheWriteTokens)
   const reasoning = attempts.map(attempt => attempt.reasoningTokens)
   const costs = attempts.map(attempt => attempt.costUsd)
+  const rubCosts = attempts.map(attempt => attempt.costRub)
   const cacheReadTokens = cacheRead.every(isCount) ? safeSum(cacheRead) : undefined
   const cacheWriteTokens = cacheWrite.every(isCount) ? safeSum(cacheWrite) : undefined
   const reasoningTokens = reasoning.every(isCount) ? safeSum(reasoning) : undefined
   const costTotalUsd = costs.every(isCost) ? safeCostSum(costs) : undefined
+  const costTotalRub = rubCosts.every(isCost) ? safeCostSum(rubCosts) : undefined
   // A present cache bucket is bounded by exact prompt, and reasoning is bounded
   // by output. Safe required aggregates therefore imply safe optional sums.
 
@@ -178,6 +185,7 @@ function aggregateAttempts(attempts: readonly NormalizedAttempt[]): TurnTokenUsa
     ...cacheWriteTokens === undefined ? {} : { cacheWriteTokens },
     ...reasoningTokens === undefined ? {} : { reasoningTokens },
     ...costTotalUsd === undefined ? {} : { costTotalUsd },
+    ...costTotalRub === undefined ? {} : { costTotalRub },
     ...routes === undefined ? {} : { routes },
   }
 }

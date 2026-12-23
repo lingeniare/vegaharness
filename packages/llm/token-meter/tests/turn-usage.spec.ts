@@ -221,6 +221,42 @@ describe('deriveTurnTokenUsage', () => {
     expect(deriveTurnTokenUsage(events)?.costTotalUsd).toBeCloseTo(0.0072, 10)
   })
 
+  it('sums tariff-derived RUB totals across every priced attempt', () => {
+    const events = [
+      event(1, 'turn/start', { turn: 1 }),
+      event(2, 'step/start', { turn: 1, step: 1 }),
+      message(3, usage({
+        cost: { input: 0.003, output: 0.0012, cacheRead: 0, cacheWrite: 0, total: 0.0042 },
+        costRub: { input: 0.3, output: 0.12, cacheRead: 0, cacheWrite: 0, total: 0.42 },
+      })),
+      event(4, 'step/end', { turn: 1, step: 1 }),
+      event(5, 'step/start', { turn: 1, step: 2 }),
+      message(6, usage({
+        cost: { input: 0.002, output: 0.001, cacheRead: 0, cacheWrite: 0, total: 0.003 },
+        costRub: { input: 0.2, output: 0.1, cacheRead: 0, cacheWrite: 0, total: 0.3 },
+      }), 'deepseek', 'deepseek-chat', 2),
+      event(7, 'step/end', { turn: 1, step: 2 }),
+      event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    const result = deriveTurnTokenUsage(events)
+    expect(result?.costTotalUsd).toBeCloseTo(0.0072, 10)
+    expect(result?.costTotalRub).toBeCloseTo(0.72, 10)
+  })
+
+  it('omits the RUB aggregate when any attempt has no ruble tariff', () => {
+    const events = [
+      event(1, 'turn/start', { turn: 1 }),
+      event(2, 'step/start', { turn: 1, step: 1 }),
+      message(3, usage({ costRub: { input: 0.3, output: 0.12, cacheRead: 0, cacheWrite: 0, total: 0.42 } })),
+      event(4, 'step/end', { turn: 1, step: 1 }),
+      event(5, 'step/start', { turn: 1, step: 2 }),
+      message(6, usage(), 'deepseek', 'deepseek-chat', 2),
+      event(7, 'step/end', { turn: 1, step: 2 }),
+      event(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    expect(deriveTurnTokenUsage(events)?.costTotalRub).toBeUndefined()
+  })
+
   it('keeps a zero cost total as a reported cost', () => {
     const result = deriveTurnTokenUsage(completeAttempt(
       message(3, usage({ cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } })),

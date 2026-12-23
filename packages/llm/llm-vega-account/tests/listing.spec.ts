@@ -67,10 +67,13 @@ it('decodes vega_pricing into per-token cost and selector output rates', () => {
     vega_pricing: {
       currency: 'RUB',
       prompt_usd_per_1m: 1,
+      prompt_rub_per_1m: 80,
       completion_usd_per_1m: 15,
       completion_rub_per_1m: 1500,
       input_cache_read_usd_per_1m: 0.1,
+      input_cache_read_rub_per_1m: 8,
       input_cache_write_usd_per_1m: null,
+      input_cache_write_rub_per_1m: null,
     },
   })
   expect(entry).toMatchObject({
@@ -80,17 +83,22 @@ it('decodes vega_pricing into per-token cost and selector output rates', () => {
       cacheRead: 0.1 / 1e6,
       cacheWrite: 1 / 1e6,
     },
+    rubPricing: {
+      input: 80 / 1e6,
+      output: 1500 / 1e6,
+      cacheRead: 8 / 1e6,
+    },
     selectorPricing: { outputUsdPer1m: 15, outputRubPer1m: 1500 },
   })
 })
 
 it.each([
-  ['missing vega_pricing', {}],
-  ['null vega_pricing', { vega_pricing: null }],
+  ['missing vega_pricing', {}, true],
+  ['null vega_pricing', { vega_pricing: null }, true],
   ['a vega_pricing without completion rates', {
-    vega_pricing: { prompt_usd_per_1m: 1, completion_usd_per_1m: null, completion_rub_per_1m: null },
-  }],
-])('leaves model pricing absent for %s instead of falling back to raw pricing or zero', (_label, row) => {
+    vega_pricing: { prompt_usd_per_1m: 1, prompt_rub_per_1m: 80, completion_usd_per_1m: null, completion_rub_per_1m: null },
+  }, false],
+])('leaves model pricing absent for %s instead of falling back to raw pricing or zero', (_label, row, noRub) => {
   const entry = decodeVegaModel({
     id: 'example/model',
     pricing: { prompt: '0.000001', completion: '0.000002' },
@@ -98,4 +106,5 @@ it.each([
   })
   expect(entry).not.toHaveProperty('pricing')
   expect(entry).not.toHaveProperty('selectorPricing')
+  if (noRub) expect(entry).not.toHaveProperty('rubPricing')
 })

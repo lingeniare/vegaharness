@@ -6,9 +6,10 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { TurnUsagePanel } from '../src/client/chat/TurnUsagePanel.tsx'
 import type { TurnTokenUsage } from '../src/client/contract/chat-nodes.ts'
-import { en } from '../src/client/locale.ts'
+import { en, ru } from '../src/client/locale.ts'
 
 const t = makeTranslate(en, commonEn)
+const tRu = makeTranslate(ru, commonEn)
 
 afterEach(cleanup)
 
@@ -23,7 +24,7 @@ describe('TurnUsagePanel', () => {
       totalTokens: 15_800,
       routes: [{ provider: 'deepseek', model: 'deepseek-chat' }],
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} t={t} locale="en" />)
 
     const trigger = view.getByRole('button')
     expect(trigger.textContent).toBe('Usage 15.8K tok')
@@ -56,7 +57,7 @@ describe('TurnUsagePanel', () => {
       outputTokens: 30,
       totalTokens: 150,
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} t={t} locale="en" />)
 
     const trigger = view.getByRole('button')
     expect(trigger.textContent).toBe('Usage 150 tok')
@@ -76,7 +77,7 @@ describe('TurnUsagePanel', () => {
       totalTokens: 15_800,
       costTotalUsd: 0.0421,
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} t={t} locale="en" />)
 
     expect(view.getByRole('button').textContent).toBe('Usage 15.8K tok · $0.04')
     fireEvent.click(view.getByRole('button'))
@@ -91,8 +92,28 @@ describe('TurnUsagePanel', () => {
       totalTokens: 150,
       costTotalUsd: 0.0042,
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} t={t} locale="en" />)
     expect(view.getByRole('button').textContent).toBe('Usage 150 tok · $0.0042')
+  })
+
+  it('shows ruble cost in Russian locales and hides it when only USD is reported', () => {
+    const usage: TurnTokenUsage = {
+      uncachedInputTokens: 120,
+      outputTokens: 30,
+      totalTokens: 150,
+      costTotalUsd: 0.0042,
+      costTotalRub: 0.34,
+    }
+    const view = render(<TurnUsagePanel usage={usage} t={tRu} locale="ru" />)
+    expect(view.getByRole('button').textContent).toBe('Использовано 150 ток. · 0,34 ₽')
+    fireEvent.click(view.getByRole('button'))
+    const details = view.getByRole('dialog').querySelector('[data-turn-usage-details]') as HTMLElement
+    expect(details.textContent).toContain('Стоимость0,34 ₽')
+    expect(details.textContent).not.toContain('$')
+
+    cleanup()
+    const usdOnly = render(<TurnUsagePanel usage={{ uncachedInputTokens: 120, outputTokens: 30, totalTokens: 150, costTotalUsd: 0.0042 }} t={tRu} locale="ru" />)
+    expect(usdOnly.getByRole('button').textContent).toBe('Использовано 150 ток.')
   })
 
   it('keeps a partial cache hit below 100 in the dialog and closes on Escape or outside pointerdown', () => {
@@ -102,7 +123,7 @@ describe('TurnUsagePanel', () => {
       outputTokens: 100,
       totalTokens: 1_100,
     }
-    const view = render(<TurnUsagePanel usage={usage} t={t} />)
+    const view = render(<TurnUsagePanel usage={usage} t={t} locale="en" />)
     const trigger = view.getByRole('button')
     // The pill carries the compact total; cache-hit rate and exact token
     // counts stay in the dialog.
@@ -124,7 +145,7 @@ describe('TurnUsagePanel', () => {
   })
 
   it('closes on an outside click without pointerdown, as keyboard activation elsewhere fires', () => {
-    const view = render(<TurnUsagePanel usage={{ uncachedInputTokens: 1, outputTokens: 1, totalTokens: 2 }} t={t} />)
+    const view = render(<TurnUsagePanel usage={{ uncachedInputTokens: 1, outputTokens: 1, totalTokens: 2 }} t={t} locale="en" />)
     fireEvent.click(view.getByRole('button'))
     fireEvent.click(view.getByRole('dialog'))
     expect(view.queryByRole('dialog')).toBeTruthy()

@@ -85,6 +85,18 @@ export interface ListingPricing {
   readonly cacheWrite?: number
 }
 
+/** Provider-disclosed price rates in RUB per token, published alongside the listing row. */
+export interface ListingRubPricing {
+  /** Input-token rate. */
+  readonly input: number
+  /** Output-token rate. */
+  readonly output: number
+  /** Cache-read rate, when disclosed separately. */
+  readonly cacheRead?: number
+  /** Cache-write rate, when disclosed separately. */
+  readonly cacheWrite?: number
+}
+
 /** One decoded listing entry; unusable capabilities never hide its id, name, or requirement. */
 export interface ListingEntry {
   /** Wire model id. */

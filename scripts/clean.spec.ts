@@ -77,10 +77,12 @@ describe('RepositoryCleaner', () => {
     const root = fixture()
     addProject(root, 'apps/cli')
     write(join(root, 'apps/cli/docs/upgrade-guide/README.md'), '# Upgrade guides\n')
+    write(join(root, 'apps/cli/SAFETY.md'), '# Safety\n')
 
     await new RepositoryCleaner(root).clean()
 
     expect(existsSync(join(root, 'apps/cli/docs'))).toBe(false)
+    expect(existsSync(join(root, 'apps/cli/SAFETY.md'))).toBe(false)
     expect(existsSync(join(root, 'apps/cli/src/index.ts'))).toBe(true)
   })
 

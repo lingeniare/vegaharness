@@ -55,7 +55,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
       reply({ id: 'fixture', name: 'VEGA User', balance: 5 })
     } else if (path === '/api/v1/models?include_pricing=1') {
       listingCredentials.push(req.headers.authorization)
-      if (listingAvailable) reply({ data: [{ id: 'deepseek/deepseek-v4.1-flash-1017', name: 'VEGA Flash' }] })
+      if (listingAvailable) reply({ data: [{ id: 'openrouter/auto', name: 'Auto Router' }] })
       else res.writeHead(503).end()
     } else if (path === '/api/v1/chat/completions') {
       let body = ''
@@ -101,7 +101,7 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
   await expect.poll(() => page.locator('body').innerText(), { timeout: 10_000 }).toMatch(/\bVEGA\b/)
   expect(await page.getByText('Reply with exactly: ok').count()).toBe(0)
   const provider = 'api-vega'
-  const model = 'deepseek/deepseek-v4.1-flash-1017'
+  const model = 'openrouter/auto'
   expect(scaffold.ctx.agentDefaultModel.currentSelection()).toMatchObject({ provider, model })
 
   try {
@@ -130,10 +130,10 @@ it('signs in through the VEGA device flow and recovers the Web model catalog aft
     listingAvailable = true
     const catalog: ModelCatalog = await scaffold.ctx.modelController.catalog()
     expect(catalog.failures.find(failure => failure.id === provider)).toBeUndefined()
-    expect(catalog.groups.find(group => group.id === provider)?.models).toMatchObject([{ id: model, name: 'VEGA Flash' }])
+    expect(catalog.groups.find(group => group.id === provider)?.models).toMatchObject([{ id: model, name: 'Auto Router' }])
     expect(listingCredentials.length).toBeGreaterThanOrEqual(2)
     expect(new Set(listingCredentials)).toEqual(new Set(['Bearer sk-apivega-test']))
-    await expect(scaffold.ctx.llm.resolveModelInfo(provider, model)).resolves.toMatchObject({ name: 'VEGA Flash' })
+    await expect(scaffold.ctx.llm.resolveModelInfo(provider, model)).resolves.toMatchObject({ name: 'Auto Router' })
     const assembler = new BlockAssembler()
     for await (const chunk of scaffold.ctx.llm.stream({ provider, model, messages: [createUserMessage({
       content: [{ type: 'text', text: 'hello' }], source: { kind: 'model', provider, model },

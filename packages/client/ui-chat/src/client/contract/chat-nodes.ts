@@ -92,6 +92,8 @@ export interface TurnTokenUsage {
   readonly reasoningTokens?: number
   /** Sum of provider-reported USD cost totals, present only when every attempt reported cost. */
   readonly costTotalUsd?: number
+  /** Sum of tariff-derived RUB cost totals, present only when every attempt has ruble rates. */
+  readonly costTotalRub?: number
   /** Present only when every billed attempt has provider/model attribution. */
   readonly routes?: readonly TurnTokenUsageRoute[]
 }

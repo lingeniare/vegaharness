@@ -31,7 +31,7 @@ export const VEGA_PROVIDER_ID = 'api-vega'
 export const VEGA_DEFAULT_BASE_URL = 'https://api.vega.chat/api/v1'
 
 /** Default auxiliary model; deployments override with a whitelisted id. */
-export const VEGA_DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017'
+export const VEGA_DEFAULT_MODEL = 'openrouter/auto'
 
 /** Default upper bound on generated tokens for the auxiliary request. */
 export const VEGA_DEFAULT_MAX_TOKENS = 4096

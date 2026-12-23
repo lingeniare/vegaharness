@@ -106,8 +106,9 @@ export class RepositoryCleaner {
 
     await this.addIfPresent(targets, join(this.root, '.dsh-build'), canonicalRoot)
     await this.addIfPresent(targets, join(this.root, 'apps/desktop/.desktop-build'), canonicalRoot)
-    // The @deepseek-ai/dsh documentation tree: a complete build stages it beside the package's lib/ output.
+    // The @deepseek-ai/dsh documentation tree and safety notice: a complete build stages them beside the package's lib/ output.
     await this.addIfPresent(targets, join(this.root, 'apps/cli/docs'), canonicalRoot)
+    await this.addIfPresent(targets, join(this.root, 'apps/cli/SAFETY.md'), canonicalRoot)
 
     // These checks cover legacy root-level incremental state emitted by older configs.
     await this.addIfPresent(targets, join(this.root, '.typecheck'), canonicalRoot)

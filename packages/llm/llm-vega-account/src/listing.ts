@@ -1,12 +1,16 @@
 /** VEGA (api.vega.chat) `GET /models?include_pricing=1` listing: OpenRouter rows decoded into catalog entries. */
 import { attributionHeaders, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmModelPricing, ModelModality } from '@deepseek-ai/dsh-llm'
-import type { ListedReasoning, ListingEntry, ListingPricing, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
+import type {
+  ListedReasoning, ListingEntry, ListingPricing, ListingRubPricing, ModelListing,
+} from '@deepseek-ai/dsh-llm-deepseek'
 
 const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelModality[]
 
 /** One VEGA listing entry carrying the selector rates decoded from its `vega_pricing` object. */
 export interface VegaListingEntry extends ListingEntry {
+  /** VEGA-marked ruble rates per token; absent when either required tariff is unpublished. */
+  readonly rubPricing?: ListingRubPricing
   /** VEGA-marked output rates per 1M tokens for model selectors; absent when `vega_pricing` is `null` or has no completion rate. */
   readonly selectorPricing?: LlmModelPricing
 }
@@ -43,6 +47,7 @@ function nonNegativeNumber(value: unknown): number | undefined {
 
 interface DecodedVegaPricing {
   readonly cost?: ListingPricing
+  readonly rub?: ListingRubPricing
   readonly display?: LlmModelPricing
 }
 
@@ -51,23 +56,32 @@ interface DecodedVegaPricing {
  * local tariff: cost and selector rates stay absent rather than falling back
  * to the raw OpenRouter `pricing` field or substituting zero.
  * @param fields - one listing row.
- * @returns per-token USD cost rates and per-1M selector rates, each present when published.
+ * @returns per-token USD cost rates, per-token RUB cost rates, and per-1M selector rates, each present when published.
  */
 function decodeVegaPricing(fields: Fields): DecodedVegaPricing {
   const pricing = fieldsOf(fields.vega_pricing)
   if (pricing === undefined) return {}
   const inputUsdPer1m = nonNegativeNumber(pricing.prompt_usd_per_1m)
   const outputUsdPer1m = nonNegativeNumber(pricing.completion_usd_per_1m)
+  const inputRubPer1m = nonNegativeNumber(pricing.prompt_rub_per_1m)
   const outputRubPer1m = nonNegativeNumber(pricing.completion_rub_per_1m)
   const cacheReadUsdPer1m = nonNegativeNumber(pricing.input_cache_read_usd_per_1m)
   const cacheWriteUsdPer1m = nonNegativeNumber(pricing.input_cache_write_usd_per_1m)
-  // ListingPricing carries USD per token; VEGA publishes USD per million.
-  // Undisclosed cache rates bill at the input rate.
+  const cacheReadRubPer1m = nonNegativeNumber(pricing.input_cache_read_rub_per_1m)
+  const cacheWriteRubPer1m = nonNegativeNumber(pricing.input_cache_write_rub_per_1m)
+  // Listing rates carry per token; VEGA publishes per million. Undisclosed
+  // cache rates bill at the input rate, the gateway's own floor.
   const cost = inputUsdPer1m === undefined || outputUsdPer1m === undefined ? undefined : {
     input: inputUsdPer1m / 1e6,
     output: outputUsdPer1m / 1e6,
     cacheRead: (cacheReadUsdPer1m ?? inputUsdPer1m) / 1e6,
     cacheWrite: (cacheWriteUsdPer1m ?? inputUsdPer1m) / 1e6,
+  }
+  const rub = inputRubPer1m === undefined || outputRubPer1m === undefined ? undefined : {
+    input: inputRubPer1m / 1e6,
+    output: outputRubPer1m / 1e6,
+    ...cacheReadRubPer1m === undefined ? {} : { cacheRead: cacheReadRubPer1m / 1e6 },
+    ...cacheWriteRubPer1m === undefined ? {} : { cacheWrite: cacheWriteRubPer1m / 1e6 },
   }
   const display = outputUsdPer1m === undefined && outputRubPer1m === undefined ? undefined : {
     ...outputUsdPer1m === undefined ? {} : { outputUsdPer1m },
@@ -75,6 +89,7 @@ function decodeVegaPricing(fields: Fields): DecodedVegaPricing {
   }
   return {
     ...cost === undefined ? {} : { cost },
+    ...rub === undefined ? {} : { rub },
     ...display === undefined ? {} : { display },
   }
 }
@@ -115,7 +130,7 @@ export function decodeVegaModel(row: unknown): VegaListingEntry | undefined {
   const caps = [capacity(topProvider?.max_completion_tokens), capacity(limits?.completion_tokens)]
     .filter((value): value is number => value !== undefined)
   const maxOutputTokens = caps.length === 0 ? undefined : Math.min(...caps)
-  const { cost, display } = decodeVegaPricing(fields)
+  const { cost, rub, display } = decodeVegaPricing(fields)
   const reasoning = decodeReasoning(fields.reasoning)
   const supportedParameters = Array.isArray(fields.supported_parameters) ? stringList(fields.supported_parameters) : undefined
   return {
@@ -123,6 +138,7 @@ export function decodeVegaModel(row: unknown): VegaListingEntry | undefined {
     ...name === undefined ? {} : { name },
     requirement: { kind: 'none' },
     ...cost === undefined ? {} : { pricing: cost },
+    ...rub === undefined ? {} : { rubPricing: rub },
     ...display === undefined ? {} : { selectorPricing: display },
     capabilities: {
       usable: true,

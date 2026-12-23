@@ -1197,6 +1197,7 @@ describe('small branch tails', () => {
     const source = { getSnapshot: () => snap, subscribe: () => () => {} }
     const pillProps: StatPillProps = {
       usePerformanceUsage: selector => selector('detailed'),
+      getLocale: () => 'en',
       t,
       useChat: bindSnapshotSelector(source),
       useProjection: (key: string) => key === 'tokenUsage'

@@ -171,6 +171,23 @@ export interface FinishReasonMap {
 /** Any known finish reason, derived from {@link FinishReasonMap}; switch on `kind` and fall through unknowns (merge-extensible). */
 export type FinishReason = FinishReasonMap[keyof FinishReasonMap]
 
+/** Per-token-tariff cost buckets for one model call, in one currency. */
+export interface TokenCost {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead: number
+  readonly cacheWrite: number
+  readonly total: number
+}
+
+/** Per-token tariff rates in one currency, used to price one model call. */
+export interface TokenCostRates {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead: number
+  readonly cacheWrite: number
+}
+
 /**
  * Token accounting for one model call (cache fields are optional).
  *
@@ -200,13 +217,14 @@ export interface TokenUsage {
    * coverage hides cost in aggregate displays rather than mixing currencies or
    * estimating.
    */
-  cost?: {
-    readonly input: number
-    readonly output: number
-    readonly cacheRead: number
-    readonly cacheWrite: number
-    readonly total: number
-  }
+  cost?: TokenCost
+  /**
+   * Tariff-derived cost of the call in RUB, present only when the route
+   * publishes ruble rates for every billed token bucket (VEGA
+   * `vega_pricing`). It is a tariff computation, not a provider-reported
+   * charge, and may exclude provider-side surcharges.
+   */
+  costRub?: TokenCost
 }
 
 /**

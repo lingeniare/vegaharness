@@ -10,7 +10,7 @@ import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts
 import { ru as commonRu } from '@deepseek-ai/dsh-client-locale/src/locales/ru.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ActivityPill, UsagePill, deriveStats, formatDuration, type StatPillProps } from '../src/client/chat/StatsPills.tsx'
-import { formatCostUsd, formatTokens } from '../src/client/chat/token-format.ts'
+import { formatCostRub, formatCostUsd, formatTokens } from '../src/client/chat/token-format.ts'
 import { en, ru } from '../src/client/locale.ts'
 import { chatSnapshotFixture } from './chat-snapshot-fixture.client.ts'
 
@@ -150,6 +150,13 @@ describe('formatters', () => {
     expect(formatCostUsd(0.007)).toBe('$0.0070')
     expect(formatCostUsd(1e-9)).toBe('$0.00000000')
   })
+
+  it('formats RUB costs with Russian decimal separators and a trailing ruble sign', () => {
+    expect(formatCostRub(0)).toBe('0,00 ₽')
+    expect(formatCostRub(0.34)).toBe('0,34 ₽')
+    expect(formatCostRub(0.0042)).toBe('0,0042 ₽')
+    expect(formatCostRub(12.5)).toBe('12,50 ₽')
+  })
 })
 
 describe('composer stats pills', () => {
@@ -172,7 +179,7 @@ describe('composer stats pills', () => {
     source: { getSnapshot(): ChatSnapshot; subscribe(fn: () => void): () => void },
     values: Record<string, unknown> = { tokenUsage: USAGE },
   ): StatPillProps {
-    return { usePerformanceUsage: selector => selector('detailed'), useChat: bindSnapshotSelector(source), useProjection: projections(values), t: tEn }
+    return { usePerformanceUsage: selector => selector('detailed'), getLocale: () => 'en', useChat: bindSnapshotSelector(source), useProjection: projections(values), t: tEn }
   }
 
   function tokenUsage(cacheReadTokens: number, uncachedInputTokens: number) {

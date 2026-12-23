@@ -30,6 +30,21 @@ export function formatExactTokens(value: number, t: ChatViewSlotProps['t']): str
 }
 
 /**
+ * Format a non-negative amount with cent precision at or above 0.01 and two
+ * significant digits below it. The caller owns the currency marker.
+ * @param cost - finite non-negative amount.
+ * @param decimals - fraction digits for the ordinary range.
+ * @returns bare amount with cent precision or significant-digit precision.
+ */
+function formatCostAmount(cost: number, decimals: number): string {
+  if (cost >= 0.01) return cost.toFixed(decimals)
+  if (cost === 0) return (0).toFixed(decimals)
+  const magnitude = Math.floor(Math.log10(cost))
+  const places = Math.min(8, 1 - magnitude)
+  return cost.toFixed(places)
+}
+
+/**
  * Compact USD cost: `$X.XX` at or above one cent, and below it enough decimal
  * places for two significant digits (`$0.0042`) so small spends stay
  * meaningful. Cost values are provider-reported USD amounts, so the currency
@@ -38,11 +53,20 @@ export function formatExactTokens(value: number, t: ChatViewSlotProps['t']): str
  * @returns display string with cent precision or significant-digit precision.
  */
 export function formatCostUsd(cost: number): string {
-  if (cost >= 0.01) return `$${cost.toFixed(2)}`
-  if (cost === 0) return '$0.00'
-  const magnitude = Math.floor(Math.log10(cost))
-  const places = Math.min(8, 1 - magnitude)
-  return `$${cost.toFixed(places)}`
+  return `$${formatCostAmount(cost, 2)}`
+}
+
+/**
+ * Compact RUB cost: `X,XX ₽` at or above one kopeck, and below it enough
+ * decimal places for two significant digits (`0,0042 ₽`) so small spends stay
+ * meaningful. Russian locale conventions use a comma decimal separator and a
+ * trailing ruble sign.
+ * @param cost - finite non-negative RUB amount.
+ * @returns display string with kopeck precision or significant-digit precision.
+ */
+export function formatCostRub(cost: number): string {
+  const amount = formatCostAmount(cost, 2).replace('.', ',')
+  return `${amount} ₽`
 }
 
 /** Round a cache-read ratio to exact percentage units, with positive ties rounded up. */

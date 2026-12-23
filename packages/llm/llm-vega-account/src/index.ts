@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type { Context } from '@deepseek-ai/cordis'
 import { resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
-import type { LlmConfigurableProvider, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
+import type { LlmConfigurableProvider, RetryPolicyConfig, TokenCostRates } from '@deepseek-ai/dsh-llm'
 import type { Config } from './config.ts'
 import { createModelListingCache, resolveListingTiming } from '@deepseek-ai/dsh-llm-deepseek'
 import type { ListedReasoning, ListingEntry, ListingSettings, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
@@ -56,6 +56,23 @@ const ALL_WIRE_EFFORTS = ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'n
 
 function showsVegaPricing(entry: ListingEntry): entry is VegaListingEntry {
   return 'selectorPricing' in entry
+}
+
+/** One listing entry carrying ruble tariff rates; absent when `vega_pricing` has no complete RUB tariff. */
+function showsVegaRubPricing(entry: ListingEntry): entry is VegaListingEntry {
+  return 'rubPricing' in entry
+}
+
+/** Per-token RUB rates for one listing entry, or undefined when unpublished. */
+function rubRatesOf(entry: VegaListingEntry): TokenCostRates | undefined {
+  const pricing = entry.rubPricing
+  if (pricing === undefined) return undefined
+  return {
+    input: pricing.input,
+    output: pricing.output,
+    cacheRead: pricing.cacheRead ?? pricing.input,
+    cacheWrite: pricing.cacheWrite ?? pricing.input,
+  }
 }
 
 /** Select the server-declared default in harness reasoning-level vocabulary. */
@@ -214,6 +231,10 @@ export function apply(ctx: Context, config: Config): void {
     pricing: (model) => {
       const entry = cache.current().listing?.entries.find(listed => listed.id === model)
       return entry !== undefined && showsVegaPricing(entry) ? entry.selectorPricing : undefined
+    },
+    rubRates: (model) => {
+      const entry = cache.current().listing?.entries.find(listed => listed.id === model)
+      return entry === undefined || !showsVegaRubPricing(entry) ? undefined : rubRatesOf(entry)
     },
     auth: PiAiAdapter.authFrom(ctx),
     resolveAttachments: () => ctx.get('attachments'),

@@ -20,7 +20,8 @@
     "lib/types/*.d.ts",
     "lib/types/*.d.ts.map",
     "docs",
-    "src"
+    "src",
+    "SAFETY.md"
   ],
   "license": "MIT",
   "dependencies": {

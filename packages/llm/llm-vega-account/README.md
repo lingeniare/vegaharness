@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-`dsh-llm-vega-account` connects the harness to `api.vega.chat/api/v1` over the OpenRouter-compatible pi-ai transport. The account-managed `api-vega` route appears first in the model catalog and has no Edit or Delete controls. One authenticated `GET /models?include_pricing=1` request supplies the account whitelist and each model's `vega_pricing` object: its USD rates feed the session cost records, and its RUB and USD output rates (per 1M tokens, with the VEGA markup) feed the model selectors per 1K tokens. Models whose `vega_pricing` is `null` stay listed without prices rather than falling back to the raw OpenRouter rates or zero.
+`dsh-llm-vega-account` connects the harness to `api.vega.chat/api/v1` over the OpenRouter-compatible pi-ai transport. The account-managed `api-vega` route appears first in the model catalog and has no Edit or Delete controls. One authenticated `GET /models?include_pricing=1` request supplies the whitelist and each model's `vega_pricing`: USD rates feed session cost records, while RUB and USD output rates per 1M tokens feed the model selectors. RUB prompt, completion, and cache rates also price each streamed call into `TokenUsage.costRub`, a tariff-derived figure that the turn-usage display uses for Russian locales. Models whose `vega_pricing` is `null` stay listed without prices rather than falling back to raw OpenRouter rates.
 
 ## Table of Contents
 

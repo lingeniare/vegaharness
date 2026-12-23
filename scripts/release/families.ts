@@ -407,6 +407,9 @@ class DshFamily extends ReleaseFamily {
     if (!files.includes('package/docs/upgrade-guide/README.md')) {
       throw new Error(`${member.name} packed no upgrade guide index`)
     }
+    if (!files.includes('package/SAFETY.md')) {
+      throw new Error(`${member.name} packed no safety notice`)
+    }
     if (!files.some(file => file.startsWith('package/src/') && file.endsWith('.ts'))) {
       throw new Error(`${member.name} packed no source`)
     }

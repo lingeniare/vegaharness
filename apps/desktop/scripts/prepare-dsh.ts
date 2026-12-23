@@ -166,6 +166,13 @@ async function main(): Promise<void> {
       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
       dependencies: Object.fromEntries(packageSet.packages.map(entry => [entry.name, entry.version])),
     }, undefined, 2)}\n`)
+    // The runtime root's manifest names @deepseek-ai/dsh-desktop-runtime, so the model reads the safety
+    // notice expected beside DSH_INSTALL_DIR here as well as inside the @deepseek-ai/dsh package.
+    const safetyNotice = join(DSH_OUTPUT_ROOT, 'node_modules', '@deepseek-ai', 'dsh', 'SAFETY.md')
+    if (!existsSync(safetyNotice)) {
+      throw new Error('desktop runtime: @deepseek-ai/dsh packed no SAFETY.md')
+    }
+    copyFileSync(safetyNotice, join(DSH_OUTPUT_ROOT, 'SAFETY.md'))
     for (const file of DESKTOP_HOST_RUNTIME_FILES) {
       if (!existsSync(join(DSH_OUTPUT_ROOT, 'node_modules', DESKTOP_HOST_PACKAGE, file))) {
         throw new Error(`desktop runtime: missing private Host file ${file}`)

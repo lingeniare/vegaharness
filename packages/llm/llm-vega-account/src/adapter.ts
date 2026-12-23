@@ -1,8 +1,41 @@
 /** VEGA account-route adapter: pi-ai transport plus listing readiness, VEGA headers, and account error translation. */
 import { ACCOUNT_QUOTA_EXCEEDED_CODE, isQuotaExceededError, LlmError, type BuiltinLlmFailureCode } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, PreparedAdapterCall, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type {
+  GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, PreparedAdapterCall, StreamChunk, TokenCostRates, TokenUsage,
+} from '@deepseek-ai/dsh-llm'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { PiAiAdapterOptions, PiAiReasoningEfforts, PiAiRequestHeaderContext } from '@deepseek-ai/dsh-llm-pi-ai'
+
+/**
+ * Add a tariff-derived RUB cost to one usage chunk, preserving unsupported values as absent.
+ * @param usage - token accounting for the call.
+ * @param rates - per-token RUB rates for the route model.
+ * @returns the same usage with `costRub`, or unchanged when the product is not finite.
+ */
+function withRubCost(usage: TokenUsage, rates: TokenCostRates): TokenUsage {
+  const input = usage.inputTokens * rates.input
+  const output = usage.outputTokens * rates.output
+  const cacheRead = (usage.cacheReadTokens ?? 0) * rates.cacheRead
+  const cacheWrite = (usage.cacheWriteTokens ?? 0) * rates.cacheWrite
+  const total = input + output + cacheRead + cacheWrite
+  if (![input, output, cacheRead, cacheWrite, total].every(Number.isFinite)) return usage
+  return { ...usage, costRub: { input, output, cacheRead, cacheWrite, total } }
+}
+
+/**
+ * Attach RUB tariff cost to every usage chunk of one stream.
+ * @param chunks - upstream stream.
+ * @param rates - per-token RUB rates for the route model.
+ * @returns the stream with `costRub` on its usage chunks.
+ */
+async function* pricedInRub(
+  chunks: AsyncIterable<StreamChunk>,
+  rates: TokenCostRates,
+): AsyncGenerator<StreamChunk> {
+  for await (const chunk of chunks) {
+    yield chunk.type === 'usage' ? { type: 'usage', usage: withRubCost(chunk.usage, rates) } : chunk
+  }
+}
 
 /** The account credential released for one request destination. */
 export interface VegaAccountCredential {
@@ -32,6 +65,8 @@ export interface VegaAdapterOptions extends Omit<PiAiAdapterOptions, 'resolveApi
   readonly defaultReasoning: (model: string) => keyof PiAiReasoningEfforts | undefined
   /** Selector pricing for one model id, decoded from `vega_pricing` in the listing. */
   readonly pricing?: (model: string) => import('@deepseek-ai/dsh-llm').LlmModelPricing | undefined
+  /** Per-token RUB tariff rates for one model id, used to price usage in rubles. */
+  readonly rubRates?: (model: string) => TokenCostRates | undefined
   /** Account credential source and rejection sink. */
   readonly account: VegaAccountBinding
 }
@@ -146,15 +181,21 @@ export class VegaAdapter extends PiAiAdapter {
   }
 
   override stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-    return this.translated(this.withCatalog(options))
+    const rates = this.vega.rubRates?.(options.model)
+    const stream = this.translated(this.withCatalog(options))
+    return rates === undefined ? stream : pricedInRub(stream, rates)
   }
 
   override async prepareCall(provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall> {
     await this.vega.catalogView(signal)
     const prepared = await super.prepareCall(provider, model, signal)
+    const rates = this.vega.rubRates?.(model)
     return {
       model: this.withDefaultReasoning(prepared.model, model),
-      stream: options => this.translated(prepared.stream(options)),
+      stream: (options) => {
+        const stream = this.translated(prepared.stream(options))
+        return rates === undefined ? stream : pricedInRub(stream, rates)
+      },
     }
   }
 
