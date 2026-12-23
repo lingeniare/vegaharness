@@ -9,7 +9,7 @@
 | Файлы обновлений (YAML и установщики) | GitHub Releases репозитория `lingeniare/vegaharness` | `DSH_DESKTOP_UPDATE_PROVIDER=github`, `DSH_DESKTOP_UPDATE_GITHUB_REPO=lingeniare/vegaharness` |
 | Политика обязательных обновлений | Сервер `https://getmyai.io` | `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=https://getmyai.io` |
 
-Страница `getmyai.io/vega-harness/releases` сама по себе обновления не раздаёт. Приложение её не читает. Для обновлений файлы берутся с GitHub Releases.
+Страница `getmyai.io/vega-harness/release` сама по себе обновления не раздаёт. Приложение её не читает. Для обновлений файлы берутся с GitHub Releases.
 
 Старый вариант (`generic`, файлы на объектном хранилище с доменом из `DOWNLOAD_*_ORIGIN`) оставлен для совместимости.
 
@@ -56,7 +56,7 @@ GET https://getmyai.io/api/v0/check_client_update?scenario=<причина>
       "title": "Нужно обновить VEGA Harness",
       "detail": "Установите версию 1.2.3 или новее, чтобы продолжить работу."
     },
-    "desktop_app_link": "https://getmyai.io/vega-harness/releases"
+    "desktop_app_link": "https://getmyai.io/vega-harness/release"
   }
 }
 ```
