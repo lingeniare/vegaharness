@@ -96,7 +96,7 @@ Sessions preserve work history and tool calls, support resuming after a restart,
 
 ### Have a task, an idea, or feedback?
 
-[![Email: mail@vega.chat](https://img.shields.io/badge/Email-mail%40vega.chat-60A5FA?style=for-the-badge)](mailto:mail@vega.chat) [![Telegram: ingeniare](https://img.shields.io/badge/Telegram-ingeniare-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/ingeniare) [![Website: vega.codes](https://img.shields.io/badge/Web-vega.codes-A78BFA?style=for-the-badge)](https://vega.codes)
+[![Email: mail@vega.chat](https://img.shields.io/badge/Email-mail%40vega.chat-60A5FA?style=for-the-badge)](mailto:mail@vega.chat) [![Telegram: ingeniare](https://img.shields.io/badge/Telegram-ingeniare-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/ingeniare) [![Website: getmyai.io/vega-harness](https://img.shields.io/badge/Web-getmyai.io%2Fvega--harness-A78BFA?style=for-the-badge)](https://getmyai.io/vega-harness)
 
 <sub>License: <a href="LICENSE">MIT</a> · Built on <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> · Powered by <a href="https://getmya.io">getmya.io</a></sub>
 
