@@ -74,7 +74,9 @@ export class DesktopMandatoryUpdateWindow {
     this.attention = new DesktopUpdateAttention(options.locale)
     this.embeddedParent = this.embedded ? options.parent() : undefined
     this.embeddedParent?.webContents.on('did-finish-load', this.publishEmbedded)
-    // Status is served by main.ts so the overlay preload never hits a missing handler before this window exists.
+    // main.ts registers a fallback status handler so the overlay preload never hits a missing handler before this
+    // window exists; replace it here.
+    ipcMain.removeHandler(MANDATORY_IPC.status)
     ipcMain.handle(MANDATORY_IPC.status, event => this.status(event))
     ipcMain.handle(MANDATORY_IPC.action, (event, action: unknown, version: unknown, confirmationRevision: unknown) => {
       this.assertSender(event)
