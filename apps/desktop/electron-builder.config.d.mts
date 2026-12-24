@@ -39,7 +39,8 @@ export interface DesktopElectronBuilderConfig {
     }
   }
   readonly nsis: {
-    readonly uninstallDisplayName: '${productName}'
+    readonly shortcutName: '${env.DSH_NSIS_PRODUCT_NAME_REFERENCE}'
+    readonly uninstallDisplayName: '${env.DSH_NSIS_PRODUCT_NAME_REFERENCE}'
     readonly include: string
     readonly oneClick: false
     readonly perMachine: false
