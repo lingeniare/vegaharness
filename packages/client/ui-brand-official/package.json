@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-brand-official",
-  "description": "Official DeepSeek Harness brand artwork and click-triggered home background",
+  "description": "Official VEGA Harness brand artwork and click-triggered home background",
   "version": "0.3.4",
   "publishConfig": {
     "access": "public"

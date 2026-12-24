@@ -147,7 +147,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
               <span
                 class="fallbackBrandName"
               >
-                VEGA
+                VEGA Harness
               </span>
             </div>
           </span>
@@ -419,7 +419,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
               <span
                 class="fallbackBrandName"
               >
-                VEGA
+                VEGA Harness
               </span>
             </div>
           </span>
@@ -559,7 +559,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
               <span
                 class="fallbackBrandName"
               >
-                ВЕГА
+                ВЕГА Харнесс
               </span>
             </div>
           </span>

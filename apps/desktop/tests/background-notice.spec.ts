@@ -31,7 +31,7 @@ it('keeps the window visible until confirmation and remembers acknowledgement ac
   f.notice.close(f.hide)
   expect(f.hide).not.toHaveBeenCalled()
   expect(existsSync(f.markerPath)).toBe(false)
-  expect(f.show).toHaveBeenCalledExactlyOnceWith({ type: 'info', title: 'VEGA Harness',
+  expect(f.show).toHaveBeenCalledExactlyOnceWith({ type: 'info', title: 'ВЕГА Харнесс',
     message: 'Выполнение задач продолжится. Вы можете снова открыть окно из системного трея.', buttons: ['Подтвердить'], defaultId: 0, cancelId: -1 })
   expect(f.focus).toHaveBeenCalledOnce()
   f.response.resolve({ response: 0, checkboxChecked: false })

@@ -1,5 +1,5 @@
 VEGA Harness
-VEGA HARNESS
+VEGA Harness
 Sign in timed out
 Sign in again
 Skip

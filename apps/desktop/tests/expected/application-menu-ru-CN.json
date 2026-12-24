@@ -1,6 +1,6 @@
 [
   {
-    "label": "О VEGA Harness",
+    "label": "О ВЕГА Харнесс",
     "role": "about"
   },
   {
@@ -32,7 +32,7 @@
   },
   {
     "role": "hide",
-    "label": "Скрыть VEGA Harness"
+    "label": "Скрыть ВЕГА Харнесс"
   },
   {
     "role": "hideOthers",
@@ -47,6 +47,6 @@
   },
   {
     "role": "quit",
-    "label": "Выйти из VEGA Harness"
+    "label": "Выйти из ВЕГА Харнесс"
   }
 ]

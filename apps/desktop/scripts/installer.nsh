@@ -1,6 +1,8 @@
 !include "LogicLib.nsh"
 !include "${__FILEDIR__}\restart-banner.nsh"
 !include "FileFunc.nsh"
+!define INSTALLER_PRODUCT_NAME_VAR "$InstallerProductName"
+Var InstallerProductName
 !define INSTALLER_SOURCE_DIR "${__FILEDIR__}\..\installer"
 !define /ifndef INSTALLER_BUILD_DIR "${__FILEDIR__}\..\.desktop-build\targets\win-x64\installer-ui"
 
@@ -231,7 +233,7 @@ ManifestDPIAware true
   ${If} ${Silent}
     StrCpy $1 0
   ${EndIf}
-  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportExtractFailure(p $HWNDPARENT, i R0, w "${Archive}", w "$dshNewDirectory", w "$PLUGINSDIR\extract.log", w r0, i r1, w "$(^SetupCaption)", w "$InstallerTextExtractFailed", w "$InstallerTextExtractHint", w "$InstallerTextExtractCopy", w "$InstallerTextExtractExpand", w "$InstallerTextExtractCollapse", w "$InstallerTextExtractSaved", w "$InstallerTextExtractUnsaved", w "$InstallerTextExtractCopied") i.r2 ?c'
+  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportExtractFailure(p $HWNDPARENT, i R0, w "${Archive}", w "$dshNewDirectory", w "$PLUGINSDIR\extract.log", w r0, i r1, w "$InstallerProductName", w "$InstallerTextExtractFailed", w "$InstallerTextExtractHint", w "$InstallerTextExtractCopy", w "$InstallerTextExtractExpand", w "$InstallerTextExtractCollapse", w "$InstallerTextExtractSaved", w "$InstallerTextExtractUnsaved", w "$InstallerTextExtractCopied") i.r2 ?c'
   ${If} $2 == 1
     DetailPrint $0
   ${EndIf}
@@ -308,7 +310,7 @@ ManifestDPIAware true
   ${If} $dshRestoreError != 0
     StrCpy $3 "$InstallerTextDirectoryRestoreHint"
   ${EndIf}
-  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportDirectoryFailure(p $HWNDPARENT, i $dshDirectoryError, w "$dshDirectorySource", w "$dshDirectoryDestination", i $dshRestoreError, w "$dshOldDirectory", w "$PLUGINSDIR\directory-operations.log", w r0, i r1, w "$(^SetupCaption)", w "$InstallerTextDirectoryFailed", w r3, w "$InstallerTextExtractCopy", w "$InstallerTextExtractExpand", w "$InstallerTextExtractCollapse", w "$InstallerTextExtractSaved", w "$InstallerTextExtractUnsaved", w "$InstallerTextExtractCopied") i.r2 ?c'
+  System::Call '$PLUGINSDIR\window-frame.dll::InstallerReportDirectoryFailure(p $HWNDPARENT, i $dshDirectoryError, w "$dshDirectorySource", w "$dshDirectoryDestination", i $dshRestoreError, w "$dshOldDirectory", w "$PLUGINSDIR\directory-operations.log", w r0, i r1, w "$InstallerProductName", w "$InstallerTextDirectoryFailed", w r3, w "$InstallerTextExtractCopy", w "$InstallerTextExtractExpand", w "$InstallerTextExtractCollapse", w "$InstallerTextExtractSaved", w "$InstallerTextExtractUnsaved", w "$InstallerTextExtractCopied") i.r2 ?c'
   ${If} $2 == 1
     DetailPrint $0
   ${EndIf}

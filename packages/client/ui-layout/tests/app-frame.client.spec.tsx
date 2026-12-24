@@ -64,7 +64,7 @@ function resize(width: number): void {
   })
 }
 
-function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot']) {
+function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot'], brandName = 'VEGA Harness') {
   vi.stubGlobal('innerWidth', windowWidth)
   const instance = createLayoutStore().create()
   const slotCalls: { key: string; props: object; options: RenderOpts | undefined }[] = []
@@ -107,7 +107,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       useWorkspaces={sel => sel(workspaceState)}
       {...allowAllAccess}
       {...responsiveHooks()} {...themeHooks()}
-      t={key => key === 'brand.name' ? 'VEGA' : key}
+      t={key => key === 'brand.name' ? brandName : key}
     />
   )
   const utils = render(element())
@@ -212,6 +212,13 @@ describe('AppFrame', () => {
   it('localizes the product title without a configured build title', () => {
     mountFrame()
     expect(document.title).toBe('VEGA Harness')
+  })
+
+  it('uses the runtime locale product name in official builds', () => {
+    vi.stubEnv('DSH_CLIENT_TITLE', 'VEGA Harness')
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
+    mountFrame(frameWidth, undefined, 'ВЕГА Харнесс')
+    expect(document.title).toBe('ВЕГА Харнесс')
   })
 
   it('follows the selected durable Session title', () => {

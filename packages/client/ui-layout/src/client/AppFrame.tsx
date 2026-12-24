@@ -279,7 +279,11 @@ export function AppFrame({
   const onRightbarDrag = useCallback((dx: number) => {
     actions.setRightbar(rightbarBase.current - dx)
   }, [actions])
-  const productTitle = process.env.DSH_CLIENT_TITLE ?? t('brand.name')
+  const localizedProductTitle = t('brand.name')
+  // Official builds ship one artifact for both languages, so the runtime locale owns the product name.
+  const productTitle = process.env.DSH_CLIENT_BUILD_PROFILE === 'official'
+    ? localizedProductTitle
+    : process.env.DSH_CLIENT_TITLE ?? localizedProductTitle
   // The rendered template lets the grid solve the squeeze natively: the centre
   // declares its protected minimum and the right column bids up to the clamped
   // preference, so a window resize lands in the same layout pass as the frame

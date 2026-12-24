@@ -5,6 +5,11 @@
 namespace restart_banner {
 constexpr wchar_t stateKey[] = L"HarnessInstaller.RestartBanner";
 constexpr int iconId = 0xffff, titleId = 76, bodyId = 1030;
+
+// Installer language selects the user-facing product name; the executable and install directory stay stable.
+inline const wchar_t* ProductName(bool russian) {
+    return russian ? L"ВЕГА Харнесс" : L"VEGA Harness";
+}
 struct Style {
     DLGPROC previous;
     HBRUSH brush;
@@ -113,7 +118,7 @@ static void InstallerStyleRestartBanner(HWND window, LPCWSTR text,
         (outer.top + outer.bottom - newHeight) / 2, newWidth, newHeight, SWP_NOACTIVATE | SWP_NOZORDER);
     const HWND title = GetDlgItem(window, restart_banner::titleId);
     SetWindowLongPtrW(title, GWL_STYLE, (GetWindowLongPtrW(title, GWL_STYLE) & ~SS_TYPEMASK) | SS_LEFT | SS_NOPREFIX);
-    SetWindowTextW(title, L"DeepSeek Harness");
+    SetWindowTextW(title, restart_banner::ProductName(locale[0] == L'r' && locale[1] == L'u'));
     SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(state->titleFont), FALSE);
     SetWindowPos(title, nullptr, padding + iconSize + gap, (height - textHeight) / 2,
         width - 2 * padding - gap - iconSize, titleHeight, SWP_NOZORDER | SWP_SHOWWINDOW);

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Arch, Platform } from 'electron-builder'
 import { AppInfo, Packager } from 'app-builder-lib'
 import { expandMacro } from 'app-builder-lib/out/util/macroExpander.js'
+import { nsisEscapeString } from 'app-builder-lib/out/targets/nsis/nsisScriptGenerator.js'
 import { describe, expect, it, vi } from 'vitest'
 
 const { execute, write } = vi.hoisted(() => ({ execute: vi.fn(async () => undefined), write: vi.fn(async () => undefined) }))
@@ -94,7 +95,8 @@ describe('installer preparation preserves application dependencies', () => {
       expect(appInfo.companyName).toBe('Getmya.io')
       expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} VEGA Harness`)
       if (platform === 'win32') {
-        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('VEGA Harness')
+        expect(nsisEscapeString(expandMacro(config.nsis.shortcutName, null, appInfo, {}, false))).toBe('${INSTALLER_PRODUCT_NAME_VAR}')
+        expect(nsisEscapeString(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false))).toBe('${INSTALLER_PRODUCT_NAME_VAR}')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
       }
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')

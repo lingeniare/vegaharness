@@ -142,7 +142,8 @@ SectionEnd
       config: { ...config, productName, extraMetadata: { ...config.extraMetadata, name: packageName },
         artifactName: 'installer-test.exe', directories: { output: languageOutput },
         nsis: { ...config.nsis, guid, include, installerSidebar: join(output, 'ui', 'uninstaller-sidebar.bmp'),
-          uninstallerSidebar: join(output, 'ui', 'uninstaller-sidebar.bmp'), installerLanguages: run.locales.map(locale => locale.id) },
+          uninstallerSidebar: join(output, 'ui', 'uninstaller-sidebar.bmp'), installerLanguages: run.locales.map(locale => locale.id),
+          shortcutName: productName, uninstallDisplayName: productName },
         beforeBuild: undefined, afterPack: undefined, afterSign: undefined, artifactBuildCompleted: undefined },
     })
     if (process.argv.includes('--compile-only')) continue

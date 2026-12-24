@@ -969,7 +969,7 @@ describe('desktop main startup', () => {
     await vi.advanceTimersByTimeAsync(0)
     const ru = locale === 'ru-CN'
     expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: 'info', title: ru ? 'О VEGA Harness' : 'About VEGA Harness', message: 'VEGA Harness',
+      type: 'info', title: ru ? 'О ВЕГА Харнесс' : 'About VEGA Harness', message: ru ? 'ВЕГА Харнесс' : 'VEGA Harness',
       detail: ru ? 'Версия V1.0.0' : 'Version V1.0.0', buttons: ['OK'], cancelId: 0,
     }))
     // A dialog that cannot open is logged, not surfaced as an unhandled rejection.
@@ -1478,7 +1478,7 @@ describe('desktop main startup', () => {
     expect(() => handler(event, 'application', NaN, 34)).toThrow('invalid popup request')
     const application = handler(event, 'application', 48, 34)
     expect(harness.menu.buildFromTemplate.mock.lastCall![0].map(item => item.label ?? item.type)).toEqual([
-      'О VEGA Harness', 'separator', 'Настройки…', 'separator', 'Проверить наличие обновлений…', 'Управление командой dsh…', 'separator', ru.toggleDevToolsMenu, 'separator', 'Выход',
+      'О ВЕГА Харнесс', 'separator', 'Настройки…', 'separator', 'Проверить наличие обновлений…', 'Управление командой dsh…', 'separator', ru.toggleDevToolsMenu, 'separator', 'Выход',
     ])
     expect(harness.popup.mock.lastCall![0]).toMatchObject({ window, x: 48, y: 34 })
     expect(harness.popup.mock.lastCall![0].callback).toBeTypeOf('function')

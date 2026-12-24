@@ -14,11 +14,11 @@
   },
   "darwin:ru-CN": {
     "menu": [
-      { "label": "О VEGA Harness", "role": "about" },
+      { "label": "О ВЕГА Харнесс", "role": "about" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "VEGA Harness",
+      "applicationName": "ВЕГА Харнесс",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",
@@ -27,11 +27,11 @@
   },
   "win32:ru-CN": {
     "menu": [
-      { "label": "О VEGA Harness" },
+      { "label": "О ВЕГА Харнесс" },
       { "type": "separator" }
     ],
     "options": {
-      "applicationName": "VEGA Harness",
+      "applicationName": "ВЕГА Харнесс",
       "applicationVersion": "1.0.0",
       "version": "",
       "copyright": "",

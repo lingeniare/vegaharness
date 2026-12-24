@@ -21,6 +21,7 @@ Var InstallerExpanded
 Var InstallerMinimizeButton
 Var InstallerCloseButton
 !macro InstallerAssignLocale LOCALE_ID
+    StrCpy $InstallerProductName "$(INSTALLER_PRODUCT_NAME_${LOCALE_ID})"
     StrCpy $InstallerTextBrowse "$(INSTALLER_BROWSE_${LOCALE_ID})"
     StrCpy $InstallerTextChoosePath "$(INSTALLER_CHOOSE_PATH_${LOCALE_ID})"
     StrCpy $InstallerTextDirectoryFailed "$(INSTALLER_DIRECTORY_FAILED_${LOCALE_ID})"
@@ -52,6 +53,7 @@ Var InstallerCloseButton
     StrCpy $InstallerTextUiError "$(INSTALLER_UI_ERROR_${LOCALE_ID})"
 !macroend
 !macro InstallerAssignLocaleCurrent
+    StrCpy $InstallerProductName "$(INSTALLER_PRODUCT_NAME)"
     StrCpy $InstallerTextBrowse "$(INSTALLER_BROWSE)"
     StrCpy $InstallerTextChoosePath "$(INSTALLER_CHOOSE_PATH)"
     StrCpy $InstallerTextDirectoryFailed "$(INSTALLER_DIRECTORY_FAILED)"

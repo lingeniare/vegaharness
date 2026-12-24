@@ -43,7 +43,7 @@ describe('DesktopQuitConfirmation', () => {
     const f = setup('darwin', async () => ({ activeTasks: true, scheduledTasks: true }))
     expect(await f.confirmation.confirm()).toBe(true)
     expect(f.shown).toEqual([{
-      type: 'warning', title: 'VEGA Harness', message: 'Выйти из VEGA Harness?',
+      type: 'warning', title: 'ВЕГА Харнесс', message: 'Выйти из ВЕГА Харнесс?',
       detail: 'Выполнение задач будет прервано, а запланированные задачи не будут выполняться, пока приложение закрыто.',
       buttons: ['Выйти', 'Отмена'], defaultId: 0, cancelId: 1, noLink: true,
     }])

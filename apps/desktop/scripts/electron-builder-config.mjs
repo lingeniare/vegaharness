@@ -36,6 +36,14 @@ import {
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
 
+// electron-builder expands ${env.*} once while resolving the NSIS shortcut and
+// uninstall display-name options. The resulting ${...} reference survives into
+// NSIS, where it resolves to the runtime variable that holds the product name in
+// the selected install language.
+const NSIS_PRODUCT_NAME_ENV = 'DSH_NSIS_PRODUCT_NAME_REFERENCE'
+const NSIS_PRODUCT_NAME_REFERENCE = '${INSTALLER_PRODUCT_NAME_VAR}'
+const NSIS_PRODUCT_NAME_MACRO = `\${env.${NSIS_PRODUCT_NAME_ENV}}`
+
 /**
  * Create electron-builder configuration from one release environment.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.
@@ -58,6 +66,8 @@ export function createElectronBuilderConfig(
     throw new Error('desktop package: DSH_DESKTOP_UNSIGNED must be 0 or 1')
   }
   const unsigned = env.DSH_DESKTOP_UNSIGNED === '1'
+  // electron-builder reads this during its later shortcut-name expansion.
+  process.env[NSIS_PRODUCT_NAME_ENV] = NSIS_PRODUCT_NAME_REFERENCE
   const skipNotarization = env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION === '1'
   if (env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION)) {
     throw new Error('desktop package: DSH_DESKTOP_MACOS_SKIP_NOTARIZATION must be 0 or 1')
@@ -273,7 +283,9 @@ export function createElectronBuilderConfig(
       target: ['AppImage'],
     },
     nsis: {
-      uninstallDisplayName: '${productName}',
+      // Both names use a runtime variable so the welcome-page language choice wins.
+      shortcutName: NSIS_PRODUCT_NAME_MACRO,
+      uninstallDisplayName: NSIS_PRODUCT_NAME_MACRO,
       installerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),
       uninstallerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),
       include: fileURLToPath(new URL('./installer.nsh', import.meta.url)),
